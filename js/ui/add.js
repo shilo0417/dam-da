@@ -1,0 +1,147 @@
+// 선행 담기: + 버튼 → 모양 고르기 → 제목/내용 쓰기. 빈 요소 채우기와 수정도 여기서.
+import { h, $, ymd, chars, uid } from '../util.js';
+import { store, YEAR, addElement, fillElement, updateElement, deleteElement } from '../store.js';
+import { KINDS, KIND_ORDER, PALETTE, colorHex, displayKind } from '../palette.js';
+import { sheet, toast, confirmBox, icon, pushLayer } from './kit.js';
+import { drawElement } from '../art/elements.js';
+import { fontFamily, paperColor } from '../art/sprites.js';
+import { home } from './home.js';
+import { unlock } from '../ach.js';
+import { tutorialEvent } from './tutorial.js';
+import * as sfx from '../audio.js';
+
+const BODY_MAX = 300;
+
+export function kindIcon(kind, color, size = 56, texture) {
+  const c = h('canvas', { class: 'kind-ico', width: size * 2, height: size * 2, style: { width: size + 'px', height: size + 'px' } });
+  const ctx = c.getContext('2d');
+  ctx.translate(size, size); ctx.scale(2, 2);
+  const sp = store.space(home.year);
+  drawElement(ctx, { id: 'icon-' + kind, color, title: '', body: '', size: 'm' }, kind, size * 0.36, { texture: texture || sp.texture, face: sp.face && kind !== 'postit', font: fontFamily(), paper: paperColor(), text: false });
+  return c;
+}
+
+export function openAdd() {
+  if (store.isReadOnlyYear(home.year)) { toast('지난해 공간은 보기만 할 수 있어요'); return; }
+  const sp = store.space(home.year);
+  const kinds = KIND_ORDER.filter(k => KINDS[k].modes.includes(sp.mode));
+  const empties = store.elementsOf(home.year).filter(e => e.empty);
+  const fab = $('#fab').getBoundingClientRect();
+  const wrap = h('div', { class: 'picker' });
+  const back = h('div', { class: 'picker-back' });
+  wrap.append(back);
+  const items = kinds.map(k => ({ k, label: KINDS[k].name }));
+  if (empties.length) items.unshift({ k: 'empty', label: `빈 요소 채우기 (${empties.length})` });
+  const n = items.length;
+  const cx = fab.left + fab.width / 2, cy = fab.top + fab.height / 2;
+  const R = Math.min(150, window.innerWidth * 0.36);
+  let layer;
+  items.forEach((it, i) => {
+    const a = Math.PI + (Math.PI * (i + 0.5)) / n;
+    const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R * 1.05;
+    const colorId = sp.lastColor || 'butter';
+    const btn = h('button', { class: 'pick', style: { left: x + 'px', top: y + 'px', '--d': i * 45 + 'ms' }, 'data-kind': it.k, onclick: () => { sfx.tick(); layer.close(); setTimeout(() => (it.k === 'empty' ? pickEmpty() : openForm({ kind: it.k })), 60); } },
+      it.k === 'empty' ? h('span', { class: 'pick-empty' }, '◌') : kindIcon(it.k, colorId, 58),
+      h('span', { class: 'pick-label' }, it.label));
+    wrap.append(btn);
+  });
+  wrap.append(h('button', { class: 'fab fab-close', style: { left: cx + 'px', top: cy + 'px' }, 'aria-label': '닫기', onclick: () => layer.close() }, icon('x')));
+  wrap.append(h('div', { class: 'picker-hint' }, '어떤 모양으로 담을까요?'));
+  back.addEventListener('click', () => layer.close());
+  layer = pushLayer(wrap, { kind: 'picker' });
+  tutorialEvent('picker');
+}
+
+function pickEmpty() {
+  const empties = store.elementsOf(home.year).filter(e => e.empty);
+  const sp = store.space(home.year);
+  const grid = h('div', { class: 'empty-grid' });
+  let layer;
+  for (const e of empties) {
+    const k = displayKind(e.kind, sp.mode);
+    grid.append(h('button', { class: 'empty-cell', onclick: () => { layer.close(); setTimeout(() => openFill(e), 50); } }, kindIcon(k, e.color, 52)));
+  }
+  layer = sheet(h('div', {}, h('p', { class: 'muted' }, '어느 빈 요소에 담을까요?'), grid), { title: '빈 요소 채우기' });
+}
+
+export function openFill(el) { openForm({ kind: el.kind, fillId: el.id, color: el.color, size: el.size }); }
+export function openEditRecord(el) { openForm({ kind: el.kind, editId: el.id, color: el.color, size: el.size, title: el.title, body: el.body, date: el.date }); }
+
+export async function deleteRecord(el) {
+  const ok = await confirmBox('이 선행을 지울까요? 지우면 되돌릴 수 없어요.', { ok: '지우기', danger: true });
+  if (!ok) return;
+  deleteElement(el.id); toast('지웠어요');
+}
+
+// 제목·내용 쓰기
+export function openForm(o) {
+  const st = store.state;
+  const sp = store.space(home.year);
+  const isFill = !!o.fillId, isEdit = !!o.editId;
+  const draft = !isFill && !isEdit && st.draft && st.draft.kind === o.kind ? st.draft : null;
+  const data = {
+    kind: o.kind, color: o.color || (draft && draft.color) || sp.lastColor || 'butter', size: o.size || 'm',
+    title: o.title ?? (draft ? draft.title : ''), body: o.body ?? (draft ? draft.body : ''), date: o.date || ymd(),
+  };
+  const titleMax = KINDS[displayKind(o.kind, sp.mode)].titleLen;
+  const preview = h('div', { class: 'form-preview' });
+  const drawPrev = () => {
+    preview.innerHTML = '';
+    const k = displayKind(data.kind, sp.mode);
+    const c = h('canvas', { width: 220, height: 220, style: { width: '110px', height: '110px' } });
+    const ctx = c.getContext('2d'); ctx.translate(110, 110); ctx.scale(2, 2);
+    drawElement(ctx, { id: o.editId || o.fillId || 'preview', color: data.color, title: data.title, body: data.body, size: 'm', kind: k }, k, 36, { texture: sp.texture, face: sp.face, font: fontFamily(), paper: paperColor() });
+    preview.append(c);
+  };
+  const colors = h('div', { class: 'palette', role: 'radiogroup', 'aria-label': '색' });
+  const drawColors = () => {
+    colors.innerHTML = '';
+    for (const p of PALETTE) colors.append(h('button', { class: 'swatch' + (p.id === data.color ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, role: 'radio', 'aria-checked': String(p.id === data.color), onclick: () => { data.color = p.id; drawColors(); drawPrev(); saveDraft(); } }));
+  };
+  const titleIn = h('input', { class: 'field', type: 'text', placeholder: `요소에 보일 짧은 제목 (최대 ${titleMax}자)`, value: data.title, 'aria-label': '제목' });
+  const titleCount = h('span', { class: 'counter' });
+  const bodyIn = h('textarea', { class: 'field', rows: 4, placeholder: '어떤 선행이었나요? (선택)', 'aria-label': '내용' }, data.body);
+  const bodyCount = h('span', { class: 'counter' });
+  const dateIn = h('input', { class: 'field', type: 'date', value: data.date, max: ymd(), 'aria-label': '날짜' });
+  if (home.year !== YEAR()) dateIn.min = `${home.year}-01-01`; else dateIn.min = `${YEAR()}-01-01`;
+  const err = h('p', { class: 'form-err', role: 'alert' });
+  const upd = () => {
+    if (chars(titleIn.value).length > titleMax) titleIn.value = chars(titleIn.value).slice(0, titleMax).join('');
+    if (chars(bodyIn.value).length > BODY_MAX) bodyIn.value = chars(bodyIn.value).slice(0, BODY_MAX).join('');
+    data.title = titleIn.value; data.body = bodyIn.value; data.date = dateIn.value || ymd();
+    titleCount.textContent = `${chars(data.title).length}/${titleMax}`;
+    bodyCount.textContent = `${chars(data.body).length}/${BODY_MAX}`;
+    err.textContent = '';
+    drawPrev(); saveDraft();
+  };
+  const saveDraft = () => { if (!isFill && !isEdit) { st.draft = { kind: data.kind, color: data.color, title: data.title, body: data.body }; store.save(); } };
+  titleIn.addEventListener('input', upd); bodyIn.addEventListener('input', upd); dateIn.addEventListener('change', upd);
+  const submit = h('button', { class: 'btn primary wide', onclick: () => doSave() }, isEdit ? '고치기' : '담기');
+  const body = h('div', { class: 'form' },
+    preview,
+    isFill ? null : h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '색'), colors),
+    h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목', titleCount), titleIn),
+    h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용', bodyCount), bodyIn),
+    h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '날짜'), dateIn),
+    h('p', { class: 'muted small' }, '제목과 내용 중 하나만 써도 돼요.'),
+    err, submit);
+  drawColors(); upd();
+  const layer = sheet(body, { title: isEdit ? '선행 고치기' : isFill ? '빈 요소 채우기' : KINDS[o.kind].name + '에 담기', cls: 'form-sheet' });
+  setTimeout(() => (data.title ? bodyIn : titleIn).focus({ preventScroll: true }), 280);
+  tutorialEvent('form');
+
+  function doSave() {
+    upd();
+    if (!data.title.trim() && !data.body.trim()) { err.textContent = '제목이나 내용 중 하나는 써 주세요.'; titleIn.focus(); return; }
+    if (isEdit) { updateElement(o.editId, { title: data.title.trim(), body: data.body.trim(), date: data.date, color: data.color }); toast('고쳤어요'); }
+    else if (isFill) { fillElement(o.fillId, data); unlock('fill'); toast('빈 요소를 채웠어요'); }
+    else {
+      sp.lastColor = data.color;
+      addElement({ kind: data.kind, color: data.color, title: data.title, body: data.body, date: data.date }, home.year);
+      st.draft = null; store.save();
+      sfx.stick();
+    }
+    layer.close();
+    tutorialEvent('saved');
+  }
+}

@@ -1,0 +1,208 @@
+// 설정, 도전과제, 초대하기, 서버 관리
+import { h, givenName, uid, ymd } from '../util.js';
+import { store, setSetting, YEAR } from '../store.js';
+import { FONTS, PRIVACY } from '../palette.js';
+import { page, sheet, toggle, toast, confirmBox, icon, segmented } from './kit.js';
+import { ACH, unlock } from '../ach.js';
+import { openImages } from './images.js';
+import { requestTilt, startTilt, stopTilt, needsPermission } from '../tilt.js';
+import { currentSeason, SEASON_NAMES } from '../scene/season.js';
+import { invalidateSprites } from '../art/sprites.js';
+import { applyLook } from '../main.js';
+import { restartTutorial } from './tutorial.js';
+import { demoMembers } from '../demo.js';
+import { imgStore } from '../db.js';
+import { VERSION } from '../version.js';
+
+function item(ic, label, right, onclick, sub) {
+  return h(onclick ? 'button' : 'div', { class: 'set-item', onclick },
+    h('span', { class: 'set-ico' }, icon(ic)),
+    h('span', { class: 'set-label' }, label, sub ? h('small', {}, sub) : null),
+    h('span', { class: 'set-right' }, right || (onclick ? h('span', { class: 'chev' }, '›') : null)));
+}
+const section = (title, ...items) => h('section', { class: 'set-sec' }, h('h2', {}, title), ...items);
+
+export function openSettings() {
+  const st = store.state, s = st.settings;
+  const body = h('div', { class: 'settings' });
+  const render = () => {
+    body.innerHTML = '';
+    const season = currentSeason();
+    const isAdmin = st.me && (st.me.role === 'admin' || st.server.admins.includes(st.me.id));
+    body.append(
+      section('화면',
+        item('sun', '다크 모드', toggle(s.theme === 'dark', v => { setSetting('theme', v ? 'dark' : 'light'); invalidateSprites(); applyLook(); if (v) unlock('night'); })),
+        item('pencil', '글씨체', h('span', { class: 'muted small' }, FONTS[s.font].name), () => openFonts()),
+        item('eye', '움직임 줄이기', toggle(s.reduceMotion, v => { setSetting('reduceMotion', v); applyLook(); }), null, '확대 애니메이션 등을 짧게')),
+      section('움직임과 소리',
+        item('shelf', '기울기 반응', toggle(s.tilt, async v => {
+          if (v) { setSetting('tilt', true); const ok = await requestTilt(); if (!ok && needsPermission()) toast('기울기 허용이 필요해요. 다시 켜면 허용 창이 떠요'); }
+          else { setSetting('tilt', false); stopTilt(); unlock('lying'); }
+        }), null, '끄면 폰을 어떻게 들어도 아래로만 떨어져요'),
+        item('sound', '소리', toggle(s.sound, v => { setSetting('sound', v); if (v) unlock('sound'); })),
+        item('sun', '시즌 효과', season ? toggle(s.season, v => setSetting('season', v)) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄·가을·겨울에 나타나요')),
+      section('내 공간',
+        item('lock', '공개 범위', h('span', { class: 'muted small' }, PRIVACY[s.privacy].name), () => openPrivacy()),
+        item('image', '내 이미지함', h('span', { class: 'muted small' }, `${st.images.length}/30`), () => openImages()),
+        item('trophy', '도전과제', h('span', { class: 'muted small' }, `${Object.keys(st.ach).length}/${Object.keys(ACH).length}`), () => openAch())),
+      section('내 정보',
+        item('people', '이름', h('span', { class: 'muted small' }, st.me ? st.me.name : ''), () => openProfile()),
+        item('people', '표시 이름(닉네임)', h('span', { class: 'muted small' }, st.me ? st.me.nick : ''), () => openProfile())),
+      section('청년회',
+        item('invite', '초대하기', null, () => openInvite()),
+        isAdmin ? item('admin', '서버 관리', h('span', { class: 'muted small' }, st.me.role === 'admin' ? '앱 관리자' : '서버 관리자'), () => openAdmin()) : null),
+      section('도움말',
+        item('info', '사용 안내 다시 보기', null, () => { closeSelf(); restartTutorial(); }),
+        item('info', '홈 화면에 추가하는 방법', null, () => openA2HS())),
+      section('체험 버전',
+        h('p', { class: 'muted small pad' }, '지금은 로그인 연결 전 체험 버전이에요. 기록은 이 폰에만 저장되고, 다른 회원은 데모 회원이에요.'),
+        item('year', '지난해 공간 만들어 보기', null, () => makePastYear(), '연도 선택과 보기 전용 화면을 시험해요'),
+        item('trash', '체험 데이터 모두 지우기', null, async () => {
+          if (await confirmBox('이 폰에 저장된 공간, 선행, 이미지, 도전과제를 모두 지울까요?', { ok: '모두 지우기', danger: true })) {
+            if (await confirmBox('정말 지울까요? 되돌릴 수 없어요.', { ok: '지우기', danger: true })) { await imgStore.clear(); await store.reset(); location.reload(); }
+          }
+        })),
+      h('div', { class: 'version' }, h('div', { class: 'logo small', role: 'img', 'aria-label': 'dam·da' }, h('img', { class: 'logo-light', src: 'brand/damda-wordmark.svg', alt: '' }), h('img', { class: 'logo-dark', src: 'brand/damda-wordmark-dark-t.svg', alt: '' })), `버전 ${VERSION}`));
+  };
+  render();
+  const layer = page('설정', body);
+  const closeSelf = () => layer.close();
+  const unsub = store.subscribe(w => { if (w === 'settings' || w === 'ach' || w === 'images' || w === 'me') render(); });
+  layer.el.addEventListener('transitionend', () => {}, { once: true });
+  const oldClose = layer.close; layer.close = (p) => { unsub(); oldClose(p); };
+}
+
+function openFonts() {
+  const s = store.state.settings;
+  const body = h('div', { class: 'fonts' });
+  const sample = h('div', { class: 'font-sample' }, h('div', { class: 'tape-title' }, '말씀을 담다, 주님을 닮다'), h('p', {}, '의자 위에 남은 컵을 치웠어요.'));
+  const size = h('input', { type: 'range', min: 0.85, max: 1.3, step: 0.05, value: s.fontScale, class: 'range', 'aria-label': '글씨 크기' });
+  size.addEventListener('input', () => { setSetting('fontScale', +size.value); applyLook(); });
+  const list = h('div', { class: 'font-list', role: 'radiogroup' });
+  const render = () => {
+    list.innerHTML = '';
+    for (const [k, f] of Object.entries(FONTS)) {
+      list.append(h('button', { class: 'font-opt' + (k === s.font ? ' on' : ''), role: 'radio', 'aria-checked': String(k === s.font), style: { fontFamily: f.family }, onclick: () => { setSetting('font', k); applyLook(); invalidateSprites(); render(); } }, f.name, h('span', { class: 'radio' })));
+    }
+  };
+  render();
+  body.append(sample, h('div', { class: 'set-sec' }, h('h2', {}, '글씨 크기'), h('div', { class: 'slider-row' }, h('span', { class: 'small' }, '가'), size, h('span', {}, '가'))), h('div', { class: 'set-sec' }, h('h2', {}, '글씨체'), list));
+  page('글씨 스타일', body);
+}
+
+function openPrivacy() {
+  const s = store.state.settings;
+  const body = h('div', { class: 'privacy' });
+  const render = () => {
+    body.innerHTML = '';
+    body.append(h('p', { class: 'muted' }, '다른 사람이 내 공간에 놀러 왔을 때 어디까지 보여 줄지 정해요. 빈 요소는 언제나 나만 보여요.'));
+    for (const [k, p] of Object.entries(PRIVACY)) {
+      body.append(h('button', { class: 'priv-opt' + (k === s.privacy ? ' on' : ''), onclick: () => { setSetting('privacy', k); render(); } }, h('div', {}, h('b', {}, p.name), h('small', {}, p.desc)), h('span', { class: 'radio' })));
+    }
+  };
+  render();
+  page('공개 범위', body);
+}
+
+function openProfile() {
+  const me = store.state.me;
+  const name = h('input', { class: 'field', value: me.name, 'aria-label': '이름' });
+  const nick = h('input', { class: 'field', value: me.nick, maxlength: 10, 'aria-label': '표시 이름' });
+  let layer;
+  layer = sheet(h('div', { class: 'form' },
+    h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '이름'), name),
+    h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '표시 이름 (다른 사람에게 보이는 이름)'), nick),
+    h('button', { class: 'btn ghost small', onclick: () => { nick.value = givenName(name.value); } }, '성을 뺀 이름으로'),
+    h('button', { class: 'btn primary wide', onclick: () => {
+      if (!name.value.trim()) { toast('이름을 써 주세요'); return; }
+      me.name = name.value.trim(); me.nick = nick.value.trim() || givenName(me.name);
+      store.save(); store.emit('me'); document.querySelector('.home-nick').textContent = me.nick; layer.close(); toast('저장했어요');
+    } }, '저장')), { title: '내 정보' });
+}
+
+function openAch() {
+  const st = store.state;
+  const body = h('div', { class: 'ach-list' });
+  const keys = Object.keys(ACH);
+  body.append(h('p', { class: 'muted' }, `${Object.keys(st.ach).length}개 달성 · 숨겨진 도전과제는 해 보면 나타나요.`));
+  for (const k of keys) {
+    const a = ACH[k], got = st.ach[k];
+    body.append(h('div', { class: 'ach-item' + (got ? ' got' : '') },
+      h('div', { class: 'ach-badge small' }, got ? '★' : '?'),
+      h('div', {}, h('b', {}, got || a.open ? a.name : '???'), h('small', {}, got ? a.text : a.open ? '아직 달성하지 않았어요' : '숨겨진 도전과제'),
+        got && a.unlock ? h('small', { class: 'ach-unlock' }, '해금: ' + a.unlock) : null)));
+  }
+  page('도전과제', body);
+}
+
+function openInvite() {
+  const st = store.state;
+  const url = location.origin + location.pathname + '#join=' + st.server.code;
+  const text = `dam·da — ${st.server.name}에 초대해요. 아래 주소로 들어와서 초대 코드 ${st.server.code} 를 입력해 주세요.\n${url}`;
+  sheet(h('div', { class: 'invite' },
+    h('p', {}, `${st.server.name}`),
+    h('div', { class: 'code' }, st.server.code),
+    h('p', { class: 'muted small' }, '초대 코드는 누구에게나 공유할 수 있어요. 엉뚱한 사람이 들어오면 서버 관리자가 내보내고 코드를 새로 바꿀 수 있어요.'),
+    h('div', { class: 'row-gap' },
+      h('button', { class: 'btn primary', onclick: async () => {
+        if (navigator.share) { try { await navigator.share({ title: 'dam·da 초대', text }); } catch (e) {} }
+        else { await navigator.clipboard?.writeText(text); toast('초대 문구를 복사했어요'); }
+      } }, icon('share'), ' 공유하기'),
+      h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(st.server.code); toast('코드를 복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }, '코드 복사'))), { title: '초대하기' });
+}
+
+function openAdmin() {
+  const st = store.state;
+  const body = h('div', { class: 'admin' });
+  const isApp = st.me.role === 'admin';
+  const render = () => {
+    body.innerHTML = '';
+    body.append(
+      h('div', { class: 'set-sec' }, h('h2', {}, '초대 코드'),
+        h('div', { class: 'code' }, st.server.code),
+        h('button', { class: 'btn', onclick: async () => {
+          const a = await confirmBox('정말 초대 코드를 바꿀까요? 기존 초대 링크와 코드는 더 이상 사용할 수 없게 돼요.', { ok: '예', cancel: '아니오', danger: true });
+          if (!a) return;
+          const b = await confirmBox('초대 코드를 새로 갱신합니다.', { ok: '확인', cancel: '취소' });
+          if (!b) return;
+          st.server.code = 'DAMDA-' + Math.random().toString(36).slice(2, 6).toUpperCase(); store.save(); render(); toast('초대 코드를 새로 바꿨어요');
+        } }, '초대 코드 새로 바꾸기')),
+      h('div', { class: 'set-sec' }, h('h2', {}, `회원 (${demoMembers().length + 1}명)`),
+        h('p', { class: 'muted small' }, isApp ? '앱 관리자는 서버 관리자를 지정하거나 해제할 수 있어요. 서버 관리자는 모두 같은 권한이에요.' : '이름을 보고 모르는 사람이 있으면 내보낼 수 있어요.'),
+        ...demoMembers().map(m => {
+          const adm = st.server.admins.includes(m.id);
+          return h('div', { class: 'member-row' },
+            h('div', {}, h('b', {}, m.name), h('small', {}, ` ${m.nick}`), adm ? h('span', { class: 'badge' }, '서버 관리자') : null),
+            h('div', { class: 'row-gap' },
+              isApp ? h('button', { class: 'btn tiny', onclick: () => { if (adm) st.server.admins = st.server.admins.filter(x => x !== m.id); else st.server.admins.push(m.id); store.save(); render(); } }, adm ? '관리자 해제' : '관리자 지정') : null,
+              h('button', { class: 'btn tiny danger', onclick: async () => {
+                if (await confirmBox(`${m.name} 님을 정말 내보낼까요? 기록도 함께 지워져요.`, { ok: '내보내기', danger: true })) {
+                  st.kicked.push(m.id); st.server.admins = st.server.admins.filter(x => x !== m.id); store.save(); render(); toast(`${m.name} 님을 내보냈어요`);
+                }
+              } }, '내보내기')));
+        })));
+  };
+  render();
+  page('서버 관리', body);
+}
+
+export function openA2HS() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const kakao = /KAKAOTALK/i.test(navigator.userAgent);
+  sheet(h('div', { class: 'a2hs' },
+    kakao ? h('p', { class: 'warn' }, '카카오톡 안에서는 홈 화면에 추가할 수 없어요. 오른쪽 아래(또는 위) 메뉴에서 "다른 브라우저로 열기"를 먼저 눌러 주세요.') : null,
+    ios ? h('ol', {}, h('li', {}, 'Safari에서 열어요.'), h('li', {}, '아래쪽 공유 버튼(네모에 화살표)을 눌러요.'), h('li', {}, '"홈 화면에 추가"를 눌러요.'))
+      : h('ol', {}, h('li', {}, '크롬이나 삼성 인터넷에서 열어요.'), h('li', {}, '메뉴(⋮ 또는 ≡)를 눌러요.'), h('li', {}, '"홈 화면에 추가" 또는 "앱 설치"를 눌러요.')),
+    h('p', { class: 'muted small' }, '홈 화면에 추가하면 앱처럼 열리고, 인터넷이 약할 때도 열려요. 기록도 더 안정적으로 보관돼요.')), { title: '홈 화면에 추가하기' });
+}
+
+function makePastYear() {
+  const st = store.state, y = YEAR() - 1;
+  if (st.years[y]) { toast(`${y}년 공간이 이미 있어요. 전체 목록에서 연도를 골라 보세요`); return; }
+  st.years[y] = JSON.parse(JSON.stringify(store.space()));
+  const sp = st.years[y];
+  sp.jars = [{ id: 'past' + y, layout: {} }]; sp.activeJar = 'past' + y; sp.board = { h: 1, layout: {} };
+  const samples = [['성탄 장식', '청년부실 성탄 장식을 같이 달았다.'], ['수련회 짐', '수련회 짐을 차에 실었다.'], ['첫 인사', '새로 온 친구에게 먼저 인사했다.'], ['빈 의자 정리', '예배 후 의자를 줄 맞춰 정리했다.'], ['', '봉사 마치고 남은 간식을 나눠 드렸다.']];
+  samples.forEach((s, i) => { const id = uid(); st.elements[id] = { id, kind: 'star', color: ['butter', 'pink', 'sky', 'mint', 'lilac'][i], size: 'm', img: null, title: s[0], body: s[1], date: `${y}-12-${10 + i}`, createdAt: Date.now() - 1e9 + i, year: y, jarId: 'past' + y, empty: false }; });
+  store.save(); toast(`${y}년 공간을 만들었어요. 전체 목록에서 연도를 골라 보세요`);
+}

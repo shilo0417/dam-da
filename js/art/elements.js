@@ -1,0 +1,404 @@
+// 요소(종이 별·구슬·사탕·물고기·포스트잇)를 코드로 그립니다.
+// 구조: 모양(색 바꿈) + 질감 스킨 + 선 디테일 + 얹는 것(표정·글씨·이미지)
+import { rng, shade, mix, luminance, cut, chars } from '../util.js';
+import { colorHex, KINDS } from '../palette.js';
+
+export const BASE_R = 29; // '보통' 크기 반지름 (월드 단위)
+let INK = '#38343a';
+export function setInkDark(dark) { INK = dark ? '#EDE6DD' : '#38343a'; }
+
+// ---------- 모양 경로 ----------
+function wobbleR(r, a, rnd, amp) {
+  return r * (1 + amp * (Math.sin(a * 3 + rnd.p1) * 0.5 + Math.sin(a * 5 + rnd.p2) * 0.3 + Math.sin(a * 2 + rnd.p3) * 0.4));
+}
+function seedObj(seed) { const R = rng(seed); return { R, p1: R() * 6.28, p2: R() * 6.28, p3: R() * 6.28 }; }
+
+export function blob(ctx, r, s, amp) {
+  ctx.beginPath();
+  const N = 40;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const rr = wobbleR(r, a, s, amp);
+    const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+
+// 말랑한 별: 꼭짓점 길이·각도가 조금씩 다르고, 끝과 안쪽이 모두 둥글다
+export function starPts(r, s, amp) {
+  const pts = [];
+  const irr = amp > 0.01 ? 1 : 0.3;
+  const rot = -Math.PI / 2 + (s.R() - 0.5) * 0.12 * irr;
+  for (let i = 0; i < 10; i++) {
+    const a = rot + (i * Math.PI) / 5 + (s.R() - 0.5) * 0.16 * irr;
+    if (i % 2) { const rr = r * 0.72 * (1 + (s.R() - 0.5) * 0.12 * irr); pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+    else {
+      const rr = r * 1.2 * (1 + (s.R() - 0.5) * 0.1 * irr), sp = 0.13, sh = 0.9;
+      pts.push([Math.cos(a - sp) * rr * sh, Math.sin(a - sp) * rr * sh], [Math.cos(a + sp) * rr * sh, Math.sin(a + sp) * rr * sh]);
+    }
+  }
+  return pts;
+}
+function chaikin(pts, n) {
+  let P = pts;
+  for (let k = 0; k < n; k++) {
+    const Q = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    P = Q;
+  }
+  return P;
+}
+function starPath(ctx, pts) {
+  const P = pts._smooth || (pts._smooth = chaikin(pts, 4));
+  ctx.beginPath();
+  P.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+}
+
+function fishBody(ctx, r, s, amp) {
+  const rx = r * 0.82, ry = r * 0.56, cx = -r * 0.12;
+  ctx.beginPath();
+  const N = 36;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const w = 1 + amp * Math.sin(a * 3 + s.p1) * 0.6;
+    const x = cx + Math.cos(a) * rx * w, y = Math.sin(a) * ry * w * (Math.cos(a) > 0 ? 0.92 : 1);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+function fishTail(ctx, r, t = 0) {
+  const bx = r * 0.62, sw = Math.sin(t) * r * 0.08;
+  ctx.beginPath();
+  ctx.moveTo(bx, 0);
+  ctx.quadraticCurveTo(bx + r * 0.25, -r * 0.1, bx + r * 0.42 + sw, -r * 0.44);
+  ctx.quadraticCurveTo(bx + r * 0.3 + sw * 0.5, 0, bx + r * 0.42 + sw, r * 0.44);
+  ctx.quadraticCurveTo(bx + r * 0.25, r * 0.1, bx, 0);
+  ctx.closePath();
+}
+
+function roundRect(ctx, x, y, w, h, rad) {
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+function postitPath(ctx, r, s, amp) {
+  const w = r * 1.9, hh = r * 1.9;
+  ctx.beginPath();
+  const x0 = -w / 2, y0 = -hh / 2;
+  const j = () => (s.R() - 0.5) * amp * r * 0.6;
+  ctx.moveTo(x0 + j(), y0 + j());
+  ctx.lineTo(x0 + w + j(), y0 + j());
+  ctx.lineTo(x0 + w + j(), y0 + hh * 0.82);
+  ctx.quadraticCurveTo(x0 + w - r * 0.05, y0 + hh * 0.96, x0 + w - r * 0.3, y0 + hh + j() * 0.3);
+  ctx.lineTo(x0 + j(), y0 + hh + j());
+  ctx.closePath();
+}
+
+// 모양의 바깥 경로 (질감·클립 공용)
+export function shapePath(ctx, kind, r, s, amp) {
+  switch (kind) {
+    case 'star': starPath(ctx, s.starPts || (s.starPts = starPts(r, s, amp * 0.5))); break;
+    case 'marble': blob(ctx, r * 0.92, s, amp * 0.6); break;
+    case 'candy': blob(ctx, r * 0.66, s, amp * 0.5); break;
+    case 'fish': fishBody(ctx, r, s, amp); break;
+    case 'postit': if (s.soft) { const w = r * 1.9; roundRect(ctx, -w / 2 + Math.sin(s.p1) * r * 0.03, -w / 2 + Math.sin(s.p2) * r * 0.03, w, w, r * 0.16); } else postitPath(ctx, r, s, amp); break;
+  }
+}
+
+// ---------- 질감 ----------
+function grain(ctx, r, s, color, n, alpha) {
+  ctx.fillStyle = color;
+  for (let i = 0; i < n; i++) {
+    const a = s.R() * 6.28, d = Math.sqrt(s.R()) * r * 1.1;
+    ctx.globalAlpha = alpha * (0.4 + s.R() * 0.6);
+    const sz = 0.5 + s.R() * 1.1;
+    ctx.fillRect(Math.cos(a) * d, Math.sin(a) * d, sz, sz);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function paintBase(ctx, kind, r, s, base, texture, paper) {
+  const amp = texture === 'smooth' || texture === 'soft' ? 0.015 : texture === 'line' ? 0.05 : 0.045;
+  if (texture === 'soft') {
+    shapePath(ctx, kind, r, s, amp);
+    ctx.fillStyle = base; ctx.fill();
+  } else if (texture === 'smooth') {
+    shapePath(ctx, kind, r, s, amp);
+    ctx.fillStyle = base; ctx.fill();
+    ctx.save(); ctx.clip();
+    const g = ctx.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0.07)');
+    ctx.fillStyle = g; ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
+    ctx.restore();
+  } else if (texture === 'water') {
+    shapePath(ctx, kind, r, s, amp);
+    ctx.fillStyle = mix(base, '#ffffff', 0.12); ctx.fill();
+    ctx.save(); ctx.clip();
+    for (let i = 0; i < 6; i++) {
+      const x = (s.R() - 0.5) * r * 1.4, y = (s.R() - 0.5) * r * 1.4, rr = r * (0.35 + s.R() * 0.6);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      const c = i % 2 ? shade(base, -0.12) : shade(base, 0.25);
+      g.addColorStop(0, c + '88'); g.addColorStop(1, c + '00');
+      ctx.fillStyle = g; ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
+    }
+    grain(ctx, r, s, shade(base, -0.35), 70, 0.22);
+    ctx.restore();
+    // 가장자리 번짐
+    ctx.save();
+    shapePath(ctx, kind, r, s, amp);
+    ctx.strokeStyle = shade(base, -0.22); ctx.globalAlpha = 0.35; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.globalAlpha = 0.18; ctx.lineWidth = 4.5; ctx.stroke();
+    ctx.restore();
+  } else if (texture === 'marker') {
+    shapePath(ctx, kind, r, s, amp);
+    ctx.fillStyle = base; ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = shade(base, -0.14); ctx.lineCap = 'round';
+    const ang = -0.5 + s.R() * 0.3;
+    for (let i = -r * 2; i < r * 2; i += 4.2) {
+      ctx.globalAlpha = 0.16 + s.R() * 0.18; ctx.lineWidth = 2.6 + s.R() * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(i - Math.cos(ang) * r * 2, -r * 2); ctx.lineTo(i + Math.cos(ang) * r * 2, r * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.restore();
+    ctx.save(); shapePath(ctx, kind, r, s, amp);
+    ctx.strokeStyle = shade(base, -0.2); ctx.globalAlpha = 0.5; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+  } else { // line
+    shapePath(ctx, kind, r, s, amp);
+    ctx.fillStyle = mix(paper, base, 0.55); ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = shade(base, -0.15); ctx.globalAlpha = 0.45; ctx.lineWidth = 1.1;
+    for (let i = -r * 2; i < r * 2; i += 5) { ctx.beginPath(); ctx.moveTo(i, r * 2); ctx.lineTo(i + r * 1.2, -r * 2); ctx.stroke(); }
+    ctx.globalAlpha = 1; ctx.restore();
+  }
+}
+
+function inkOutline(ctx, kind, r, s, variant, texture) {
+  if (texture !== 'line') return;
+  const s2 = { R: rng(s.seed + 'v' + variant), p1: s.p1 + variant * 0.4, p2: s.p2, p3: s.p3 + variant * 0.3 };
+  if (kind === 'star') s2.starPts = s.starPts.map(([x, y]) => [x + (s2.R() - 0.5) * 1.6, y + (s2.R() - 0.5) * 1.6]);
+  shapePath(ctx, kind, r * 1.0, s2, 0.05);
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+}
+
+// ---------- 종류별 디테일 ----------
+function starTips(pts) { const t = []; for (let i = 0; i < pts.length; i += 3) t.push([(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]); return t; }
+function starFacets(ctx, r, s, base, texture) {
+  if (texture === 'soft') return;
+  const tips = starTips(s.starPts);
+  ctx.save(); starPath(ctx, s.starPts); ctx.clip();
+  ctx.strokeStyle = texture === 'line' ? 'rgba(56,52,58,0.3)' : shade(base, -0.18);
+  ctx.globalAlpha = texture === 'line' ? 1 : 0.35; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
+  for (const [x, y] of tips) { ctx.beginPath(); ctx.moveTo(x * 0.3, y * 0.3); ctx.lineTo(x * 0.7, y * 0.7); ctx.stroke(); }
+  ctx.restore();
+}
+function marbleDetail(ctx, r, s, base, texture) {
+  if (texture === 'soft') {
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.36, -r * 0.38, r * 0.2, r * 0.12, -0.75, 0, 6.28); ctx.fill();
+    ctx.fillStyle = shade(base, -0.06); ctx.globalAlpha = 0.4;
+    ctx.beginPath(); ctx.ellipse(r * 0.18, r * 0.3, r * 0.5, r * 0.36, -0.4, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+    return;
+  }
+  ctx.save(); blob(ctx, r * 0.92, s, 0.02); ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = r * 0.16; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(r * 0.1, r * 0.15, r * 0.55, Math.PI * 0.9 + s.p1 * 0.1, Math.PI * 1.7 + s.p1 * 0.1); ctx.stroke();
+  ctx.strokeStyle = shade(base, -0.18) + '80'; ctx.lineWidth = r * 0.12;
+  ctx.beginPath(); ctx.arc(-r * 0.05, -r * 0.1, r * 0.5, 0.1 + s.p2 * 0.1, 1.2 + s.p2 * 0.1); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.4, r * 0.15, r * 0.1, -0.7, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.arc(-r * 0.16, -r * 0.56, r * 0.05, 0, 6.28); ctx.fill();
+}
+export function candyEnds(ctx, r, s, base, texture, paper, side = 0, spread = 0) {
+  // side: 0=양쪽, -1=왼쪽만, 1=오른쪽만
+  const wr = texture === 'line' ? mix(paper, base, 0.35) : mix(base, '#ffffff', texture === 'soft' ? 0.28 : 0.45);
+  const A = ctx.globalAlpha;
+  for (const dir of [-1, 1]) {
+    if (side && side !== dir) continue;
+    ctx.save(); ctx.translate(dir * spread, 0);
+    ctx.beginPath();
+    const x0 = dir * r * 0.58, x1 = dir * r * 1.08;
+    ctx.moveTo(x0, -r * 0.12);
+    ctx.quadraticCurveTo(dir * r * 0.78, -r * 0.08, x1, -r * 0.42);
+    ctx.quadraticCurveTo(dir * r * 0.98, 0, x1, r * 0.42);
+    ctx.quadraticCurveTo(dir * r * 0.78, r * 0.08, x0, r * 0.12);
+    ctx.closePath();
+    ctx.fillStyle = wr; ctx.fill();
+    if (texture === 'soft') { ctx.restore(); continue; }
+    ctx.strokeStyle = texture === 'line' ? INK : shade(base, -0.15); ctx.lineWidth = texture === 'line' ? 1.6 : 1; ctx.globalAlpha = A * (texture === 'line' ? 1 : 0.6); ctx.stroke();
+    ctx.globalAlpha = A * 0.5; ctx.lineWidth = 0.8;
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(x0 + dir * r * 0.04, (k - 1) * r * 0.05); ctx.lineTo(x1 - dir * r * 0.06, (k - 1) * r * 0.26); ctx.stroke(); }
+    ctx.globalAlpha = A; ctx.restore();
+  }
+}
+function candyWrapStripes(ctx, r, s, base, texture) {
+  if (texture === 'soft') {
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-r * 0.24, -r * 0.28, r * 0.15, r * 0.09, -0.6, 0, 6.28); ctx.fill();
+    return;
+  }
+  ctx.save(); blob(ctx, r * 0.66, s, 0.02); ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = r * 0.12;
+  for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * r * 0.32 - r, -r); ctx.lineTo(i * r * 0.32 + r, r); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-r * 0.25, -r * 0.3, r * 0.14, r * 0.08, -0.6, 0, 6.28); ctx.fill();
+  ctx.restore();
+}
+function fishDetail(ctx, r, s, base, texture, t) {
+  if (texture === 'soft') {
+    ctx.fillStyle = shade(base, -0.08);
+    ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.46); ctx.quadraticCurveTo(r * 0.02, -r * 0.84, r * 0.28, -r * 0.4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(-r * 0.56, -r * 0.1, r * 0.075, r * 0.1, -0.15, 0, 6.28); ctx.fill();
+    return;
+  }
+  // 지느러미
+  ctx.fillStyle = shade(base, -0.1); ctx.globalAlpha = 0.85;
+  ctx.beginPath(); ctx.moveTo(-r * 0.25, -r * 0.48); ctx.quadraticCurveTo(r * 0.05, -r * 0.82, r * 0.25, -r * 0.42); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+  // 아가미
+  ctx.strokeStyle = texture === 'line' ? INK : shade(base, -0.25); ctx.lineWidth = 1.2; ctx.globalAlpha = 0.7;
+  ctx.beginPath(); ctx.arc(-r * 0.62, 0, r * 0.32, -0.9, 0.9); ctx.stroke(); ctx.globalAlpha = 1;
+  // 눈
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-r * 0.62, -r * 0.12, r * 0.13, 0, 6.28); ctx.fill();
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.12, r * 0.07, 0, 6.28); ctx.fill();
+}
+function postitDetail(ctx, r, s, base, texture) {
+  const w = r * 1.9, hh = r * 1.9;
+  if (texture === 'soft') {
+    ctx.fillStyle = mix(base, '#ffffff', 0.35);
+    ctx.beginPath(); ctx.moveTo(w / 2 - r * 0.32, hh / 2); ctx.quadraticCurveTo(w / 2 - r * 0.3, hh / 2 - r * 0.3, w / 2, hh / 2 - hh * 0.17); ctx.closePath(); ctx.fill();
+    return;
+  }
+  // 접힌 모서리 그림자
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ctx.beginPath(); ctx.moveTo(w / 2 - r * 0.3, hh / 2); ctx.quadraticCurveTo(w / 2 - r * 0.05, hh / 2 - r * 0.12, w / 2, hh / 2 - hh * 0.18); ctx.lineTo(w / 2 - r * 0.25, hh / 2 - r * 0.05); ctx.closePath(); ctx.fill();
+  // 위쪽 끈끈이 띠
+  ctx.fillStyle = shade(base, -0.06); ctx.globalAlpha = 0.6; ctx.fillRect(-w / 2 + 1, -hh / 2 + 1, w - 2, hh * 0.14); ctx.globalAlpha = 1;
+}
+
+// ---------- 표정 (담이처럼 까만 타원 눈) ----------
+const FACES = ['dot', 'dot', 'dot', 'joy', 'calm', 'wink'];
+function face(ctx, r, s, kind, texture, base) {
+  const f = FACES[Math.floor(s.R() * FACES.length)];
+  const dx = (s.R() - 0.35) * r * 0.12, tilt = (s.R() - 0.5) * 0.25;
+  const y = (kind === 'star' ? r * 0.02 : -r * 0.08) + (s.R() - 0.5) * r * 0.06;
+  const gap = r * 0.18, ew = Math.max(1.7, r * 0.085), eh = Math.max(2.4, r * 0.118);
+  ctx.save(); ctx.translate(dx, y); ctx.rotate(tilt);
+  ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.4, r * 0.065); ctx.lineCap = 'round';
+  const eye = (ex, kindE) => {
+    if (kindE === 'joy') { ctx.beginPath(); ctx.arc(ex, eh * 0.4, ew * 1.3, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
+    else if (kindE === 'calm') { ctx.beginPath(); ctx.arc(ex, -eh * 0.4, ew * 1.3, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); }
+    else if (kindE === 'line') { ctx.beginPath(); ctx.moveTo(ex - ew * 1.1, 0); ctx.lineTo(ex + ew * 1.1, 0); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.ellipse(ex, 0, ew, eh, 0, 0, 6.28); ctx.fill(); }
+  };
+  eye(-gap, f === 'wink' ? 'dot' : f); eye(gap, f === 'wink' ? 'line' : f);
+  ctx.restore();
+}
+
+// ---------- 글씨 ----------
+export function labelOf(el) {
+  const n = (KINDS[el.kind] || KINDS.star).titleLen;
+  if (el.title) return cut(el.title, n);
+  if (el.body) return cut(el.body, n);
+  return '';
+}
+function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
+  let label = locked ? '' : labelOf({ ...el, kind });
+  if (!label) return;
+  const dark = luminance(base) > 0.45;
+  ctx.fillStyle = dark ? INK : '#fffaf2';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (kind === 'postit') {
+    const max = r * 1.6; let fs = Math.max(9, r * 0.36);
+    ctx.font = `${fs}px ${font}`;
+    const txt = el.title || el.body; const cs = chars(txt); const lines = []; let cur = '';
+    for (const c of cs) { if (ctx.measureText(cur + c).width > max) { lines.push(cur); cur = c; if (lines.length >= 3) break; } else cur += c; }
+    if (lines.length < 3 && cur) lines.push(cur);
+    if (lines.length === 3 && cs.length > lines.join('').length) lines[2] = cut(lines[2], chars(lines[2]).length);
+    const lh = fs * 1.25, y0 = -((lines.length - 1) * lh) / 2 + r * 0.12;
+    lines.forEach((l, i) => ctx.fillText(l, 0, y0 + i * lh));
+    return;
+  }
+  const n = chars(label).length;
+  const avail = kind === 'fish' ? r * 1.2 : kind === 'marble' ? r * 1.35 : kind === 'candy' ? r * 1.0 : r * 0.95;
+  let fs = Math.min(r * 0.42, (avail / Math.max(n, 1)) * 1.15);
+  fs = Math.max(fs, 8);
+  ctx.font = `${fs}px ${font}`;
+  const y = kind === 'star' ? r * 0.42 : kind === 'fish' ? r * 0.22 : r * 0.5;
+  const x = kind === 'fish' ? -r * 0.05 * fx : 0;
+  ctx.save();
+  if (!dark) { ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.5, fs * 0.2); ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.strokeText(label, x, y + 0.5); }
+  ctx.restore();
+  ctx.fillText(label, x, y + 0.5);
+}
+
+// ---------- 이미지 ----------
+function imageIn(ctx, kind, r, s, img, op, texture) {
+  if (!img) return;
+  ctx.save();
+  if (kind === 'candy') blob(ctx, r * 0.66, s, 0.02);
+  else if (kind === 'fish') { fishBody(ctx, r, s, 0.02); ctx.clip(); ctx.beginPath(); ctx.rect(-r, 0, r * 2, r); }
+  else shapePath(ctx, kind, r, s, 0.02);
+  ctx.clip();
+  const w = img.width, hh = img.height, box = r * 2;
+  const sc = Math.max(box / w, box / hh);
+  ctx.globalAlpha = op;
+  if (kind === 'star') ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(img, -w * sc / 2, -hh * sc / 2, w * sc, hh * sc);
+  ctx.restore();
+}
+
+// ---------- 하나의 요소를 원점 중심으로 그리기 ----------
+// opt: { texture, face, font, paper, img (HTMLImage|null), variant, t(애니메이션 시간), locked, unwrapped }
+export function drawElement(ctx, el, kind, r, opt) {
+  const texture = opt.texture || 'soft';
+  const s = seedObj(el.id + kind);
+  s.seed = el.id + kind;
+  s.soft = texture === 'soft';
+  const base = colorHex(el.color);
+  const paper = opt.paper || '#FBF8F2';
+  if (kind === 'star') s.starPts = starPts(r, s, 0.03);
+
+  ctx.save();
+  if (opt.flip) ctx.scale(-1, 1);
+  if (kind === 'fish') {
+    // 꼬리 먼저
+    ctx.save(); fishTail(ctx, r, opt.t || 0);
+    ctx.fillStyle = texture === 'line' ? mix(paper, base, 0.55) : shade(base, -0.06); ctx.fill();
+    if (texture === 'line') { ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke(); }
+    ctx.restore();
+  }
+  if (kind === 'candy' && !opt.unwrapped) {
+    candyEnds(ctx, r, s, base, texture, paper);
+  }
+  const candyCore = kind === 'candy' && opt.unwrapped;
+  paintBase(ctx, kind, r, s, candyCore ? shade(base, -0.05) : base, texture, paper);
+  if (kind === 'star') starFacets(ctx, r, s, base, texture);
+  if (kind === 'marble') marbleDetail(ctx, r, s, base, texture);
+  if (kind === 'candy' && !opt.unwrapped) candyWrapStripes(ctx, r, s, base, texture);
+  if (kind === 'fish') fishDetail(ctx, r, s, base, texture, opt.t || 0);
+  if (kind === 'postit') postitDetail(ctx, r, s, base, texture);
+  if (!candyCore) imageIn(ctx, kind, r, s, opt.img, opt.imgOp ?? 0.6, texture);
+  inkOutline(ctx, kind, r, s, opt.variant || 0, texture);
+  if (opt.face && kind !== 'postit' && kind !== 'fish' && !opt.noFace) face(ctx, r, seedObj(el.id + 'face'), kind, texture, base);
+  ctx.restore();
+  if (opt.text !== false) textOn(ctx, el, kind, r, base, opt.font || "'Gowun Dodum'", opt.locked, opt.flip ? -1 : 1);
+}
+
+// 요소가 차지하는 반지름 (그림 기준)
+export function elementRadius(el, scale = 1) {
+  const SZ = { s: 0.78, m: 1, l: 1.28 };
+  const f = typeof el.size === 'number' ? el.size : SZ[el.size] || 1;
+  return BASE_R * f * scale;
+}
+// 그림 상자의 반쪽 크기 (꼬리·포장 끝 포함)
+export function spriteExtent(kind) { return kind === 'candy' ? 1.18 : kind === 'fish' ? 1.15 : kind === 'postit' ? 1.05 : 1.05; }

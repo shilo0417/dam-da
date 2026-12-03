@@ -1,0 +1,156 @@
+// 청년회 전체 목록(예배당 장의자) → 다른 사람 공간 방문, 1:1 메시지, 연도 선택
+import { h, $ } from '../util.js';
+import { store, YEAR } from '../store.js';
+import { demoMembers, member } from '../demo.js';
+import { page, toast, icon, pushLayer } from './kit.js';
+import { drawThumb } from '../art/thumb.js';
+import { SpaceScene } from '../scene/space.js';
+import { openZoom } from './zoom.js';
+import { unlock } from '../ach.js';
+import { home } from './home.js';
+import { updateChatDot } from './home.js';
+import { tutorialEvent } from './tutorial.js';
+
+function meAsMember(year) {
+  const st = store.state;
+  return { id: 'me', name: st.me.name, nick: st.me.nick, privacy: 'all', space: store.space(year), elements: store.elementsOf(year), me: true };
+}
+
+function membersFor(year) {
+  const list = year === YEAR() ? [meAsMember(year), ...demoMembers()] : (store.state.years[year] ? [meAsMember(year)] : []);
+  return list.sort((a, b) => (b.space.updatedAt || 0) - (a.space.updatedAt || 0));
+}
+
+export function openCommunity(year = YEAR()) {
+  tutorialEvent('community');
+  const st = store.state;
+  const years = store.years();
+  const body = h('div', { class: 'community' });
+  const unreadTotal = () => Object.values(st.unread).reduce((a, b) => a + b, 0);
+  const inbox = h('button', { class: 'icon-btn', 'aria-label': '메시지함', onclick: () => openInbox() }, icon('chat'), h('i', { class: 'dot' + (unreadTotal() ? ' on' : '') }));
+  const actions = [inbox];
+  if (years.length > 1) actions.unshift(h('button', { class: 'chip', onclick: () => openYears(y => { layer.close(); setTimeout(() => openCommunity(y), 280); }) }, `${year}년 ▾`));
+  const render = () => {
+    body.innerHTML = '';
+    const list = membersFor(year);
+    body.append(h('div', { class: 'church-head' },
+      h('div', { class: 'church-title' }, st.server.name),
+      h('div', { class: 'muted small' }, year === YEAR() ? `${list.length}명 · 최근에 담은 순서` : `${year}년 · 보기만 할 수 있어요`)));
+    const per = window.innerWidth >= 600 ? 4 : 3;
+    for (let i = 0; i < list.length; i += per) {
+      const pew = h('div', { class: 'pew', style: { '--n': per } });
+      const seats = h('div', { class: 'pew-seats' });
+      list.slice(i, i + per).forEach(m => seats.append(seat(m, year)));
+      pew.append(seats, h('div', { class: 'pew-back' }), h('div', { class: 'pew-bench' }), h('div', { class: 'pew-leg l' }), h('div', { class: 'pew-leg r' }));
+      body.append(pew);
+    }
+    requestAnimationFrame(() => body.querySelectorAll('canvas[data-mid]').forEach(c => {
+      const m = list.find(x => x.id === c.dataset.mid); if (!m) return;
+      drawThumb(c, m.space, m.elements, { privacy: m.me ? 'all' : m.privacy, dark: st.settings.theme === 'dark' });
+    }));
+  };
+  render();
+  const layer = page(year === YEAR() ? '전체 목록' : `${year}년 전체 목록`, body, { actions, cls: 'community-page' });
+  const unsub = store.subscribe(w => { if (w === 'chat') inbox.querySelector('.dot').classList.toggle('on', unreadTotal() > 0); });
+  const oc = layer.close; layer.close = p => { unsub(); oc(p); };
+}
+
+function seat(m, year) {
+  const st = store.state;
+  const unread = st.unread[m.id] || 0;
+  const priv = !m.me && m.privacy === 'private';
+  return h('button', { class: 'seat' + (m.me ? ' me' : ''), onclick: () => enter(m, year) },
+    h('div', { class: 'seat-thumb' }, h('canvas', { 'data-mid': m.id }), priv ? h('div', { class: 'seat-lock' }, icon('lock')) : null),
+    h('div', { class: 'seat-name' }, m.me ? m.nick + ' (나)' : m.nick, unread ? h('i', { class: 'dot on' }) : null));
+}
+
+function enter(m, year) {
+  if (m.me) {
+    if (year === YEAR()) { history.back(); return; }
+    openVisit(m, year, true); return;
+  }
+  if (m.privacy === 'private') { toast('비공개 공간이에요'); return; }
+  openVisit(m, year);
+}
+
+export function openVisit(m, year = YEAR(), ownPast = false) {
+  const st = store.state;
+  const host = h('div', { class: 'scene-host' });
+  const stage = h('div', { class: 'stage visit-stage', style: { background: m.space.bgColor } }, host);
+  const actions = ownPast ? [] : [h('button', { class: 'icon-btn', 'aria-label': '메시지', onclick: () => openChat(m) }, icon('chat'))];
+  const note = ownPast ? h('div', { class: 'visit-note' }, `${year}년 공간 · 보기만 할 수 있어요`)
+    : m.privacy === 'shape' ? h('div', { class: 'visit-note' }, '요소만 공개된 공간이에요. 내용은 잠겨 있어요')
+      : m.privacy === 'jar' ? h('div', { class: 'visit-note' }, '병만 공개된 공간이에요') : null;
+  const body = h('div', { class: 'visit' }, stage, note);
+  let scene;
+  const layer = page(ownPast ? `${year}년 내 공간` : `${m.nick}의 공간`, body, { actions, cls: 'visit-page', onClose: () => scene && scene.destroy() });
+  requestAnimationFrame(() => {
+    scene = new SpaceScene(host, {
+      owner: false, privacy: ownPast ? 'all' : m.privacy,
+      onAchieve: key => unlock(key),
+      onTap: (el, info, done) => openZoom(el, info, { texture: m.space.texture, face: m.space.face, locked: !ownPast && m.privacy === 'shape', onClose: done, reduce: st.settings.reduceMotion }),
+    });
+    // 방문할 때마다 새로 쌓이는 모습 (저장된 배치가 있으면 그 자리에서 시작)
+    scene.setData(JSON.parse(JSON.stringify(m.space)), m.elements.filter(e => !e.empty));
+  });
+  if (!ownPast) { st.stats.visits++; unlock('visit'); store.save(); }
+}
+
+function openYears(onPick) {
+  const body = h('div', { class: 'years' });
+  let yl;
+  for (const y of store.years()) {
+    body.append(h('button', { class: 'year-card', onclick: () => { yl.close(); setTimeout(() => onPick(y), 250); } },
+      h('b', {}, `${y}년`), h('small', {}, y === YEAR() ? '올해 · 꾸밀 수 있어요' : '보기만 할 수 있어요'),
+      h('span', { class: 'muted small' }, `선행 ${store.elementsOf(y).filter(e => !e.empty).length}개`)));
+  }
+  yl = page('연도 선택', body);
+}
+
+// ---------- 1:1 메시지 (앱 안에서만 표시, 폰 알림 없음) ----------
+const REPLIES = ['오 좋다! 나도 해 봐야지 😊', '고마워~ 다음 주에 같이 하자!', '헐 그거 나도 봤는데 ㅋㅋ', '좋은 생각이다. 그것도 담아 볼게!', '👍'];
+let openChatId = null;
+
+export function openChat(m) {
+  const st = store.state;
+  st.chats[m.id] = st.chats[m.id] || [];
+  st.unread[m.id] = 0; store.save(); store.emit('chat'); updateChatDot();
+  openChatId = m.id;
+  const list = h('div', { class: 'chat-list', role: 'log' });
+  const input = h('input', { class: 'field', placeholder: '가볍게 한마디 (예: 이것도 담아 보면 좋겠다!)', maxlength: 200, 'aria-label': '메시지' });
+  const render = () => {
+    list.innerHTML = '';
+    if (!st.chats[m.id].length) list.append(h('p', { class: 'muted center' }, `${m.nick}에게 가볍게 말을 걸어 보세요. 알림은 가지 않고, 앱에 들어오면 보여요.`));
+    for (const c of st.chats[m.id]) list.append(h('div', { class: 'msg ' + (c.from === 'me' ? 'mine' : 'theirs') }, h('span', {}, c.text), h('small', {}, new Date(c.at).toTimeString().slice(0, 5))));
+    list.scrollTop = list.scrollHeight;
+  };
+  const send = () => {
+    const t = input.value.trim(); if (!t) return;
+    st.chats[m.id].push({ from: 'me', text: t, at: Date.now() }); input.value = ''; store.save(); render();
+    // 체험용 자동 답장 (서버 연결 후에는 실제 상대가 답장)
+    if (member(m.id) && member(m.id).demo) setTimeout(() => {
+      st.chats[m.id].push({ from: m.id, text: REPLIES[Math.floor(Math.random() * REPLIES.length)], at: Date.now(), demo: true });
+      if (openChatId !== m.id) st.unread[m.id] = (st.unread[m.id] || 0) + 1;
+      store.save(); store.emit('chat'); updateChatDot();
+      if (openChatId === m.id) render();
+    }, 2500);
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) send(); });
+  const body = h('div', { class: 'chat' }, list, h('div', { class: 'chat-input' }, input, h('button', { class: 'btn primary', onclick: send }, '보내기')),
+    h('p', { class: 'muted small center' }, '체험 버전에서는 데모 회원이 자동으로 답장해요.'));
+  render();
+  page(m.nick, body, { cls: 'chat-page', onClose: () => { openChatId = null; } });
+}
+
+function openInbox() {
+  const st = store.state;
+  const body = h('div', { class: 'inbox' });
+  const ids = Object.keys(st.chats).filter(id => st.chats[id].length);
+  if (!ids.length) body.append(h('div', { class: 'empty-note' }, '아직 주고받은 메시지가 없어요. 다른 사람 공간에서 말풍선을 눌러 보세요.'));
+  for (const id of ids.sort((a, b) => st.chats[b].at(-1).at - st.chats[a].at(-1).at)) {
+    const m = member(id); if (!m) continue;
+    const last = st.chats[id].at(-1);
+    body.append(h('button', { class: 'inbox-item', onclick: () => openChat(m) }, h('b', {}, m.nick), h('span', { class: 'muted small' }, last.text), st.unread[id] ? h('i', { class: 'dot on' }) : null));
+  }
+  page('메시지함', body);
+}

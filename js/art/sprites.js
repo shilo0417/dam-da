@@ -1,0 +1,39 @@
+// 요소 그림을 미리 만들어 두는 캐시. 같은 요소는 한 번만 그리고 계속 재사용합니다.
+import { drawElement, elementRadius, spriteExtent } from './elements.js';
+import { getImage } from '../images.js';
+import { store } from '../store.js';
+import { FONTS } from '../palette.js';
+
+const cache = new Map();
+let gen = 0; // 설정이 바뀌면 전체 무효화
+export function invalidateSprites() { gen++; cache.clear(); }
+
+export function fontFamily() { const f = FONTS[store.state.settings.font] || FONTS.gowun; return f.family + ", 'Gowun Dodum', sans-serif"; }
+export function paperColor() { return store.state.settings.theme === 'dark' ? '#2A2830' : '#FBF8F2'; }
+
+// px: 화면 픽셀 기준 배율 (월드→화면 배율 × devicePixelRatio)
+export function getSprite(el, kind, px, opt = {}) {
+  const r = elementRadius(el);
+  const q = Math.max(0.5, Math.round(px * 4) / 4); // 배율을 4단계로 묶어 캐시 효율
+  const img = el.img ? getImage(el.img.id) : null;
+  const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0].join('|');
+  let c = cache.get(key);
+  if (c) return c;
+  const ext = r * spriteExtent(kind) + 6;
+  const size = Math.ceil(ext * 2 * q);
+  c = document.createElement('canvas');
+  c.width = c.height = Math.max(4, size);
+  const ctx = c.getContext('2d');
+  ctx.translate(size / 2, size / 2); ctx.scale(q, q);
+  drawElement(ctx, el, kind, r, {
+    texture: opt.texture, face: opt.face, font: fontFamily(), paper: paperColor(),
+    img, imgOp: el.img ? el.img.op : 0, variant: opt.variant, t: kind === 'fish' ? (opt.variant || 0) * 1.57 : 0,
+    locked: opt.locked, unwrapped: opt.unwrapped, flip: opt.flip,
+    text: !opt.noText,
+  });
+  if (opt.dim) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(40,30,60,${0.07 * opt.dim})`; ctx.fillRect(0, 0, size, size); }
+  c.ext = ext; // 월드 단위 반쪽 크기
+  if (cache.size > 1500) cache.clear();
+  cache.set(key, c);
+  return c;
+}

@@ -1,0 +1,83 @@
+// 소리는 파일 없이 코드로 합성합니다 (Web Audio). 기본은 꺼짐.
+import { store } from './store.js';
+
+let ac = null, master = null;
+let lastPlay = 0, playingNow = 0;
+const MAX_PER_100MS = 4;
+
+function ctx() {
+  if (!store.state.settings.sound) return null;
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ac = new AC(); master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+export function unlockAudio() { if (store.state.settings.sound) ctx(); }
+
+function budget() {
+  const now = performance.now();
+  if (now - lastPlay > 100) { lastPlay = now; playingNow = 0; }
+  if (playingNow >= MAX_PER_100MS) return false;
+  playingNow++; return true;
+}
+
+function tone({ f = 800, type = 'sine', dur = 0.12, vol = 0.2, attack = 0.002, f2 = null, delay = 0 }) {
+  const a = ctx(); if (!a) return;
+  const t = a.currentTime + delay;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise({ dur = 0.08, vol = 0.15, hp = 2000, lp = 8000, delay = 0 }) {
+  const a = ctx(); if (!a) return;
+  const t = a.currentTime + delay;
+  const len = Math.max(1, Math.floor(a.sampleRate * dur));
+  const buf = a.createBuffer(1, len, a.sampleRate); const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const h = a.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = hp;
+  const l = a.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = lp;
+  const g = a.createGain(); g.gain.value = vol;
+  src.connect(h); h.connect(l); l.connect(g); g.connect(master); src.start(t);
+}
+
+// 부딪힌 세기(0~1)와 크기에 따라 소리가 달라짐
+export function hit(kind, strength = 0.5, size = 1, glass = false) {
+  if (!store.state.settings.sound || strength < 0.06 || !budget()) return;
+  const v = Math.min(0.35, strength * 0.4);
+  const pitch = 1 / Math.sqrt(size) * (0.9 + Math.random() * 0.2);
+  if (kind === 'marble') {
+    tone({ f: 2400 * pitch, f2: 2200 * pitch, type: 'sine', dur: 0.18, vol: v });
+    tone({ f: 3700 * pitch, type: 'sine', dur: 0.08, vol: v * 0.5 });
+    if (glass) tone({ f: 1500 * pitch, dur: 0.25, vol: v * 0.6 });
+  } else if (kind === 'candy') {
+    tone({ f: 1100 * pitch, f2: 700 * pitch, type: 'triangle', dur: 0.05, vol: v * 0.9 });
+    noise({ dur: 0.03, vol: v * 0.3, hp: 3000 });
+  } else if (kind === 'star') {
+    noise({ dur: 0.05, vol: v * 0.45, hp: 1800, lp: 6000 });
+    tone({ f: 900 * pitch, f2: 600 * pitch, type: 'triangle', dur: 0.03, vol: v * 0.25 });
+  } else if (kind === 'lid') {
+    tone({ f: 500, f2: 380, type: 'triangle', dur: 0.08, vol: v });
+  }
+}
+export function pop() {
+  tone({ f: 260, f2: 900, type: 'sine', dur: 0.09, vol: 0.4 });
+  noise({ dur: 0.05, vol: 0.25, hp: 600, lp: 3000 });
+}
+export function bubble() {
+  if (!store.state.settings.sound || !budget()) return;
+  const f = 500 + Math.random() * 500;
+  tone({ f, f2: f * 2.2, type: 'sine', dur: 0.09, vol: 0.12 });
+}
+export function stick() { tone({ f: 300, f2: 180, type: 'triangle', dur: 0.06, vol: 0.22 }); noise({ dur: 0.03, vol: 0.12, hp: 1500 }); }
+export function peel() { noise({ dur: 0.22, vol: 0.18, hp: 2500, lp: 9000 }); }
+export function rustle() { noise({ dur: 0.18, vol: 0.14, hp: 3000, lp: 10000 }); }
+export function chime() {
+  [880, 1108, 1318].forEach((f, i) => tone({ f, dur: 0.35, vol: 0.14, delay: i * 0.07 }));
+}
+export function tick() { tone({ f: 1800, type: 'sine', dur: 0.03, vol: 0.08 }); }

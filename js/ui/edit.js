@@ -1,0 +1,237 @@
+// 편집 모드: 배치·꾸미기, 실행 취소/다시 실행, 복사·붙여넣기·잘라내기·복제. 저장해야 반영됨.
+import { h, $, uid, clamp } from '../util.js';
+import { store, history, YEAR, touch } from '../store.js';
+import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, BG_COLORS, OPACITY, displayKind } from '../palette.js';
+import { icon, toast, confirmBox, segmented, toggle, sheet } from './kit.js';
+import { home, refreshHome } from './home.js';
+import { kindIcon, openEditRecord, deleteRecord } from './add.js';
+import { pickImage } from './images.js';
+import { unlock, has } from '../ach.js';
+import { tutorialEvent } from './tutorial.js';
+
+let editing = false;
+let dock = null, bar = null;
+let clip = null; // {style} | {cut: id}
+const usedTextures = new Set();
+
+export const isEditing = () => editing;
+
+export function enterEdit() {
+  if (editing) return;
+  if (store.isReadOnlyYear(home.year)) { toast('지난해 공간은 보기만 할 수 있어요'); return; }
+  editing = true;
+  tutorialEvent('edit');
+  history.begin(home.year);
+  home.scene.edit = true; home.scene.selected = null;
+  document.body.classList.add('editing');
+  bar = h('div', { class: 'edit-bar' },
+    h('button', { class: 'btn ghost small', onclick: () => cancelEdit() }, '취소'),
+    h('div', { class: 'edit-hist' },
+      h('button', { class: 'icon-btn', id: 'btnUndo', 'aria-label': '실행 취소', onclick: () => undo() }, icon('undo')),
+      h('button', { class: 'icon-btn', id: 'btnRedo', 'aria-label': '다시 실행', onclick: () => redo() }, icon('redo'))),
+    h('span', { class: 'edit-label' }, '편집 중'),
+    h('button', { class: 'btn primary small', onclick: () => saveEdit() }, '저장'));
+  dock = h('div', { class: 'edit-dock' });
+  home.el.append(bar, dock);
+  renderDock();
+  updHist();
+}
+
+export function beforeChange() {
+  if (!editing) return;
+  syncLayout();
+  history.push();
+  updHist();
+}
+export function afterChange() { updHist(); }
+
+function syncLayout() {
+  const sc = home.scene;
+  if (sc.mode === 'jar') {
+    const snap = sc.layoutSnapshot();
+    if (snap) { const jar = sc.jar; jar.layout = { ...jar.layout, ...snap }; }
+  }
+}
+
+function rebuild() {
+  const sc = home.scene;
+  sc.mode = null; // 강제로 새로 만들기
+  sc.setData(store.space(home.year), store.elementsOf(home.year));
+  refreshHome('space');
+}
+
+function undo() { syncLayout(); if (history.doUndo()) { rebuild(); renderDock(); } updHist(); if (store.state.stats.undo >= 10) unlock('editor'); }
+function redo() { if (history.doRedo()) { rebuild(); renderDock(); } updHist(); }
+function updHist() {
+  const u = $('#btnUndo'), r = $('#btnRedo');
+  if (u) u.disabled = !history.undo.length; if (r) r.disabled = !history.redo.length;
+}
+
+export function saveEdit() {
+  syncLayout();
+  history.commit();
+  exit();
+  toast('저장했어요');
+}
+export async function cancelEdit() {
+  syncLayout();
+  if (history.dirty) {
+    const ok = await confirmBox('저장하지 않은 변경 사항이 있어요. 편집을 취소할까요?', { ok: '변경 버리기', cancel: '계속 편집', danger: true });
+    if (!ok) return;
+  }
+  history.cancel();
+  exit();
+  rebuild();
+}
+function exit() {
+  editing = false; clip = null;
+  home.scene.edit = false; home.scene.selected = null;
+  document.body.classList.remove('editing');
+  bar && bar.remove(); dock && dock.remove(); bar = dock = null;
+  refreshHome('space');
+}
+
+export function onSelect(id) { if (editing) renderDock(); }
+
+// 변경 하나를 적용 (히스토리에 남김)
+function change(fn, { rebuildScene = false } = {}) {
+  beforeChange();
+  fn();
+  if (rebuildScene) rebuild(); else { home.scene.setData(store.space(home.year), store.elementsOf(home.year)); refreshHome('space'); }
+  renderDock();
+}
+
+function renderDock() {
+  if (!dock) return;
+  dock.innerHTML = '';
+  const id = home.scene.selected;
+  const el = id && store.state.elements[id];
+  dock.append(el ? inspector(el) : spacePanel());
+}
+
+function row(label, ...ctrl) { return h('div', { class: 'dock-row' }, h('div', { class: 'dock-lbl' }, label), h('div', { class: 'dock-ctrl' }, ctrl)); }
+
+function swatches(value, onPick) {
+  return h('div', { class: 'palette small' }, PALETTE.map(p => h('button', { class: 'swatch' + (p.id === value ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, onclick: () => onPick(p.id) })));
+}
+
+function sizeCtrl(value, onSet) {
+  const isNum = typeof value === 'number';
+  const slider = h('input', { type: 'range', min: 0.6, max: 1.6, step: 0.02, value: isNum ? value : 1, class: 'range', 'aria-label': '사용자 지정 크기' });
+  slider.addEventListener('change', () => onSet(+slider.value));
+  return h('div', { class: 'stack' },
+    segmented([['s', '작게'], ['m', '보통'], ['l', '크게'], ['custom', '직접']], isNum ? 'custom' : value, v => { if (v !== 'custom') onSet(v); else slider.focus(); }),
+    h('div', { class: 'slider-row' + (isNum ? '' : ' faint') }, h('span', {}, '직접'), slider));
+}
+
+function opacityCtrl(value, onSet) {
+  const key = Object.entries(OPACITY).find(([, v]) => Math.abs(v - value) < 0.01)?.[0] || 'custom';
+  const slider = h('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value, class: 'range', 'aria-label': '투명도 직접 조절' });
+  slider.addEventListener('change', () => onSet(+slider.value));
+  return h('div', { class: 'stack' },
+    segmented([['weak', '약함'], ['mid', '보통'], ['strong', '강함'], ['custom', '직접']], key, v => { if (v !== 'custom') onSet(OPACITY[v]); }),
+    h('div', { class: 'slider-row' }, h('span', {}, '직접'), slider));
+}
+
+// ---------- 선택한 요소 ----------
+function inspector(el) {
+  const sp = store.space(home.year);
+  const kinds = KIND_ORDER.filter(k => KINDS[k].modes.includes(sp.mode));
+  const shown = displayKind(el.kind, sp.mode);
+  const set = patch => change(() => Object.assign(store.state.elements[el.id], patch), { rebuildScene: 'kind' in patch || 'size' in patch });
+  const lay = sp.mode === 'board' ? sp.board.layout[el.id] : null;
+  const rot = lay ? h('input', { type: 'range', min: -3.14, max: 3.14, step: 0.02, value: lay.a || 0, class: 'range', 'aria-label': '회전' }) : null;
+  if (rot) {
+    rot.addEventListener('pointerdown', () => beforeChange());
+    rot.addEventListener('input', () => { lay.a = +rot.value; });
+  }
+  const dupN = h('input', { type: 'number', min: 1, max: 30, value: 5, class: 'field num', 'aria-label': '복제 개수' });
+  const wrap = h('div', { class: 'dock-inner' },
+    h('div', { class: 'dock-head' },
+      kindIcon(shown, el.color, 40),
+      h('div', { class: 'dock-title' }, el.empty ? '빈 요소' : (el.title || el.body || '').slice(0, 20) || '(제목 없음)'),
+      h('button', { class: 'icon-btn', 'aria-label': '선택 해제', onclick: () => { home.scene.select(null); } }, icon('x'))),
+    h('div', { class: 'dock-actions' },
+      act('copy', '꾸밈 복사', () => { clip = { style: styleOf(el) }; toast('꾸밈을 복사했어요'); renderDock(); }),
+      act('paste', '붙여넣기', () => paste(el), !clip),
+      act('cut', '잘라내기', () => { clip = { cut: el.id }; toast('붙여넣을 병을 선반에서 고른 뒤, 빈 곳에서 붙여넣기를 눌러요'); home.scene.select(null); renderDock(); }, sp.mode !== 'jar'),
+      act('dup', '복제', () => duplicate(el, +dupN.value || 1)),
+      act('pencil', '내용', () => openEditRecord(el), el.empty),
+      act('trash', '삭제', () => { beforeChange(); deleteRecord(el).then(() => { renderDock(); }); })),
+    h('div', { class: 'dup-row' }, h('span', { class: 'muted small' }, '복제 개수'), dupN, h('span', { class: 'muted small' }, '개 (꾸밈만 같은 빈 요소)')),
+    row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn' + (k === shown ? ' on' : ''), onclick: () => set({ kind: k }) }, kindIcon(k, el.color, 30), h('span', {}, KINDS[k].name))))),
+    row('색', swatches(el.color, c => set({ color: c }))),
+    row('크기', sizeCtrl(el.size, v => set({ size: v }))),
+    row('이미지', h('div', { class: 'stack' },
+      h('div', { class: 'img-pick' },
+        h('button', { class: 'btn small', onclick: () => pickImage({ title: '이 요소에 넣을 이미지' }).then(ids => ids && ids[0] && set({ img: { id: ids[0], op: el.img ? el.img.op : 0.6 } })) }, el.img ? '이미지 바꾸기' : '이미지 넣기'),
+        el.img ? h('button', { class: 'btn small ghost', onclick: () => set({ img: null }) }, '빼기') : null),
+      el.img ? opacityCtrl(el.img.op, v => set({ img: { ...el.img, op: v } })) : null)),
+    rot ? row('회전', rot) : null,
+  );
+  return wrap;
+}
+function act(ic, label, fn, disabled) { return h('button', { class: 'act', disabled: !!disabled, onclick: fn }, icon(ic), h('span', {}, label)); }
+const styleOf = el => ({ color: el.color, size: el.size, img: el.img ? { ...el.img } : null, kind: el.kind });
+
+function paste(target) {
+  if (!clip) return;
+  if (clip.style) change(() => Object.assign(store.state.elements[target.id], JSON.parse(JSON.stringify(clip.style))), { rebuildScene: true });
+}
+
+function duplicate(el, n) {
+  n = clamp(Math.round(n), 1, 30);
+  change(() => {
+    for (let i = 0; i < n; i++) {
+      const id = uid();
+      store.state.elements[id] = { ...JSON.parse(JSON.stringify(el)), id, title: '', body: '', empty: true, createdAt: Date.now() + i };
+    }
+  }, { rebuildScene: false });
+  unlock('dup');
+  toast(`빈 요소 ${n}개를 만들었어요. 선행을 담을 때 채울 수 있어요`);
+}
+
+// ---------- 공간 꾸미기 (선택 없음) ----------
+function spacePanel() {
+  const sp = store.space(home.year);
+  const setSp = (patch, rebuildScene = true) => change(() => Object.assign(store.space(home.year), patch), { rebuildScene });
+  const kinds = KIND_ORDER.filter(k => KINDS[k].modes.includes(sp.mode));
+  const els = store.elementsOf(home.year);
+  const boardSkins = Object.entries(BOARD_SKINS).filter(([k, v]) => !v.locked || has(v.locked));
+  const bgImgCtl = h('div', { class: 'stack' },
+    h('div', { class: 'img-pick' },
+      h('button', { class: 'btn small', onclick: () => pickImage({ title: '배경 이미지' }).then(ids => ids && ids[0] && setSp({ bgImg: { id: ids[0], op: sp.bgImg ? sp.bgImg.op : OPACITY.weak } }, false)) }, sp.bgImg ? '배경 이미지 바꾸기' : '배경 이미지 넣기'),
+      sp.bgImg ? h('button', { class: 'btn small ghost', onclick: () => setSp({ bgImg: null }, false) }, '빼기') : null),
+    sp.bgImg ? opacityCtrl(sp.bgImg.op, v => setSp({ bgImg: { ...sp.bgImg, op: v } }, false)) : null);
+  const allImg = h('div', { class: 'stack' },
+    h('div', { class: 'img-pick wrap' },
+      h('button', { class: 'btn small', onclick: () => pickImage({ title: '모든 요소에 같은 이미지', max: 1 }).then(ids => ids && ids[0] && change(() => els.forEach(e => { e.img = { id: ids[0], op: e.img ? e.img.op : 0.6 }; }), { rebuildScene: true })) }, '한 장으로 일괄'),
+      h('button', { class: 'btn small', onclick: () => pickImage({ title: '랜덤으로 넣을 이미지 여러 장', max: 30, multi: true }).then(ids => ids && ids.length && change(() => els.forEach(e => { e.img = { id: ids[Math.floor(Math.random() * ids.length)], op: e.img ? e.img.op : 0.6 }; }), { rebuildScene: true })) }, '여러 장 랜덤'),
+      h('button', { class: 'btn small ghost', onclick: () => change(() => els.forEach(e => { e.img = null; }), { rebuildScene: true }) }, '모두 빼기')),
+    h('p', { class: 'muted small' }, '하나씩 넣으려면 요소를 눌러 선택하세요.'));
+  const custom = h('input', { type: 'range', min: 0.6, max: 1.6, step: 0.02, value: 1, class: 'range', 'aria-label': '모두 직접 크기' });
+  custom.addEventListener('change', () => change(() => els.forEach(e => { e.size = +custom.value; }), { rebuildScene: true }));
+  const boardH = sp.mode === 'board' ? h('input', { type: 'range', min: 1, max: 4, step: 0.1, value: sp.board.h || 1, class: 'range', 'aria-label': '보드판 길이' }) : null;
+  if (boardH) boardH.addEventListener('change', () => setSp({ board: { ...sp.board, h: +boardH.value } }));
+  const pasteHere = clip && clip.cut ? h('div', { class: 'clip-note' }, '잘라 낸 요소가 있어요.',
+    h('button', { class: 'btn small primary', onclick: () => change(() => { const e = store.state.elements[clip.cut]; if (e) { const old = sp.jars.find(j => j.id === e.jarId); if (old) delete old.layout[e.id]; e.jarId = sp.activeJar; } clip = null; }, { rebuildScene: true }) }, '이 병에 붙여넣기'),
+    h('button', { class: 'btn small ghost', onclick: () => { clip = null; renderDock(); } }, '취소')) : null;
+  return h('div', { class: 'dock-inner' },
+    h('div', { class: 'dock-head' }, h('div', { class: 'dock-title' }, '공간 꾸미기'), h('span', { class: 'muted small' }, '요소를 누르면 하나씩 꾸밀 수 있어요')),
+    pasteHere,
+    row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => setSp({ mode: v }))),
+    sp.mode === 'jar' ? row('병', segmented(Object.entries(JAR_SKINS).map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; s2.jars.forEach(j => { j.layout = {}; }); }, { rebuildScene: true })))
+      : row('보드판', segmented(boardSkins.map(([k, v]) => [k, v.name]), sp.boardSkin, v => setSp({ boardSkin: v }))),
+    row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => { usedTextures.add(v); if (usedTextures.size >= 4 || ['soft', 'water', 'marker', 'line'].every(t => usedTextures.has(t))) unlock('textures'); setSp({ texture: v }); })),
+    row('표정', toggle(sp.face, v => setSp({ face: v }), '표정')),
+    row('바탕색', h('div', { class: 'palette small' }, BG_COLORS.map(c => h('button', { class: 'swatch' + (c === sp.bgColor ? ' on' : ''), style: { '--c': c }, 'aria-label': '바탕색', onclick: () => setSp({ bgColor: c }, false) })))),
+    row('배경 이미지', bgImgCtl),
+    boardH ? row('보드판 길이', boardH) : null,
+    h('div', { class: 'dock-sub' }, '모든 요소 한꺼번에'),
+    row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn', onclick: () => change(() => els.forEach(e => { e.kind = k; }), { rebuildScene: true }) }, kindIcon(k, 'butter', 30), h('span', {}, KINDS[k].name))))),
+    row('크기', h('div', { class: 'stack' }, segmented([['s', '작게'], ['m', '보통'], ['l', '크게']], null, v => change(() => els.forEach(e => { e.size = v; }), { rebuildScene: true })), h('div', { class: 'slider-row' }, h('span', {}, '직접'), custom))),
+    row('색', swatches(null, c => change(() => els.forEach(e => { e.color = c; }), { rebuildScene: false }))),
+    row('이미지', allImg),
+    sp.mode === 'jar' ? h('p', { class: 'muted small pad' }, '유리병 안 요소를 끌어서 원하는 자리에 놓고 저장하면, 그 모양 그대로 기억해요.') : h('p', { class: 'muted small pad' }, '요소를 끌어 옮기고, 두 손가락으로 돌리거나 회전 막대로 기울일 수 있어요.'),
+  );
+}
