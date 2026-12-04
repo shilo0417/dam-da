@@ -62,8 +62,15 @@ export function getImage(id, thumb = false) {
     loading.set(key, imgStore.get(id).then(async rec => {
       if (!rec) return null;
       const bmp = await blobToBitmap(thumb ? rec.thumb : rec.big);
-      cache.set(key, bmp); store.emit('img');
-      return bmp;
+      // 폰(특히 안드로이드)에서 ImageBitmap을 오래 여러 번 그리면 GPU 메모리에서 밀려나
+      // 이미지 자리에 깨진 블록(노이즈)이 생길 수 있음 → 메모리 캔버스로 한 번 옮겨서 사용
+      const max = 640, sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(bmp.width * sc)); cv.height = Math.max(1, Math.round(bmp.height * sc));
+      cv.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0, cv.width, cv.height);
+      if (bmp.close) bmp.close();
+      cache.set(key, cv); store.emit('img');
+      return cv;
     }).catch(() => null));
   }
   return null;
@@ -71,4 +78,22 @@ export function getImage(id, thumb = false) {
 export async function thumbURL(id) {
   const rec = await imgStore.get(id);
   return rec ? URL.createObjectURL(rec.thumb) : '';
+}
+
+// 배경용: 원본 이미지 주소 + 평균 색 (배경 밝기 판단용)
+const bgCache = new Map();
+export async function bgInfo(id) {
+  if (!id) return null;
+  if (bgCache.has(id)) return bgCache.get(id);
+  const rec = await imgStore.get(id); if (!rec) return null;
+  const url = URL.createObjectURL(rec.big);
+  const bmp = await blobToBitmap(rec.thumb);
+  const c = document.createElement('canvas'); c.width = c.height = 8;
+  const x = c.getContext('2d'); x.drawImage(bmp, 0, 0, 8, 8);
+  const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+  const n = d.length / 4, hex = '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+  const info = { url, avg: hex };
+  bgCache.set(id, info);
+  return info;
 }

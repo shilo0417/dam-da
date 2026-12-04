@@ -11,8 +11,40 @@ function arcPts(cx, cy, r, a0, a1, n) {
   return pts;
 }
 
-// 안쪽 벽 경로(시계 방향, 입구 왼쪽에서 시작해 입구 오른쪽에서 끝남)
+// 병마다 '가득' 기준 개수(FILL)가 같게 들어가도록 안쪽 넓이를 맞춘 배율 (바닥 가운데 기준으로 키우거나 줄임)
+// 원래 넓이: 메이슨 116.9k · 코르크 75.4k · 어항 82.0k → 모두 약 90k
+// 메이슨 자는 옆으로 넓고 키는 낮게 (가로 0.9 · 세로 0.72), 나머지는 같은 비율
+export const JAR_FIT = { mason: [0.9, 0.72], cork: [1.0, 1.0], bowl: [1.06, 1.06] };
+const _geo = {};
 export function jarGeom(skin) {
+  if (_geo[skin]) return _geo[skin];
+  const b = baseGeom(skin), [kx, ky] = JAR_FIT[skin] || [1, 1], k = Math.sqrt(kx * ky), px = 180, py = b.floor;
+  const T = ([x, y]) => [px + (x - px) * kx, py + (y - py) * ky];
+  const o = b.opening, l = b.lid;
+  const [ox1, oy] = T([o.x1, o.y]), [ox2] = T([o.x2, o.y]);
+  const g = {
+    ...b, k, kx, ky, pivot: [px, py], base: b,
+    inner: b.inner.map(T), opening: { x1: ox1, x2: ox2, y: oy },
+    lid: l ? (() => { const [x, y] = T([l.x, l.y]); return { kind: l.kind, x, y, w: l.w * kx, h: l.h * ky }; })() : null,
+    waterY: T([0, b.waterY])[1], center: T(b.center), spawnY: b.spawnY == null ? null : T([0, b.spawnY])[1],
+  };
+  return (_geo[skin] = g);
+}
+// 그림은 원래 크기로 그리고 배율만 씌움
+function withFit(ctx, g, fn) {
+  if (!g.base) return fn(g);
+  ctx.save(); ctx.translate(g.pivot[0], g.pivot[1]); ctx.scale(g.kx, g.ky); ctx.translate(-g.pivot[0], -g.pivot[1]);
+  fn(g.base); ctx.restore();
+}
+// 병 그림이 차지하는 영역 (미리보기·방에서 자를 때)
+export function jarBounds(g) {
+  const xs = g.inner.map(p => p[0]), ys = g.inner.map(p => p[1]);
+  const top = Math.min(...ys, g.lid ? g.lid.y : 1e9);
+  return { x: Math.min(...xs) - 16, y: top - 10, w: Math.max(...xs) - Math.min(...xs) + 32, h: g.floor + 22 - (top - 10) };
+}
+
+// 안쪽 벽 경로(시계 방향, 입구 왼쪽에서 시작해 입구 오른쪽에서 끝남)
+function baseGeom(skin) {
   if (skin === 'mason') {
     const L = 52, R = 308, T = 150, B = 560, cr = 46;
     const neckL = 86, neckR = 274, neckT = 92;
@@ -55,10 +87,32 @@ export function pointInPoly(x, y, pts) {
 function polyPath(ctx, pts, close = true) {
   ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (close) ctx.closePath();
 }
-function wobblyPolyPath(ctx, pts, seed, amp = 1.2) {
-  const R = rng(seed); ctx.beginPath();
-  pts.forEach(([x, y], i) => { const jx = x + (R() - 0.5) * amp, jy = y + (R() - 0.5) * amp; i ? ctx.lineTo(jx, jy) : ctx.moveTo(jx, jy); });
+// 손그림 선: 긴 직선도 잘게 나눠 부드럽게 흔들리게 (자로 그은 듯한 일직선을 피함)
+export function wobblyPolyPath(ctx, pts, seed, amp = 1.2, close = false) {
+  const R = rng(seed); const f1 = 0.035 + R() * 0.02, f2 = 0.09 + R() * 0.04, p1 = R() * 6, p2 = R() * 6;
+  let dist = 0; ctx.beginPath();
+  const P = close ? pts.concat([pts[0]]) : pts;
+  for (let i = 0; i < P.length; i++) {
+    const [x, y] = P[i];
+    if (i === 0) { ctx.moveTo(x, y); continue; }
+    const [x0, y0] = P[i - 1], len = Math.hypot(x - x0, y - y0), n = Math.max(1, Math.round(len / 12));
+    const nx = -(y - y0) / (len || 1), ny = (x - x0) / (len || 1);
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, d = dist + len * t;
+      const w = (Math.sin(d * f1 + p1) * 0.7 + Math.sin(d * f2 + p2) * 0.3) * amp * (k === n && i === P.length - 1 && !close ? 0.3 : 1);
+      ctx.lineTo(x0 + (x - x0) * t + nx * w, y0 + (y - y0) * t + ny * w);
+    }
+    dist += len;
+  }
+  if (close) ctx.closePath();
 }
+export function rrPts(x, y, w, h, r) {
+  const pts = [], seg = 4;
+  const corner = (cx, cy, a0) => { for (let i = 0; i <= seg; i++) { const a = a0 + (i / seg) * Math.PI / 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
+  corner(x + w - r, y + r, -Math.PI / 2); corner(x + w - r, y + h - r, 0); corner(x + r, y + h - r, Math.PI / 2); corner(x + r, y + r, Math.PI);
+  return pts;
+}
+export function wobblyLine(ctx, x1, y1, x2, y2, seed, amp = 1.2) { wobblyPolyPath(ctx, [[x1, y1], [x2, y2]], seed, amp); }
 
 // 바깥 유리 테두리 (안쪽 경로를 조금 키움)
 function outerPts(g, off = 7) {
@@ -67,10 +121,11 @@ function outerPts(g, off = 7) {
 }
 
 // 병 뒷면 (내용물 아래에 그림)
-export function drawJarBack(ctx, g, texture, opt = {}) {
+export function drawJarBack(ctx, gg, ...rest) { withFit(ctx, gg, g => _drawJarBack(ctx, g, ...rest)); }
+function _drawJarBack(ctx, g, texture, opt = {}) {
   ctx.save();
   polyPath(ctx, g.inner);
-  const tint = opt.dark ? 'rgba(180,200,230,0.10)' : texture === 'soft' ? 'rgba(214,234,243,0.5)' : 'rgba(205,228,240,0.32)';
+  const tint = opt.dark ? 'rgba(180,200,230,0.10)' : texture === 'soft' ? 'rgba(214,234,243,0.26)' : 'rgba(205,228,240,0.32)';
   ctx.fillStyle = tint; ctx.fill();
   if (opt.water) {
     ctx.save(); polyPath(ctx, g.inner); ctx.clip();
@@ -87,7 +142,7 @@ export function drawJarBack(ctx, g, texture, opt = {}) {
   }
   // 말랑: 테두리 선 없이 두꺼운 유리 띠와 둥근 반사광만
 function drawJarFrontSoft(ctx, g, opt) {
-  const glass = opt.dark ? 'rgba(190,215,240,0.28)' : 'rgba(178,212,230,0.55)';
+  const glass = opt.dark ? 'rgba(190,215,240,0.36)' : 'rgba(160,198,222,0.62)';
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   polyPath(ctx, outerPts(g, 4), false); ctx.strokeStyle = glass; ctx.lineWidth = 9; ctx.stroke();
   const [cx, cy] = g.center;
@@ -120,7 +175,8 @@ function drawJarFrontSoft(ctx, g, opt) {
 }
 
 // 병 앞면 (내용물 위에 그림): 반사광과 테두리
-export function drawJarFront(ctx, g, texture, opt = {}) {
+export function drawJarFront(ctx, gg, ...rest) { withFit(ctx, gg, g => _drawJarFront(ctx, g, ...rest)); }
+function _drawJarFront(ctx, g, texture, opt = {}) {
   ctx.save();
   const outer = outerPts(g, 6);
   const line = texture === 'line';
@@ -141,12 +197,13 @@ export function drawJarFront(ctx, g, texture, opt = {}) {
   ctx.strokeStyle = line ? 'rgba(56,52,58,0.55)' : 'rgba(255,255,255,0.85)';
   ctx.lineWidth = line ? 2 : texture === 'marker' ? 9 : 7;
   if (g.skin === 'mason') {
-    ctx.beginPath(); ctx.moveTo(74, 200); ctx.lineTo(74, 420); ctx.stroke();
-    ctx.lineWidth = line ? 2 : 4; ctx.beginPath(); ctx.moveTo(74, 445); ctx.lineTo(74, 470); ctx.stroke();
-    ctx.globalAlpha = 0.5; ctx.lineWidth = line ? 1.5 : 5; ctx.beginPath(); ctx.moveTo(290, 230); ctx.lineTo(290, 330); ctx.stroke(); ctx.globalAlpha = 1;
+    const L = (a, b, c, d, k) => { if (line) wobblyLine(ctx, a, b, c, d, 'hl' + k + (opt.variant || 0), 1.4); else { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); } ctx.stroke(); };
+    L(74, 200, 74, 420, 1);
+    ctx.lineWidth = line ? 2 : 4; L(74, 445, 74, 470, 2);
+    ctx.globalAlpha = 0.5; ctx.lineWidth = line ? 1.5 : 5; L(290, 230, 290, 330, 3); ctx.globalAlpha = 1;
     // 목 둘레 홈
     ctx.strokeStyle = line ? INK : 'rgba(150,180,200,0.6)'; ctx.lineWidth = 1.6;
-    for (const y of [100, 108]) { ctx.beginPath(); ctx.moveTo(82, y); ctx.lineTo(278, y); ctx.stroke(); }
+    for (const y of [100, 108]) { if (line) wobblyLine(ctx, 82, y, 278, y, 'neck' + y + (opt.variant || 0), 1.2); else { ctx.beginPath(); ctx.moveTo(82, y); ctx.lineTo(278, y); } ctx.stroke(); }
   } else {
     const R = g.skin === 'cork' ? 150 : 168;
     ctx.beginPath(); ctx.arc(cx, cy, R - 22, Math.PI * 1.08, Math.PI * 1.38); ctx.stroke();
@@ -164,7 +221,7 @@ export function drawJarFront(ctx, g, texture, opt = {}) {
 
 // 말랑: 테두리 선 없이 두꺼운 유리 띠와 둥근 반사광만
 function drawJarFrontSoft(ctx, g, opt) {
-  const glass = opt.dark ? 'rgba(190,215,240,0.28)' : 'rgba(178,212,230,0.55)';
+  const glass = opt.dark ? 'rgba(190,215,240,0.36)' : 'rgba(160,198,222,0.62)';
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   polyPath(ctx, outerPts(g, 4), false); ctx.strokeStyle = glass; ctx.lineWidth = 9; ctx.stroke();
   const [cx, cy] = g.center;
@@ -193,7 +250,8 @@ function drawJarFrontSoft(ctx, g, opt) {
 }
 
 // 바닥 그림자
-export function drawJarShadow(ctx, g) {
+export function drawJarShadow(ctx, gg, ...rest) { withFit(ctx, gg, g => _drawJarShadow(ctx, g, ...rest)); }
+function _drawJarShadow(ctx, g) {
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.08)';
   ctx.beginPath(); ctx.ellipse(180, g.floor + 12, g.skin === 'mason' ? 140 : 120, 12, 0, 0, Math.PI * 2); ctx.fill();
@@ -230,9 +288,16 @@ export function drawLid(ctx, lid, texture, opt = {}) {
       ctx.fillStyle = g; ctx.fill();
     }
     ctx.strokeStyle = line ? INK : shade(base, -0.3); ctx.lineWidth = line ? 2.2 : 1.2;
-    for (let x = -w / 2 + 10; x < w / 2 - 6; x += 9) { ctx.globalAlpha = line ? 0.5 : 0.55; ctx.beginPath(); ctx.moveTo(x, -h / 2 + 6); ctx.lineTo(x, h / 2 - 6); ctx.stroke(); }
+    if (line) {
+      // 손그림: 결은 몇 줄만, 테두리도 흔들리게
+      ctx.lineWidth = 1.6;
+      for (let x = -w / 2 + 22, k = 0; x < w / 2 - 14; x += 26, k++) { ctx.globalAlpha = 0.45; wobblyLine(ctx, x, -h / 2 + 7, x + 1, h / 2 - 7, 'lid' + k, 0.9); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.lineWidth = 2.2;
+      wobblyPolyPath(ctx, rrPts(-w / 2, -h / 2, w, h, 9), 'lido', 1.1, true); ctx.stroke();
+    } else {
+      for (let x = -w / 2 + 10; x < w / 2 - 6; x += 9) { ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(x, -h / 2 + 6); ctx.lineTo(x, h / 2 - 6); ctx.stroke(); }
+    }
     ctx.globalAlpha = 1;
-    if (line) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -h / 2, w, h, 8) : ctx.rect(-w / 2, -h / 2, w, h); ctx.stroke(); }
     // 천 덮개 느낌 리본
     ctx.fillStyle = opt.ribbon || '#F7848E'; ctx.globalAlpha = 0.9;
     ctx.fillRect(-w / 2 - 2, -3, w + 4, 6); ctx.globalAlpha = 1;
@@ -241,7 +306,7 @@ export function drawLid(ctx, lid, texture, opt = {}) {
     const base = '#C9925A';
     ctx.fillStyle = line ? mix('#FBF8F2', base, 0.5) : base;
     ctx.beginPath(); ctx.moveTo(-w / 2, -h / 2); ctx.lineTo(w / 2, -h / 2); ctx.lineTo(w / 2 - 8, h / 2); ctx.lineTo(-w / 2 + 8, h / 2); ctx.closePath(); ctx.fill();
-    if (line) { ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke(); }
+    if (line) { ctx.strokeStyle = INK; ctx.lineWidth = 2; wobblyPolyPath(ctx, [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2 - 8, h / 2], [-w / 2 + 8, h / 2]], 'cork-o', 1, true); ctx.stroke(); }
     const R = rng('cork');
     ctx.fillStyle = shade(base, -0.3);
     for (let i = 0; i < 28; i++) { ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc((R() - 0.5) * (w - 14), (R() - 0.5) * (h - 8), 0.8 + R() * 1.6, 0, 6.28); ctx.fill(); }
@@ -252,7 +317,12 @@ export function drawLid(ctx, lid, texture, opt = {}) {
 }
 
 // ---------- 보드판 ----------
-export function boardRect(hMul = 1) { return { x: 14, y: 70, w: W - 28, h: H * hMul - 100 }; }
+// 보드판 크기: 세로(hMul)·가로(wMul) 배율. 가로가 화면보다 넓으면 화면이 그만큼 작게 맞춰지고, 손가락으로 확대해서 봄
+export function boardRect(hMul = 1, wMul = 1) {
+  const w = (W - 28) * wMul;
+  return { x: wMul >= 1 ? 14 : (W - w) / 2, y: 64, w, h: H * hMul - 84 };
+}
+export function boardContentW(wMul = 1) { return Math.max(W, 28 + (W - 28) * wMul); }
 
 export function drawBoard(ctx, skin, rect, texture, opt = {}) {
   const { x, y, w, h } = rect;

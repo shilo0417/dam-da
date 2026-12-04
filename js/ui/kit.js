@@ -1,5 +1,5 @@
 // 화면 부품: 페이지 쌓기(뒤로가기 지원), 아래에서 올라오는 시트, 확인창, 토스트
-import { h } from '../util.js';
+import { h, ymd, parseYmd, prettyDate, DOW } from '../util.js';
 
 // ---------- 페이지 (안드로이드 뒤로가기 버튼과 연결) ----------
 const stack = [];
@@ -15,12 +15,14 @@ export function pushLayer(el, { onClose, kind = 'page' } = {}) {
   layer.close = (fromPop = false) => {
     if (layer.closed) return; layer.closed = true;
     const i = stack.indexOf(layer); if (i >= 0) stack.splice(i, 1);
+    document.documentElement.classList.toggle('layered', stack.some(l => l.kind === 'page'));
     if (!fromPop) { ignorePop++; history.back(); }
     el.classList.add('leaving');
     const done = () => { el.remove(); onClose && onClose(); };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 240);
   };
   stack.push(layer);
+  document.documentElement.classList.toggle('layered', stack.some(l => l.kind === 'page'));
   history.pushState({ layer: stack.length }, '');
   document.body.append(el);
   requestAnimationFrame(() => el.classList.add('shown'));
@@ -98,6 +100,12 @@ const ICONS = {
   dup: '<rect x="4" y="4" width="10" height="10" rx="2"/><rect x="10" y="10" width="10" height="10" rx="2"/><path d="M15 13v4M13 15h4"/>',
   trash: '<path d="M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 4"/>',
+  flip: '<path d="M12 3v18M9 6L4 18h5zM15 6l5 12h-5z"/>',
+  layers: '<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>',
+  box: '<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/>',
+  jar: '<path d="M8 3.5h8v3H8z"/><path d="M8 6.5c-2.5 1-3.5 2.5-3.5 5V18a2.5 2.5 0 002.5 2.5h10a2.5 2.5 0 002.5-2.5v-6.5c0-2.5-1-4-3.5-5"/>',
+  board: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.3"/><circle cx="15" cy="13" r="1.3"/>',
+  sofa: '<path d="M5 11V8a2 2 0 012-2h10a2 2 0 012 2v3"/><path d="M3 12a2 2 0 014 0v2h10v-2a2 2 0 014 0v5H3z"/><path d="M5 17v2M19 17v2"/>',
   lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 01-8 0z"/><path d="M8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8.5 20h7"/>',
   chat: '<path d="M5 6.5h14a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0119 17.5H10l-4 3v-3H5A1.5 1.5 0 013.5 16V8A1.5 1.5 0 015 6.5z"/>',
@@ -107,6 +115,8 @@ const ICONS = {
   admin: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  send: '<path d="M12 19V6M6.5 11L12 5.5 17.5 11"/>',
+  home: '<path d="M4 11.5L12 4.5l8 7"/><path d="M6.5 10v9.5h11V10"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>',
   invite: '<circle cx="10" cy="9" r="3.2"/><path d="M4 19c.7-3.4 3.2-5.2 6-5.2s5.3 1.8 6 5.2M18 7v6M15 10h6"/>',
   year: '<path d="M4 20V8l8-4 8 4v12"/><path d="M9 20v-6h6v6"/>',
@@ -138,4 +148,67 @@ export function segmented(options, value, onchange) {
   };
   render(value);
   return wrap;
+}
+
+// 앱 톤의 날짜 고르기 (브라우저 기본 달력 대신)
+export function pickDate(value, { min, max, title = '날짜 고르기' } = {}) {
+  return new Promise(res => {
+    const sel = value ? parseYmd(value) : new Date();
+    let y = sel.getFullYear(), m = sel.getMonth();
+    const minD = min ? parseYmd(min) : null, maxD = max ? parseYmd(max) : null;
+    const head = h('div', { class: 'dp-head' });
+    const grid = h('div', { class: 'dp-grid', role: 'grid' });
+    const draw = () => {
+      const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+      const canPrev = !minD || new Date(y, m, 0) >= new Date(minD.getFullYear(), minD.getMonth(), 1);
+      const canNext = !maxD || new Date(y, m + 1, 1) <= maxD;
+      head.innerHTML = '';
+      head.append(
+        h('button', { class: 'icon-btn', 'aria-label': '이전 달', disabled: !canPrev, onclick: () => { m--; if (m < 0) { m = 11; y--; } draw(); } }, icon('back')),
+        h('b', { class: 'dp-title' }, `${y}년 ${m + 1}월`),
+        h('button', { class: 'icon-btn dp-next', 'aria-label': '다음 달', disabled: !canNext, onclick: () => { m++; if (m > 11) { m = 0; y++; } draw(); } }, icon('back')));
+      grid.innerHTML = '';
+      DOW.forEach((d, i) => grid.append(h('span', { class: 'dp-dow' + (i === 0 ? ' sun' : '') }, d)));
+      for (let i = 0; i < first.getDay(); i++) grid.append(h('span'));
+      for (let d = 1; d <= days; d++) {
+        const dt = new Date(y, m, d), v = ymd(dt);
+        const off = (minD && dt < minD) || (maxD && dt > maxD);
+        grid.append(h('button', { class: 'dp-day' + (v === value ? ' on' : '') + (v === ymd() ? ' today' : '') + (dt.getDay() === 0 ? ' sun' : ''), disabled: off, 'aria-label': prettyDate(v), onclick: () => { done = true; res(v); layer.close(); } }, d));
+      }
+    };
+    let done = false;
+    draw();
+    const layer = sheet(h('div', { class: 'dp' }, head, grid,
+      h('div', { class: 'dp-foot' }, h('button', { class: 'btn ghost', onclick: () => { done = true; res(ymd()); layer.close(); } }, '오늘'))), { title, onClose: () => { if (!done) res(null); } });
+  });
+}
+
+// 편집 창: 위쪽 손잡이를 잡고 끌어내리면 손잡이만 남기고 접히고, 다시 끌어올리면 펴짐 (지도 앱의 아래 카드처럼)
+// 손잡이는 보이는 막대보다 잡는 영역을 넓게 둠
+export function dockSheet() {
+  const grip = h('div', { class: 'dock-grip', role: 'button', tabindex: '0', 'aria-label': '편집 창 접기·펴기' }, h('span', { class: 'dock-grip-bar' }));
+  const body = h('div', { class: 'dock-scroll' });
+  const card = h('div', { class: 'edit-dock' }, grip, body);
+  let sy = null, moved = false, dy = 0, pid = null;
+  const set = collapsed => {
+    card.classList.toggle('collapsed', collapsed);
+    grip.setAttribute('aria-expanded', String(!collapsed));
+  };
+  grip.addEventListener('pointerdown', e => { sy = e.clientY; moved = false; dy = 0; pid = e.pointerId; grip.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
+  grip.addEventListener('pointermove', e => {
+    if (sy == null || e.pointerId !== pid) return;
+    dy = e.clientY - sy; if (Math.abs(dy) > 5) moved = true;
+    const col = card.classList.contains('collapsed');
+    const lim = col ? [-(innerHeight * 0.4), 0] : [0, card.offsetHeight - 40];
+    card.style.transform = `translateY(${Math.max(lim[0], Math.min(lim[1], dy)) * (col ? 0.35 : 1)}px)`;
+  });
+  const end = e => {
+    if (sy == null || e.pointerId !== pid) return;
+    sy = null; card.style.transition = ''; card.style.transform = '';
+    const col = card.classList.contains('collapsed');
+    if (!moved) set(!col); else if (!col && dy > 50) set(true); else if (col && dy < -30) set(false);
+  };
+  grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+  grip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(!card.classList.contains('collapsed')); } });
+  return { card, body, collapse: set };
 }

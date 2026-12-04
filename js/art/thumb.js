@@ -1,5 +1,5 @@
 // 전체 목록용 작은 미리보기 (물리 없이 차곡차곡 쌓인 모양으로)
-import { W, H, jarGeom, drawJarBack, drawJarFront, drawLid, drawBoard, drawPin, drawTape, boardRect, pointInPoly } from './containers.js';
+import { W, H, jarGeom, jarBounds, drawJarBack, drawJarFront, drawLid, drawBoard, drawPin, drawTape, boardRect, pointInPoly } from './containers.js';
 import { getSprite } from './sprites.js';
 import { elementRadius } from './elements.js';
 import { displayKind } from '../palette.js';
@@ -32,20 +32,35 @@ export function packJar(g, els) {
   return pos;
 }
 
-export function drawThumb(canvas, space, els, { privacy = 'all', dark = false } = {}) {
+// 병·보드판이 그림 안에서 차지하는 영역 (월드 좌표)
+export function containerView(space) {
+  return space.mode === 'jar' ? jarBounds(jarGeom(space.jarSkin)) : { x: 0, y: 55, w: W, h: Math.min(H * (space.board.h || 1), H) - 30 };
+}
+// 어느 병을 보여 줄지: 지정한 병 → 가장 최근에 요소가 담긴 병 → 지금 쓰는 병
+export function pickJar(space, els, jarId) {
+  if (jarId) return space.jars.find(j => j.id === jarId) || space.jars[space.jars.length - 1];
+  let last = null; for (const e of els) if (!e.empty && (!last || (e.createdAt || 0) > (last.createdAt || 0))) last = e;
+  return (last && space.jars.find(j => j.id === last.jarId)) || space.jars.find(j => j.id === space.activeJar) || space.jars[space.jars.length - 1];
+}
+
+export function drawThumb(canvas, space, els, { privacy = 'all', dark = false, jarId = null } = {}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = canvas.clientWidth || 100, hgt = canvas.clientHeight || 140;
   canvas.width = w * dpr; canvas.height = hgt * dpr;
   const ctx = canvas.getContext('2d');
-  const view = space.mode === 'jar' ? { x: 30, y: 40, w: 300, h: 540 } : { x: 0, y: 55, w: W, h: Math.min(H * (space.board.h || 1), H) - 30 };
+  const view = containerView(space);
   const sc = Math.min(w / view.w, hgt / view.h);
   ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ((w - view.w * sc) / 2 - view.x * sc), dpr * ((hgt - view.h * sc) / 2 - view.y * sc));
-  const px = sc * dpr;
+  paintContainer(ctx, space, els, sc * dpr, { privacy, dark, jarId });
+}
+
+// 월드 좌표(360×600)로 병·보드판과 내용물을 그림. px = 월드 1당 실제 픽셀
+export function paintContainer(ctx, space, els, px, { privacy = 'all', dark = false, jarId = null } = {}) {
   const show = privacy === 'jar' || privacy === 'private' ? [] : els.filter(e => !e.empty);
   const o = { texture: space.texture, face: space.face, locked: privacy === 'shape', noText: true };
   if (space.mode === 'jar') {
     const g = jarGeom(space.jarSkin);
-    const jar = space.jars.find(j => j.id === space.activeJar) || space.jars[space.jars.length - 1];
+    const jar = pickJar(space, els, jarId);
     const list = show.filter(e => e.jarId === jar.id);
     const lay = Object.keys(jar.layout || {}).length >= list.length * 0.8 ? jar.layout : packJar(g, list);
     const hasFish = list.some(e => displayKind(e.kind, 'jar') === 'fish');
@@ -60,7 +75,7 @@ export function drawThumb(canvas, space, els, { privacy = 'all', dark = false } 
     drawJarFront(ctx, g, space.texture, { dark });
     if (g.lid) { ctx.save(); ctx.translate(g.lid.x + g.lid.w / 2, g.lid.y + g.lid.h / 2); drawLid(ctx, g.lid, space.texture); ctx.restore(); }
   } else {
-    const rect = boardRect(space.board.h || 1);
+    const rect = boardRect(space.board.h || 1, space.board.w || 1);
     drawBoard(ctx, space.boardSkin, rect, space.texture, {});
     const lay = { ...space.board.layout };
     const missing = show.filter(e => !lay[e.id]);

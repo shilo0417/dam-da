@@ -1,14 +1,15 @@
 // 설정, 도전과제, 초대하기, 서버 관리
 import { h, givenName, uid, ymd } from '../util.js';
 import { store, setSetting, YEAR } from '../store.js';
-import { FONTS, PRIVACY } from '../palette.js';
+import { FONTS, PRIVACY, BG_COLORS } from '../palette.js';
 import { page, sheet, toggle, toast, confirmBox, icon, segmented } from './kit.js';
-import { ACH, unlock } from '../ach.js';
+import { ACH, unlock, achBadge } from '../ach.js';
 import { openImages } from './images.js';
 import { requestTilt, startTilt, stopTilt, needsPermission } from '../tilt.js';
 import { currentSeason, SEASON_NAMES } from '../scene/season.js';
 import { invalidateSprites } from '../art/sprites.js';
 import { applyLook } from '../main.js';
+import { THEME_MODES, themeMode, setThemeMode } from '../theme.js';
 import { restartTutorial } from './tutorial.js';
 import { demoMembers } from '../demo.js';
 import { imgStore } from '../db.js';
@@ -19,6 +20,21 @@ function item(ic, label, right, onclick, sub) {
     h('span', { class: 'set-ico' }, icon(ic)),
     h('span', { class: 'set-label' }, label, sub ? h('small', {}, sub) : null),
     h('span', { class: 'set-right' }, right || (onclick ? h('span', { class: 'chev' }, '›') : null)));
+}
+function openBg() {
+  const sp = store.space();
+  const pal = h('div', { class: 'palette' }, BG_COLORS.map(c => h('button', { class: 'swatch' + (c === sp.bgColor ? ' on' : ''), style: { '--c': c }, 'aria-label': '배경 색 ' + c, onclick: ev => {
+    sp.bgColor = c; sp.updatedAt = Date.now(); store.save(); store.emit('space');
+    pal.querySelectorAll('.swatch').forEach(b => b.classList.toggle('on', b === ev.currentTarget));
+    document.querySelectorAll('.swatch.mini').forEach(b => b.style.setProperty('--c', c));
+  } })));
+  sheet(h('div', { class: 'sheet-pad' }, pal, h('p', { class: 'muted small' }, '종이 질감은 그대로 두고 색만 바뀌어요. 편집 > 공간 꾸미기의 바탕색과 같은 설정이에요.')), { title: '배경 색' });
+}
+function openTheme() {
+  let layer;
+  const pick = mode => { setThemeMode(mode, () => { invalidateSprites(); applyLook(); }); if (store.state.settings.theme === 'dark') unlock('night'); layer.close(); };
+  layer = sheet(h('div', { class: 'privacy' }, ...THEME_MODES.map(([k, name, sub]) =>
+    h('button', { class: 'priv-opt' + (themeMode() === k ? ' on' : ''), onclick: () => pick(k) }, h('div', {}, h('b', {}, name), h('small', {}, sub)), h('span', { class: 'radio' })))), { title: '화면 모드' });
 }
 const section = (title, ...items) => h('section', { class: 'set-sec' }, h('h2', {}, title), ...items);
 
@@ -31,7 +47,8 @@ export function openSettings() {
     const isAdmin = st.me && (st.me.role === 'admin' || st.server.admins.includes(st.me.id));
     body.append(
       section('화면',
-        item('sun', '다크 모드', toggle(s.theme === 'dark', v => { setSetting('theme', v ? 'dark' : 'light'); invalidateSprites(); applyLook(); if (v) unlock('night'); })),
+        item('sun', '화면 모드', h('span', { class: 'muted small' }, (THEME_MODES.find(m => m[0] === themeMode()) || THEME_MODES[0])[1]), () => openTheme(), '밝게는 낮, 어둡게는 밤의 방이 돼요'),
+        item('image', '배경 색', h('span', { class: 'swatch mini', style: { '--c': store.space().bgColor } }), () => openBg(), '내 공간 화면 전체의 바탕색이에요'),
         item('pencil', '글씨체', h('span', { class: 'muted small' }, FONTS[s.font].name), () => openFonts()),
         item('eye', '움직임 줄이기', toggle(s.reduceMotion, v => { setSetting('reduceMotion', v); applyLook(); }), null, '확대 애니메이션 등을 짧게')),
       section('움직임과 소리',
@@ -128,7 +145,7 @@ function openAch() {
   for (const k of keys) {
     const a = ACH[k], got = st.ach[k];
     body.append(h('div', { class: 'ach-item' + (got ? ' got' : '') },
-      h('div', { class: 'ach-badge small' }, got ? '★' : '?'),
+      h('div', { class: 'ach-badge small' }, achBadge(k, !!got, 40)),
       h('div', {}, h('b', {}, got || a.open ? a.name : '???'), h('small', {}, got ? a.text : a.open ? '아직 달성하지 않았어요' : '숨겨진 도전과제'),
         got && a.unlock ? h('small', { class: 'ach-unlock' }, '해금: ' + a.unlock) : null)));
   }

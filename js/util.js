@@ -1,4 +1,10 @@
 // 공용 도구 모음
+
+// append(조건 ? 요소 : null) 처럼 쓰면 화면에 "null" 글자가 찍히는 문제 방지
+for (const P of [Element.prototype, DocumentFragment.prototype]) {
+  const orig = P.append;
+  P.append = function (...nodes) { return orig.apply(this, nodes.filter(n => n != null && n !== false)); };
+}
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 

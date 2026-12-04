@@ -1,16 +1,16 @@
 // 색과 스킨 정의 (디자인 규칙)
 export const PALETTE = [
-  { id: 'butter', hex: '#FFE59A', name: '버터' },
-  { id: 'peach', hex: '#FFC9A8', name: '복숭아' },
-  { id: 'pink', hex: '#FFB5C1', name: '분홍' },
+  { id: 'butter', hex: '#FADB70', name: '버터' },
+  { id: 'peach', hex: '#FAB88E', name: '복숭아' },
+  { id: 'pink', hex: '#FDA2B2', name: '분홍' },
   { id: 'coral', hex: '#F7848E', name: '산호' },
-  { id: 'lilac', hex: '#C9B6EC', name: '라일락' },
-  { id: 'sky', hex: '#A9D3FF', name: '하늘' },
+  { id: 'lilac', hex: '#BCA6E6', name: '라일락' },
+  { id: 'sky', hex: '#8CC3F8', name: '하늘' },
   { id: 'blue', hex: '#86A9E8', name: '파랑' },
-  { id: 'mint', hex: '#B7E1D1', name: '민트' },
-  { id: 'leaf', hex: '#9ED98A', name: '잎' },
-  { id: 'sand', hex: '#E9CFA0', name: '모래' },
-  { id: 'cloud', hex: '#E6E3DC', name: '구름' },
+  { id: 'mint', hex: '#95D3BD', name: '민트' },
+  { id: 'leaf', hex: '#94D080', name: '잎' },
+  { id: 'sand', hex: '#DEC087', name: '모래' },
+  { id: 'cloud', hex: '#D6D1C6', name: '구름' },
   { id: 'night', hex: '#4B4F6B', name: '밤' },
 ];
 export const colorHex = id => (PALETTE.find(p => p.id === id) || PALETTE[0]).hex;
@@ -44,7 +44,7 @@ export const TEXTURES = {
   soft: { name: '말랑' },
   smooth: { name: '매끈' },
   water: { name: '수채' },
-  marker: { name: '마커' },
+  marker: { name: '크레용' },
   line: { name: '손그림 선' },
 };
 export const SIZES = { s: 0.78, m: 1, l: 1.28 };

@@ -1,5 +1,5 @@
 // 한 사람의 공간(유리병 또는 보드판)을 그리고 움직이는 장면
-import { W, H, jarGeom, drawJarBack, drawJarFront, drawJarShadow, drawLid, drawBoard, drawPin, drawTape, boardRect, pointInPoly } from '../art/containers.js';
+import { W, H, jarGeom, drawJarBack, drawJarFront, drawJarShadow, drawLid, drawBoard, drawPin, drawTape, boardRect, boardContentW, pointInPoly } from '../art/containers.js';
 import { getSprite, paperColor } from '../art/sprites.js';
 import { elementRadius } from '../art/elements.js';
 import { displayKind } from '../palette.js';
@@ -7,6 +7,7 @@ import { JarSim } from './jarsim.js';
 import { Season } from './season.js';
 import { getImage } from '../images.js';
 import { store } from '../store.js';
+import { FILL } from '../config.js';
 import { clamp, vibrate } from '../util.js';
 import * as sfx from '../audio.js';
 
@@ -57,6 +58,9 @@ export class SpaceScene {
       this.board.offsets.clear();
       this.season = new Season();
     }
+    // 보드판 가로 크기가 바뀌면 화면 맞춤 다시 계산
+    const bw = mode === 'board' ? (space.board.w || 1) : 1;
+    if (this.lastBW !== bw) { this.lastBW = bw; if (this.cw) this.resize(); }
     if (mode === 'jar') {
       const jar = space.jars.find(j => j.id === space.activeJar) || space.jars[space.jars.length - 1];
       const list = this.els.filter(e => e.jarId === jar.id);
@@ -73,24 +77,24 @@ export class SpaceScene {
     const sp = this.space, lay = sp.board.layout;
     const missing = this.els.filter(e => !lay[e.id]);
     if (!missing.length) return;
-    const rect = boardRect(sp.board.h || 1);
-    const placed = this.els.filter(e => lay[e.id]);
-    const cell = 70;
-    const cols = Math.max(1, Math.min(Math.floor((rect.w - 20) / cell), Math.ceil(Math.sqrt(missing.length))));
-    const rows = Math.ceil(missing.length / cols);
-    let startY;
-    if (!placed.length) startY = rect.y + 46;
-    else startY = Math.max(...placed.map(e => lay[e.id].y)) + cell;
-    const needH = startY + rows * cell - rect.y + 40;
-    if (needH > rect.h) {
-      sp.board.h = Math.min(6, Math.ceil((needH + 100) / H * 10) / 10 + 0.1);
+    const rect = boardRect(sp.board.h || 1, sp.board.w || 1);
+    // 빈 칸을 위에서부터 차례로 채움. 기본 보드판에 한 판 분량(FILL)이 꼭 맞는 칸 수 (20개면 4칸 × 5줄)
+    const base = boardRect(1, sp.board.w || 1);
+    const cols = Math.max(1, Math.round(Math.sqrt(FILL * (base.w - 16) / (base.h - 60)))), rowsN = Math.ceil(FILL / cols);
+    const cw = (base.w - 16) / cols, ch = (base.h - 60) / rowsN;
+    const taken = this.els.filter(e => lay[e.id]).map(e => lay[e.id]);
+    for (const e of missing) {
+      let spot = null;
+      for (let r = 0; !spot && r < 200; r++) for (let c = 0; c < cols; c++) {
+        const x = rect.x + 8 + cw * (c + 0.5), y = rect.y + 56 + r * ch;
+        if (!taken.some(L => Math.abs(L.x - x) < cw * 0.6 && Math.abs(L.y - y) < ch * 0.6)) { spot = { x, y }; break; }
+      }
+      const j = e.id.charCodeAt(e.id.length - 1);
+      lay[e.id] = { x: spot.x + ((j % 5) - 2) * 3, y: spot.y + ((j % 3) - 1) * 4, a: ((j % 7) - 3) * 0.05 };
+      taken.push(lay[e.id]);
+      const needH = spot.y + ch / 2 + 30 - rect.y;
+      if (needH > rect.h) sp.board.h = Math.min(6, Math.ceil((needH + 100) / H * 10) / 10);
     }
-    const blockW = cols * cell;
-    const x0 = W / 2 - blockW / 2 + cell / 2;
-    missing.forEach((e, i) => {
-      const c = i % cols, r = Math.floor(i / cols);
-      lay[e.id] = { x: x0 + c * cell, y: startY + r * cell, a: ((e.id.charCodeAt(e.id.length - 1) % 7) - 3) * 0.04 };
-    });
     if (this.owner) store.save();
   }
 
@@ -98,15 +102,20 @@ export class SpaceScene {
 
   // ---------- 화면 크기 ----------
   resize() {
-    const r = this.host.getBoundingClientRect();
+    // 전환 애니메이션 중(transform)에도 실제 크기로 (getBoundingClientRect는 변형된 크기를 줌)
+    const r = { width: this.host.clientWidth, height: this.host.clientHeight };
+    if (!r.width || !r.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.dpr = dpr; this.cw = r.width; this.ch = r.height;
     this.canvas.width = Math.round(r.width * dpr); this.canvas.height = Math.round(r.height * dpr);
     this.canvas.style.width = r.width + 'px'; this.canvas.style.height = r.height + 'px';
-    const sc = Math.min(r.width / W, r.height / H);
+    const CW = this.space && this.space.mode === 'board' ? boardContentW(this.space.board.w || 1) : W;
+    const sc = Math.min(r.width / CW, r.height / H);
     this.scale = sc;
-    this.ox = (r.width - W * sc) / 2; this.oy = Math.max(0, (r.height - H * sc) / 2);
+    this.ox = (r.width - CW * sc) / 2; this.oy = Math.max(0, (r.height - H * sc) / 2);
+    this.base = { scale: sc, ox: this.ox, oy: this.oy };
     if (this.sim) this.sim.setBounds(this.viewRect());
+    this.zoom = 1;
   }
   viewRect() {
     return { x0: -this.ox / this.scale, y0: -this.oy / this.scale, x1: (this.cw - this.ox) / this.scale, y1: (this.ch - this.oy) / this.scale };
@@ -151,11 +160,25 @@ export class SpaceScene {
       this.rot = { start: Math.atan2(b.sy - a.sy, b.sx - a.sx), base: this.space.board.layout[this.selected].a || 0 };
       return;
     }
+    // 두 손가락: 확대/축소 (요소를 잡고 있었다면 놓음). '내 방'이 열린 뒤부터
+    if (this.pointers.size === 2 && this.owner && !(store.state.room && store.state.room.unlocked) && !this._pinchHint) { this._pinchHint = true; this.opts.onHint && this.opts.onHint('병을 가득 채우면 두 손가락으로 확대할 수 있어요'); }
+    if (this.pointers.size === 2 && store.state.room && store.state.room.unlocked) {
+      const [a, b] = [...this.pointers.values()];
+      if (a.con) { window.Matter.World.remove(this.sim.world, a.con); a.con = null; }
+      if (a.target && a.target.type === 'fish') a.target.it.dragging = false;
+      if (a.target && a.target.type === 'lidOff') this.sim.lidGrab(false);
+      a.target = null; a.moved = true; b.moved = true;
+      const mid = { x: (a.sx + b.sx) / 2, y: (a.sy + b.sy) / 2 };
+      this.pinch = { d0: Math.hypot(b.sx - a.sx, b.sy - a.sy) || 1, s0: this.scale, ox0: this.ox, oy0: this.oy, mid0: mid };
+      return;
+    }
     if (this.pointers.size > 1) return;
     if (this.mode === 'jar') {
-      if (this.sim.lidHit(p.x, p.y)) { info.target = { type: 'lid' }; return; }
+      // 요소를 먼저 고르고, 없을 때만 뚜껑
       const it = this.sim.bodyAt(p.x, p.y);
       if (it && it.el.id !== this.hidden) info.target = { type: it.body ? 'item' : 'fish', it };
+      else if (this.sim.lidHit(p.x, p.y)) info.target = { type: this.sim.lid.state === 'off' ? 'lidOff' : 'lid' };
+      else if (this.zoom > 1.02) info.target = { type: 'pan', ox0: this.ox, oy0: this.oy };
     } else {
       const el = this.hitBoard(p.x, p.y);
       if (el) info.target = { type: 'board', el, L0: { ...this.space.board.layout[el.id] } };
@@ -177,6 +200,7 @@ export class SpaceScene {
       return;
     }
     info.cx = e.clientX; info.cy = e.clientY;
+    if (this.pinch && this.pointers.size === 2) { this.pinchMove(); return; }
     const dist = Math.hypot(e.clientX - info.sx, e.clientY - info.sy);
     if (!info.moved && dist > TAP_MOVE) {
       info.moved = true;
@@ -186,6 +210,7 @@ export class SpaceScene {
   }
   startDrag(info, p) {
     const t = info.target; if (!t) return;
+    if (t.it) this.season.scatter(t.it.el.id); else if (t.el) this.season.scatter(t.el.id); else if (t.type === 'lid') this.season.scatter('__lid');
     const { Constraint, World, Sleeping } = window.Matter;
     if (t.type === 'item') {
       if (this.edit && this.opts.onBeforeEdit) this.opts.onBeforeEdit();
@@ -197,32 +222,63 @@ export class SpaceScene {
       t.it.dragging = true; info.off = { x: t.it.x - p.x, y: t.it.y - p.y };
     } else if (t.type === 'board') {
       if (this.edit && this.owner) { this.opts.onBeforeEdit && this.opts.onBeforeEdit(); this.select(t.el.id); }
+      // 잡은 곳(압정 기준 어디를 잡았는지)에 따라 끌 때 기울어지는 방향이 달라짐
+      const L = this.space.board.layout[t.el.id];
+      t.grab = { gx: p.x - L.x, gy: p.y - (L.y - elementRadius(t.el) * 0.7), px: p.x, py: p.y };
+      if (displayKind(t.el.kind, 'board') === 'postit' || t.el.kind === 'star') sfx.grab();
     } else if (t.type === 'lid') {
       info.lidStart = p;
+    } else if (t.type === 'lidOff') {
+      const b = this.sim.lidGrab(true); if (!b) return;
+      info.con = Constraint.create({ pointA: { x: p.x, y: p.y }, bodyB: b, pointB: { x: p.x - b.position.x, y: p.y - b.position.y }, stiffness: 0.12, damping: 0.1, length: 0 });
+      World.add(this.sim.world, info.con);
     }
   }
   drag(info, p) {
     const t = info.target; if (!t) return;
-    if (t.type === 'item' && info.con) { info.con.pointA = { x: p.x, y: p.y }; }
+    if ((t.type === 'item' || t.type === 'lidOff') && info.con) {
+      let y = p.y;
+      // 뚜껑이 닫혀 있으면 요소를 뚜껑 위로 끌어올릴 수 없음
+      if (t.type === 'item' && this.sim.lid && this.sim.lid.state === 'on') y = Math.max(y, this.sim.g.opening.y + t.it.r * 0.9);
+      info.con.pointA = { x: p.x, y };
+    }
     else if (t.type === 'fish') {
       const f = t.it; const nx = p.x + info.off.x, ny = p.y + info.off.y;
       f.vx = (nx - f.x) * 0.5; f.dir = f.vx > 0.3 ? 1 : f.vx < -0.3 ? -1 : f.dir;
-      if (pointInPoly(nx, ny, this.sim.g.inner)) { f.x = nx; f.y = Math.max(ny, this.sim.g.waterY + 10); }
+      // 물고기는 병 안에서만: 몸 둘레까지 유리 안쪽, 뚜껑이 있으면 뚜껑 아래
+      const inner = this.sim.g.inner, rr = f.r * 0.7;
+      const top = Math.max(this.sim.g.waterY + 10, this.sim.g.opening ? this.sim.g.opening.y + f.r * 0.9 : -1e9);
+      const cy = Math.max(ny, top);
+      const ok = (x, y) => pointInPoly(x, y, inner) && pointInPoly(x - rr, y, inner) && pointInPoly(x + rr, y, inner) && pointInPoly(x, y + rr * 0.8, inner);
+      if (ok(nx, cy)) { f.x = nx; f.y = cy; }
+      else if (ok(f.x, cy)) f.y = cy;
+      else if (ok(nx, f.y)) f.x = nx;
     } else if (t.type === 'board') {
       const L = this.space.board.layout[t.el.id];
       const dx = p.x - info.x, dy = p.y - info.y;
+      const g = t.grab || { gx: 0, gy: 0, px: p.x, py: p.y };
+      const vx = p.x - g.px, vy = p.y - g.py; g.px = p.x; g.py = p.y;
+      const r0 = elementRadius(t.el);
+      // 회전 힘 = 잡은 위치 × 끄는 방향 (위쪽을 잡고 오른쪽으로 끌면 그쪽으로 기울어짐)
+      const torque = clamp((g.gx * vy - g.gy * vx) / (r0 * r0) * 0.9, -0.12, 0.12);
+      const o = this.board.offsets.get(t.el.id) || { dx: 0, dy: 0, da: 0, vx: 0, vy: 0, va: 0 };
       if (this.edit && this.owner) {
-        const rect = boardRect(this.space.board.h || 1);
+        const rect = boardRect(this.space.board.h || 1, this.space.board.w || 1);
         L.x = clamp(t.L0.x + dx, rect.x + 10, rect.x + rect.w - 10);
         L.y = clamp(t.L0.y + dy, rect.y + 10, rect.y + rect.h - 10);
+        // 끄는 동안만 살짝 기울었다가, 놓으면 제자리로
+        o.dx = 0; o.dy = 0; o.da = clamp(o.da * 0.85 + torque * 1.6, -0.4, 0.4); o.held = true;
       } else {
         // 방문자·보기 모드: 압정을 축으로 살짝만 흔들림
-        const o = this.board.offsets.get(t.el.id) || { dx: 0, dy: 0, da: 0, vx: 0, vy: 0, va: 0 };
-        o.dx = clamp(dx * 0.18, -10, 10); o.dy = clamp(dy * 0.18, -10, 10); o.da = clamp(dx * 0.004, -0.35, 0.35); o.held = true;
-        this.board.offsets.set(t.el.id, o);
+        o.dx = clamp(dx * 0.18, -10, 10); o.dy = clamp(dy * 0.18, -10, 10);
+        o.da = clamp(o.da * 0.85 + torque * 1.4 + dx * 0.0006, -0.35, 0.35); o.held = true;
       }
+      this.board.offsets.set(t.el.id, o);
+    } else if (t.type === 'pan') {
+      this.ox = t.ox0 + (info.cx - info.sx); this.oy = t.oy0 + (info.cy - info.sy); this.clampPan();
     } else if (t.type === 'scroll') {
-      const rect = boardRect(this.space.board.h || 1);
+      if (this.zoom > 1.02) { t.ox0 = t.ox0 ?? this.ox; this.ox = t.ox0 + (info.cx - info.sx); this.clampPan(); }
+      const rect = boardRect(this.space.board.h || 1, this.space.board.w || 1);
       const maxS = Math.max(0, rect.y + rect.h + 40 - (this.ch - this.oy) / this.scale);
       this.board.scroll = clamp(t.s0 - (info.cy - info.sy) / this.scale, 0, maxS);
     } else if (t.type === 'lid') {
@@ -230,9 +286,43 @@ export class SpaceScene {
       if (r === 'pop') { info.target = null; vibrate(25); this.opts.onAchieve && this.opts.onAchieve('pop'); }
     }
   }
+  pinchMove() {
+    const [a, b] = [...this.pointers.values()];
+    const ax = a.cx ?? a.sx, ay = a.cy ?? a.sy, bx = b.cx ?? b.sx, by = b.cy ?? b.sy;
+    const pz = this.pinch, r = this.canvas.getBoundingClientRect();
+    const d = Math.hypot(bx - ax, by - ay) || 1;
+    const sMin = this.base.scale, sMax = this.base.scale * 2.6;
+    const sc = clamp(pz.s0 * d / pz.d0, sMin * 0.92, sMax);
+    const m0 = { x: pz.mid0.x - r.left, y: pz.mid0.y - r.top }, m = { x: (ax + bx) / 2 - r.left, y: (ay + by) / 2 - r.top };
+    const wx = (m0.x - pz.ox0) / pz.s0, wy = (m0.y - pz.oy0) / pz.s0;
+    this.scale = sc; this.ox = m.x - wx * sc; this.oy = m.y - wy * sc;
+    this.zoom = sc / sMin; this.clampPan();
+  }
+  clampPan() {
+    // 확대한 만큼만 움직일 수 있게 (내용이 화면 밖으로 다 빠지지 않게)
+    const b = this.base, sc = this.scale;
+    const CW = this.space && this.space.mode === 'board' ? boardContentW(this.space.board.w || 1) : W;
+    this.ox = clamp(this.ox, this.cw - b.ox - CW * sc, b.ox);
+    this.oy = clamp(this.oy, Math.min(b.oy, this.ch - b.oy - H * sc), Math.max(b.oy, b.oy));
+  }
+  resetZoom(animate = true) {
+    const from = { s: this.scale, x: this.ox, y: this.oy }, to = this.base, t0 = performance.now();
+    if (!animate) { this.scale = to.scale; this.ox = to.ox; this.oy = to.oy; this.zoom = 1; return; }
+    const step = now => {
+      const k = Math.min(1, (now - t0) / 260), e = 1 - Math.pow(1 - k, 3);
+      this.scale = from.s + (to.scale - from.s) * e; this.ox = from.x + (to.ox - from.x) * e; this.oy = from.y + (to.oy - from.y) * e;
+      if (k < 1) requestAnimationFrame(step); else this.zoom = 1;
+    };
+    requestAnimationFrame(step);
+  }
   up(e, cancel) {
     const info = this.pointers.get(e.pointerId);
     this.pointers.delete(e.pointerId);
+    if (this.pinch) {
+      if (this.pointers.size < 2) { this.pinch = null; if (this.scale < this.base.scale * 1.06) this.resetZoom(); }
+      if (info) info.target = null;
+      return;
+    }
     if (this.rot) { if (this.pointers.size === 0) { this.rot = null; this.opts.onChange && this.opts.onChange(); } return; }
     if (!info) return;
     const t = info.target;
@@ -240,6 +330,7 @@ export class SpaceScene {
     if (info.con) { World.remove(this.sim.world, info.con); info.con = null; }
     if (t && t.type === 'fish') { t.it.dragging = false; t.it.boost = 0.8; }
     if (t && t.type === 'lid') this.sim.lidRelease();
+    if (t && t.type === 'lidOff') this.sim.lidGrab(false);
     if (t && t.type === 'board') {
       const o = this.board.offsets.get(t.el.id); if (o) o.held = false;
       if (this.edit && info.moved) this.opts.onChange && this.opts.onChange();
@@ -252,7 +343,11 @@ export class SpaceScene {
     if (t && (t.type === 'item' || t.type === 'fish')) el = t.it.el;
     else if (t && t.type === 'board') el = t.el;
     if (this.edit) { this.select(el ? el.id : null); return; }
-    if (el) this.openTap(el);
+    if (el) { this.season.scatter(el.id); this.openTap(el); return; }
+    // 빈 곳을 두 번 톡 → 확대 원래대로
+    const now = performance.now();
+    if (this.zoom > 1.02 && this.lastEmptyTap && now - this.lastEmptyTap < 350) { this.resetZoom(); this.lastEmptyTap = 0; }
+    else this.lastEmptyTap = now;
   }
 
   select(id) { this.selected = id; this.opts.onSelect && this.opts.onSelect(id); }
@@ -295,7 +390,7 @@ export class SpaceScene {
   frame(now) {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.frame);
-    if (document.hidden) return;
+    if (document.hidden || this.paused) { this.last = now; return; }
     const dt = Math.min(50, now - this.last); this.last = now;
     if (!this.space) return;
     if (this.mode === 'jar' && this.sim) {
@@ -333,10 +428,10 @@ export class SpaceScene {
   seasonTargets() {
     const out = [];
     if (this.mode === 'jar') {
-      for (const it of this.sim.items.values()) out.push({ id: it.el.id, x: it.body.position.x, y: it.body.position.y, r: it.r, a: it.body.angle });
-      for (const f of this.sim.fish.values()) out.push({ id: f.el.id, x: f.x, y: f.y, r: f.r, a: 0, fish: true, dir: f.dir, turned: f.turned, vx: f.vx });
+      for (const it of this.sim.items.values()) out.push({ id: it.el.id, x: it.body.position.x, y: it.body.position.y, r: it.r });
+      for (const f of this.sim.fish.values()) out.push({ id: f.el.id, x: f.x, y: f.y, r: f.r, fish: true, turned: f.turned });
     } else {
-      for (const e of this.els) { const L = this.space.board.layout[e.id]; if (L) out.push({ id: e.id, x: L.x, y: L.y, r: elementRadius(e), a: L.a || 0 }); }
+      for (const e of this.els) { const L = this.space.board.layout[e.id]; if (L) { const o = this.board.offsets.get(e.id); out.push({ id: e.id, x: L.x + (o ? o.dx : 0), y: L.y + (o ? o.dy : 0), r: elementRadius(e) }); } }
     }
     return out;
   }
@@ -363,6 +458,7 @@ export class SpaceScene {
   }
 
   draw(now) {
+    if (!this.cw || !this.ch || !this.scale) return; // 아직 크기가 없는 화면(숨겨진 칸 등)
     const ctx = this.ctx, dpr = this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -370,8 +466,9 @@ export class SpaceScene {
     const sp = this.space;
     const px = this.scale * dpr;
     const boil = sp.texture === 'line' ? Math.floor(now / 170) % 3 : 0;
-    const dark = store.state.settings.theme === 'dark';
-    const bgImg = sp.bgImg ? getImage(sp.bgImg.id) : null;
+    // 화면 밝기는 배경에 따라 정해짐 (bgtheme.js), 정해지기 전엔 다크 모드 설정
+    const dark = this.dark ?? store.state.settings.theme === 'dark';
+    const bgImg = null; // 배경 이미지는 이제 화면 전체(CSS)에 깔림
 
     if (this.mode === 'jar') {
       const g = this.sim.g;
@@ -411,7 +508,7 @@ export class SpaceScene {
       }
     } else {
       ctx.save(); ctx.translate(0, -this.board.scroll);
-      const rect = boardRect(sp.board.h || 1);
+      const rect = boardRect(sp.board.h || 1, sp.board.w || 1);
       drawBoard(ctx, sp.boardSkin, rect, sp.texture, { bgImg, bgOp: sp.bgImg ? sp.bgImg.op : 0, variant: boil });
       const lay = sp.board.layout;
       for (const e of this.els) {

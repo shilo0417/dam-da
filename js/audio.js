@@ -46,6 +46,26 @@ function noise({ dur = 0.08, vol = 0.15, hp = 2000, lp = 8000, delay = 0 }) {
   src.connect(h); h.connect(l); l.connect(g); g.connect(master); src.start(t);
 }
 
+// 종이 사각사각: 짧은 알갱이들이 불규칙하게 이어지는 거친 잡음 (두드리는 '탁' 소리 없이)
+function scratch({ dur = 0.12, vol = 0.15, delay = 0, center = 4200 }) {
+  const a = ctx(); if (!a) return;
+  const t = a.currentTime + delay;
+  const len = Math.max(1, Math.floor(a.sampleRate * dur));
+  const buf = a.createBuffer(1, len, a.sampleRate); const d = buf.getChannelData(0);
+  let env = 0, target = 0;
+  for (let i = 0; i < len; i++) {
+    if (Math.random() < 0.004) target = 0.3 + Math.random() * 0.7;   // 알갱이 시작
+    target *= 0.9985; env += (target - env) * 0.08;
+    const fade = Math.min(1, i / (len * 0.08)) * Math.min(1, (len - i) / (len * 0.35));
+    d[i] = (Math.random() * 2 - 1) * env * fade;
+  }
+  const src = a.createBufferSource(); src.buffer = buf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = center; bp.Q.value = 0.7;
+  const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
+  const g = a.createGain(); g.gain.value = vol * 2.2;
+  src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(master); src.start(t);
+}
+
 // 부딪힌 세기(0~1)와 크기에 따라 소리가 달라짐
 export function hit(kind, strength = 0.5, size = 1, glass = false) {
   if (!store.state.settings.sound || strength < 0.06 || !budget()) return;
@@ -59,8 +79,7 @@ export function hit(kind, strength = 0.5, size = 1, glass = false) {
     tone({ f: 1100 * pitch, f2: 700 * pitch, type: 'triangle', dur: 0.05, vol: v * 0.9 });
     noise({ dur: 0.03, vol: v * 0.3, hp: 3000 });
   } else if (kind === 'star') {
-    noise({ dur: 0.05, vol: v * 0.45, hp: 1800, lp: 6000 });
-    tone({ f: 900 * pitch, f2: 600 * pitch, type: 'triangle', dur: 0.03, vol: v * 0.25 });
+    scratch({ dur: 0.06 + strength * 0.06, vol: v * 0.6, center: 3600 * pitch });
   } else if (kind === 'lid') {
     tone({ f: 500, f2: 380, type: 'triangle', dur: 0.08, vol: v });
   }
@@ -76,7 +95,9 @@ export function bubble() {
 }
 export function stick() { tone({ f: 300, f2: 180, type: 'triangle', dur: 0.06, vol: 0.22 }); noise({ dur: 0.03, vol: 0.12, hp: 1500 }); }
 export function peel() { noise({ dur: 0.22, vol: 0.18, hp: 2500, lp: 9000 }); }
-export function rustle() { noise({ dur: 0.18, vol: 0.14, hp: 3000, lp: 10000 }); }
+export function rustle() { scratch({ dur: 0.26, vol: 0.16 }); }
+// 종이 요소를 손으로 집을 때
+export function grab() { if (!store.state.settings.sound || !budget()) return; scratch({ dur: 0.1, vol: 0.12, center: 4800 }); }
 export function chime() {
   [880, 1108, 1318].forEach((f, i) => tone({ f, dur: 0.35, vol: 0.14, delay: i * 0.07 }));
 }

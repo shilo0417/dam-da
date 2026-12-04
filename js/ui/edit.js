@@ -1,8 +1,8 @@
 // 편집 모드: 배치·꾸미기, 실행 취소/다시 실행, 복사·붙여넣기·잘라내기·복제. 저장해야 반영됨.
 import { h, $, uid, clamp } from '../util.js';
-import { store, history, YEAR, touch } from '../store.js';
+import { store, history, YEAR, touch, fillProgress } from '../store.js';
 import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, BG_COLORS, OPACITY, displayKind } from '../palette.js';
-import { icon, toast, confirmBox, segmented, toggle, sheet } from './kit.js';
+import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet } from './kit.js';
 import { home, refreshHome } from './home.js';
 import { kindIcon, openEditRecord, deleteRecord } from './add.js';
 import { pickImage } from './images.js';
@@ -10,7 +10,15 @@ import { unlock, has } from '../ach.js';
 import { tutorialEvent } from './tutorial.js';
 
 let editing = false;
-let dock = null, bar = null;
+let dock = null, bar = null, dockCard = null;
+let lastAllSize = null;
+// 크기 조절은 '내 방'이 열리면 쓸 수 있음. 그 전엔 잠금 + 힌트
+function roomGate(make) {
+  if (store.state.room && store.state.room.unlocked) return make();
+  const { n, cap } = fillProgress(home.year);
+  return h('button', { class: 'locked-row', onclick: () => toast(`지금 병을 가득 채우면 열려요 · ${n}/${cap}개`) },
+    icon('lock'), h('span', {}, '병을 가득 채우면 열려요'), h('b', {}, `${n}/${cap}`));
+}
 let clip = null; // {style} | {cut: id}
 const usedTextures = new Set();
 
@@ -31,8 +39,8 @@ export function enterEdit() {
       h('button', { class: 'icon-btn', id: 'btnRedo', 'aria-label': '다시 실행', onclick: () => redo() }, icon('redo'))),
     h('span', { class: 'edit-label' }, '편집 중'),
     h('button', { class: 'btn primary small', onclick: () => saveEdit() }, '저장'));
-  dock = h('div', { class: 'edit-dock' });
-  home.el.append(bar, dock);
+  const ds = dockSheet(); dock = ds.body; dockCard = ds.card;
+  home.el.append(bar, dockCard);
   renderDock();
   updHist();
 }
@@ -87,7 +95,7 @@ function exit() {
   editing = false; clip = null;
   home.scene.edit = false; home.scene.selected = null;
   document.body.classList.remove('editing');
-  bar && bar.remove(); dock && dock.remove(); bar = dock = null;
+  bar && bar.remove(); dockCard && dockCard.remove(); bar = dock = dockCard = null;
   refreshHome('space');
 }
 
@@ -161,7 +169,7 @@ function inspector(el) {
     h('div', { class: 'dup-row' }, h('span', { class: 'muted small' }, '복제 개수'), dupN, h('span', { class: 'muted small' }, '개 (꾸밈만 같은 빈 요소)')),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn' + (k === shown ? ' on' : ''), onclick: () => set({ kind: k }) }, kindIcon(k, el.color, 30), h('span', {}, KINDS[k].name))))),
     row('색', swatches(el.color, c => set({ color: c }))),
-    row('크기', sizeCtrl(el.size, v => set({ size: v }))),
+    row('크기', roomGate(() => sizeCtrl(el.size, v => set({ size: v })))),
     row('이미지', h('div', { class: 'stack' },
       h('div', { class: 'img-pick' },
         h('button', { class: 'btn small', onclick: () => pickImage({ title: '이 요소에 넣을 이미지' }).then(ids => ids && ids[0] && set({ img: { id: ids[0], op: el.img ? el.img.op : 0.6 } })) }, el.img ? '이미지 바꾸기' : '이미지 넣기'),
@@ -209,10 +217,15 @@ function spacePanel() {
       h('button', { class: 'btn small', onclick: () => pickImage({ title: '랜덤으로 넣을 이미지 여러 장', max: 30, multi: true }).then(ids => ids && ids.length && change(() => els.forEach(e => { e.img = { id: ids[Math.floor(Math.random() * ids.length)], op: e.img ? e.img.op : 0.6 }; }), { rebuildScene: true })) }, '여러 장 랜덤'),
       h('button', { class: 'btn small ghost', onclick: () => change(() => els.forEach(e => { e.img = null; }), { rebuildScene: true }) }, '모두 빼기')),
     h('p', { class: 'muted small' }, '하나씩 넣으려면 요소를 눌러 선택하세요.'));
-  const custom = h('input', { type: 'range', min: 0.6, max: 1.6, step: 0.02, value: 1, class: 'range', 'aria-label': '모두 직접 크기' });
-  custom.addEventListener('change', () => change(() => els.forEach(e => { e.size = +custom.value; }), { rebuildScene: true }));
+  // 직접 크기 막대는 놓은 자리에 그대로 (모든 요소가 같은 숫자 크기면 그 값, 아니면 마지막으로 정한 값)
+  const sizes = [...new Set(els.map(e => e.size))];
+  const allVal = sizes.length === 1 && typeof sizes[0] === 'number' ? sizes[0] : (lastAllSize ?? 1);
+  const custom = h('input', { type: 'range', min: 0.6, max: 1.6, step: 0.02, value: allVal, class: 'range', 'aria-label': '모두 직접 크기' });
+  custom.addEventListener('change', () => { lastAllSize = +custom.value; change(() => els.forEach(e => { e.size = +custom.value; }), { rebuildScene: true }); });
   const boardH = sp.mode === 'board' ? h('input', { type: 'range', min: 1, max: 4, step: 0.1, value: sp.board.h || 1, class: 'range', 'aria-label': '보드판 길이' }) : null;
   if (boardH) boardH.addEventListener('change', () => setSp({ board: { ...sp.board, h: +boardH.value } }));
+  const boardW = sp.mode === 'board' ? h('input', { type: 'range', min: 0.6, max: 2, step: 0.05, value: sp.board.w || 1, class: 'range', 'aria-label': '보드판 너비' }) : null;
+  if (boardW) boardW.addEventListener('change', () => setSp({ board: { ...sp.board, w: +boardW.value } }));
   const pasteHere = clip && clip.cut ? h('div', { class: 'clip-note' }, '잘라 낸 요소가 있어요.',
     h('button', { class: 'btn small primary', onclick: () => change(() => { const e = store.state.elements[clip.cut]; if (e) { const old = sp.jars.find(j => j.id === e.jarId); if (old) delete old.layout[e.id]; e.jarId = sp.activeJar; } clip = null; }, { rebuildScene: true }) }, '이 병에 붙여넣기'),
     h('button', { class: 'btn small ghost', onclick: () => { clip = null; renderDock(); } }, '취소')) : null;
@@ -225,11 +238,11 @@ function spacePanel() {
     row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => { usedTextures.add(v); if (usedTextures.size >= 4 || ['soft', 'water', 'marker', 'line'].every(t => usedTextures.has(t))) unlock('textures'); setSp({ texture: v }); })),
     row('표정', toggle(sp.face, v => setSp({ face: v }), '표정')),
     row('바탕색', h('div', { class: 'palette small' }, BG_COLORS.map(c => h('button', { class: 'swatch' + (c === sp.bgColor ? ' on' : ''), style: { '--c': c }, 'aria-label': '바탕색', onclick: () => setSp({ bgColor: c }, false) })))),
-    row('배경 이미지', bgImgCtl),
-    boardH ? row('보드판 길이', boardH) : null,
+    // 배경 이미지는 '내 방'이 생기면서 메뉴에서 뺌 (내 사진은 액자에). 저장된 값은 지우지 않음
+    boardH ? row('보드판 크기', roomGate(() => h('div', { class: 'stack' }, h('div', { class: 'slider-row' }, h('span', {}, '세로'), boardH), h('div', { class: 'slider-row' }, h('span', {}, '가로'), boardW)))) : null,
     h('div', { class: 'dock-sub' }, '모든 요소 한꺼번에'),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn', onclick: () => change(() => els.forEach(e => { e.kind = k; }), { rebuildScene: true }) }, kindIcon(k, 'butter', 30), h('span', {}, KINDS[k].name))))),
-    row('크기', h('div', { class: 'stack' }, segmented([['s', '작게'], ['m', '보통'], ['l', '크게']], null, v => change(() => els.forEach(e => { e.size = v; }), { rebuildScene: true })), h('div', { class: 'slider-row' }, h('span', {}, '직접'), custom))),
+    row('크기', roomGate(() => h('div', { class: 'stack' }, segmented([['s', '작게'], ['m', '보통'], ['l', '크게']], null, v => change(() => els.forEach(e => { e.size = v; }), { rebuildScene: true })), h('div', { class: 'slider-row' }, h('span', {}, '직접'), custom)))),
     row('색', swatches(null, c => change(() => els.forEach(e => { e.color = c; }), { rebuildScene: false }))),
     row('이미지', allImg),
     sp.mode === 'jar' ? h('p', { class: 'muted small pad' }, '유리병 안 요소를 끌어서 원하는 자리에 놓고 저장하면, 그 모양 그대로 기억해요.') : h('p', { class: 'muted small pad' }, '요소를 끌어 옮기고, 두 손가락으로 돌리거나 회전 막대로 기울일 수 있어요.'),

@@ -12,15 +12,14 @@ export function showOnboarding(root) {
     const step1 = () => {
       wrap.innerHTML = '';
       const c = h('canvas', { class: 'onboard-jar' });
+      // 첫 화면은 병 + 로고만 (설명 없이 미니멀하게)
       wrap.append(
-        h('div', { class: 'logo', role: 'img', 'aria-label': 'dam·da' }, h('img', { class: 'logo-light', src: 'brand/damda-wordmark.svg', alt: '' }), h('img', { class: 'logo-dark', src: 'brand/damda-wordmark-dark-t.svg', alt: '' })),
-        h('div', { class: 'onboard-hero' }, c),
-        h('h1', { class: 'onboard-title' }, h('span', { class: 'tape', style: { '--tape': '#FFE59A' } }, '말씀을 담다,'), h('br'), h('span', { class: 'tape', style: { '--tape': '#A9D3FF' } }, '주님을 닮다')),
-        h('p', { class: 'onboard-desc' }, '아주 작은 선행 하나를 별 하나로 담아요.\n일 년 동안 차곡차곡 쌓아 가요.'),
+        h('div', { class: 'onboard-main' },
+          h('div', { class: 'onboard-hero' }, c),
+          h('div', { class: 'logo onboard-logo', role: 'img', 'aria-label': 'dam·da' }, h('img', { class: 'logo-light', src: 'brand/damda-wordmark.svg', alt: '' }), h('img', { class: 'logo-dark', src: 'brand/damda-wordmark-dark-t.svg', alt: '' }))),
         h('div', { class: 'onboard-btns' },
           h('button', { class: 'btn kakao wide', disabled: true, title: '서버 연결 후 사용할 수 있어요' }, '카카오로 시작하기 (준비 중)'),
-          h('button', { class: 'btn primary wide', onclick: step2 }, '체험으로 시작하기')),
-        h('p', { class: 'muted small center' }, '지금은 체험 버전이에요. 기록은 이 폰에만 저장돼요.'));
+          h('button', { class: 'btn primary wide', onclick: step2 }, '체험으로 시작하기')));
       const demo = demoJar();
       requestAnimationFrame(() => drawThumb(c, demo.space, demo.els));
     };

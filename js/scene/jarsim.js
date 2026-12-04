@@ -14,6 +14,8 @@ const MAT = {
   star: { density: 0.0009, restitution: 0.08, friction: 0.3, frictionAir: 0.045, k: 0.7 },
 };
 
+import { BASE_R } from '../config.js';
+
 export class JarSim {
   constructor(skin, view) {
     const { Engine, World, Bodies, Body, Events, Composite } = M();
@@ -29,7 +31,7 @@ export class JarSim {
     this.lastSpawn = 0;
     this.time = 0;
     // 안쪽 벽
-    const pts = this.g.inner, T = 14;
+    const pts = this.g.inner, T = 24; // 두꺼운 벽: 한꺼번에 여러 개가 생겨 서로 밀어낼 때 유리를 뚫고 나가지 않게
     this.walls = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
@@ -40,7 +42,9 @@ export class JarSim {
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       const [cx, cy] = this.g.center;
       if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
-      const b = Bodies.rectangle(mx + nx * T / 2, my + ny * T / 2, len + 6, T, { isStatic: true, angle: ang, friction: 0.2, restitution: 0.2, label: 'glass' });
+      // 벽을 안쪽으로 조금 당김: 요소 그림이 물리 반지름보다 커서 유리 밖으로 삐져나오지 않게
+      const IN = BASE_R * 0.24;
+      const b = Bodies.rectangle(mx + nx * (T / 2 - IN), my + ny * (T / 2 - IN), len + 6, T, { isStatic: true, angle: ang, friction: 0.2, restitution: 0.2, label: 'glass', collisionFilter: { group: 0, category: 0x0002, mask: 0xFFFFFFFF } });
       this.walls.push(b);
     }
     World.add(this.world, this.walls);
@@ -116,11 +120,11 @@ export class JarSim {
     const { World, Body } = M();
     const it = this.spawnQueue.shift();
     const o = this.g.opening;
-    let x = (o.x1 + o.x2) / 2 + (Math.random() - 0.5) * (o.x2 - o.x1) * 0.5;
+    let x = (o.x1 + o.x2) / 2 + (Math.random() - 0.5) * (o.x2 - o.x1) * 0.3;
     const lidOn = this.lid && this.lid.state === 'on';
     // 뚜껑이 닫혀 있거나 목이 좁은 병이면 병 안쪽 위에서 떨어뜨림
     const y = this.g.spawnY ? (lidOn || this.g.skin === 'cork' ? this.g.spawnY : o.y - 30) : o.y - 30;
-    if (this.g.skin === 'cork') x = 180 + (Math.random() - 0.5) * 120;
+    if (this.g.skin === 'cork') x = 180 + (Math.random() - 0.5) * 80;
     Body.setPosition(it.body, { x, y });
     Body.setVelocity(it.body, { x: (Math.random() - 0.5) * 1.2, y: 1 });
     Body.setAngle(it.body, Math.random() * 6.28);
@@ -143,7 +147,7 @@ export class JarSim {
   // 뚜껑 당기기: 조금씩 버티다가 일정 거리를 넘으면 뽕
   lidHit(x, y) {
     const l = this.lid; if (!l || l.state === 'gone') return false;
-    if (l.state === 'off') { const b = l.body; return Math.hypot(x - b.position.x, y - b.position.y) < Math.max(l.w, l.h) * 0.6; }
+    if (l.state === 'off') return M().Query.point([l.body], { x, y }).length > 0 || M().Vertices.contains(l.body.vertices, { x, y });
     const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
     return x > l.x - 14 && x < l.x + l.w + 14 && y > l.y - 18 && y < l.y + l.h + 10;
   }
@@ -155,6 +159,13 @@ export class JarSim {
     l.dx = dx * k; l.dy = Math.min(dy * k, 2); l.a = (dx / 400) * 0.25 + Math.sin(performance.now() / 40) * 0.015 * resist;
     if (d > 130 && dy < 40) { this.popLid(dx, dy); return 'pop'; }
     return null;
+  }
+  // 빠진 뚜껑 잡기: 잡고 있는 동안은 유리를 통과해서 병 밖으로 꺼낼 수 있음
+  lidGrab(on) {
+    const l = this.lid; if (!l || l.state !== 'off') return null;
+    l.body.collisionFilter = on ? { group: 0, category: 0x0004, mask: 0x0001 } : { group: 0, category: 0x0001, mask: 0xFFFFFFFF };
+    M().Sleeping.set(l.body, false);
+    return l.body;
   }
   lidRelease() { const l = this.lid; if (l && l.state === 'on') { l.dx = 0; l.dy = 0; l.a = 0; } }
   popLid(dx, dy) {
@@ -190,7 +201,8 @@ export class JarSim {
 
   outsideCount() {
     let n = 0, total = 0;
-    for (const it of this.items.values()) { total++; if (!pointInPoly(it.body.position.x, it.body.position.y, this.g.inner)) n++; }
+    // 한 번이라도 병 안에 있었다가 밖으로 나간 것만 셈 (처음 떨어지는 중인 요소는 제외)
+    for (const it of this.items.values()) { total++; const inside = pointInPoly(it.body.position.x, it.body.position.y, this.g.inner); if (inside) it.wasIn = true; else if (it.wasIn) n++; }
     return { n, total };
   }
 
@@ -206,6 +218,17 @@ export class JarSim {
       tilt.shake *= 0.85; if (tilt.shake < 0.05) tilt.shake = 0;
     }
     this.spawn(now);
+    // 뚜껑이 닫혀 있는데 병 밖으로 빠져나간 요소는 병 안으로 되돌림 (강하게 겹쳐 생길 때 드물게 생김)
+    if (this.lid && this.lid.state === 'on' && (this._guard = (this._guard || 0) + 1) % 20 === 0) {
+      for (const it of this.items.values()) {
+        if (it.dragged) continue;
+        const p = it.body.position;
+        if (!pointInPoly(p.x, p.y, this.g.inner)) {
+          const [x, y] = this.randomInside(this.rng || Math.random, it.r);
+          M().Body.setPosition(it.body, { x, y }); M().Body.setVelocity(it.body, { x: 0, y: 0 });
+        }
+      }
+    }
     const steps = dt > 17 ? 2 : 1;
     for (let i = 0; i < steps; i++) Engine.update(this.engine, Math.min(dt / steps, 16.66));
     this.stepFish(dt);

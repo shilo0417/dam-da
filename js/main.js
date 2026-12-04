@@ -3,6 +3,7 @@ import { store } from './store.js';
 import { FONTS } from './palette.js';
 import { persist } from './db.js';
 import { mountHome, home } from './ui/home.js';
+import { initMotion } from './ui/motion.js';
 import { showOnboarding } from './ui/onboarding.js';
 import { startTutorial } from './ui/tutorial.js';
 import { startTilt, needsPermission, tilt } from './tilt.js';
@@ -38,10 +39,16 @@ export function applyLook() {
   if (document.fonts) document.fonts.load(`16px ${FONTS[s.font].family}`, '가나다').then(() => { invalidateSprites(); }).catch(() => {});
 }
 
+import { syncTheme, watchTheme } from './theme.js';
+
 async function boot() {
   loadFontCss('gowun'); loadFontCss('jua');
+  initMotion();
   await store.load();
+  if (!store.state.settings.themeMode) store.state.settings.themeMode = store.state.settings.theme || 'light';
+  syncTheme();
   applyLook();
+  watchTheme(() => { applyLook(); if (store.state.settings.theme === 'dark') unlock('night'); });
   persist();
   const root = document.getElementById('app');
   const splash = document.getElementById('splash');

@@ -19,13 +19,18 @@ function newSpace() {
   };
 }
 
+// 내 방: 해가 바뀌어도 이어지는 공간 (병·보드판을 처음 가득 채우면 열림)
+export function newRoom() {
+  return { unlocked: false, tier: 1, seen: false, wall: 'white', floor: 'thin', items: [], unlockedItems: [], cam: null };
+}
+
 function initial() {
   return {
     v: 1,
     me: null,
     server: { id: 'demo', name: '우리 교회 청년회', code: 'DAMDA-' + Math.random().toString(36).slice(2, 6).toUpperCase(), admins: [] },
     settings: {
-      theme: 'light', font: 'gowun', fontScale: 1, sound: false, tilt: true, season: true,
+      theme: 'light', themeMode: 'light', font: 'gowun', fontScale: 1, sound: false, tilt: true, season: true,
       privacy: 'all', reduceMotion: false,
     },
     years: {},
@@ -39,6 +44,7 @@ function initial() {
     draft: null,
     notice: { hiddenYear: null },
     tutorial: { done: false, step: 0 },
+    room: newRoom(),
   };
 }
 
@@ -49,6 +55,7 @@ export const store = {
     try {
       const s = await kv.get(KEY);
       if (s && s.v === 1) this.state = Object.assign(initial(), s);
+      this.state.room = Object.assign(newRoom(), this.state.room || {});
     } catch (e) { console.warn('load fail', e); }
     this.ensureYear();
     this.ready = true;
@@ -95,11 +102,52 @@ export function activeJar(year = YEAR()) {
   return sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
 }
 
-export const JAR_CAPACITY = { mason: 40, cork: 26, bowl: 34 }; // '보통' 크기 기준 개수
+// 한 병(보드판) 분량: 요소 크기와 상관없이 개수로 셈. 병·보드판 모두 같은 개수가 들어가게 크기를 맞춰 둠
+// ※ 개수는 config.js의 FILL 하나만 바꾸면 됨 (요소 크기도 거기에 맞춰 바뀜)
+import { FILL } from './config.js';
+export { FILL };
+export const JAR_CAPACITY = { mason: FILL, cork: FILL, bowl: FILL };
+export const BOARD_CAPACITY = FILL;
+export function capacityOf(sp) { return sp.mode === 'board' ? BOARD_CAPACITY : (JAR_CAPACITY[sp.jarSkin] || FILL); }
 
 function jarLoad(jarId, year) {
-  const SZ = { s: 0.6, m: 1, l: 1.65 };
-  return store.elementsOf(year).filter(e => e.jarId === jarId).reduce((a, e) => a + (typeof e.size === 'number' ? e.size * e.size : SZ[e.size] || 1), 0);
+  return store.elementsOf(year).filter(e => e.jarId === jarId).length;
+}
+// 실제로 담은 선행(빈 요소 제외) 개수
+export function jarReal(jarId, year = YEAR()) { return store.elementsOf(year).filter(e => e.jarId === jarId && !e.empty).length; }
+
+// 가득 채운 병·보드판 개수 (모든 해 합산) → 방 열림·평수
+// 병과 보드판은 똑같이 셈 (둘을 합친 수로 방이 열리고 넓어짐). 도전과제만 따로
+export function fullCounts() {
+  let jar = 0, board = 0;
+  for (const [y, sp] of Object.entries(store.state.years)) {
+    const year = +y, cap = capacityOf(sp);
+    if (sp.mode === 'board') board += Math.floor(store.elementsOf(year).filter(e => !e.empty).length / cap);
+    else for (const j of sp.jars) if (jarReal(j.id, year) >= cap) jar++;
+  }
+  return { jar, board };
+}
+export function fullCount() { const c = fullCounts(); return c.jar + c.board; }
+export const ROOM_TIERS = [{ tier: 1, need: 1, width: 1 }, { tier: 2, need: 2, width: 1.5 }, { tier: 3, need: 3, width: 2 }];
+// 방 상태 갱신: 처음 가득 채우면 열리고, 더 채울수록 넓어짐. 바뀐 게 있으면 'room'을 알림
+export function checkRoom() {
+  const room = store.state.room, c = fullCounts(), n = c.jar + c.board;
+  let changed = null;
+  // 처음 가득 채운 병 / 보드판 도전과제 (방 열림과 별개로 각각 한 번)
+  if (c.jar >= 1) store.emit('full:jar');
+  if (c.board >= 1) store.emit('full:board');
+  if (!room.unlocked && n >= 1) { room.unlocked = true; room.unlockedAt = Date.now(); changed = 'unlocked'; }
+  const tier = ROOM_TIERS.filter(t => n >= t.need).reduce((a, t) => Math.max(a, t.tier), 1);
+  if (room.unlocked && tier > room.tier) { room.tier = tier; changed = changed || 'tier'; }
+  if (changed) { store.save(); store.emit('room:' + changed); }
+  return changed;
+}
+// 지금 병이 얼마나 찼는지 (힌트용)
+export function fillProgress(year = YEAR()) {
+  const sp = store.space(year), cap = capacityOf(sp);
+  if (sp.mode === 'board') { const n = store.elementsOf(year).filter(e => !e.empty).length; return { n: n % cap, cap }; }
+  const jar = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
+  return { n: jarReal(jar.id, year), cap };
 }
 
 // 병이 가득 차면 선반에 새 병
@@ -124,6 +172,7 @@ export function addElement(data, year = YEAR()) {
   store.state.elements[el.id] = el;
   store.space(year).activeJar = jar.id;
   touch(year); store.emit('elements');
+  if (!el.empty) checkRoom();
   return el;
 }
 
@@ -131,7 +180,7 @@ export function fillElement(id, { title, body, date }) {
   const el = store.state.elements[id];
   if (!el) return;
   Object.assign(el, { title: (title || '').trim(), body: (body || '').trim(), date: date || ymd(), empty: false, createdAt: Date.now() });
-  touch(el.year); store.emit('elements');
+  touch(el.year); store.emit('elements'); checkRoom();
   return el;
 }
 

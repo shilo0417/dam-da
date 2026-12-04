@@ -1,7 +1,7 @@
 {
-  "name": "dam·da — 말씀을 담다, 주님을 닮다",
+  "name": "dam·da",
   "short_name": "dam·da",
-  "description": "작은 선행을 별 하나로 담아 쌓아 가는 청년회 앱",
+  "description": "작은 마음 하나를 별 하나로 담아, 일 년 동안 차곡차곡 쌓아 가요.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

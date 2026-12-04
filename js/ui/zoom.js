@@ -40,7 +40,6 @@ export function openZoom(el, info, opts = {}) {
 
   const kind = info.kind;
   const rWorld = elementRadius(el);
-  const img = el.img ? getImage(el.img.id) : null;
   const target = () => {
     const cr = card.getBoundingClientRect();
     const sp = card.querySelector('.zoom-space').getBoundingClientRect();
@@ -59,19 +58,36 @@ export function openZoom(el, info, opts = {}) {
     ctx.save();
     ctx.translate(x, y); ctx.rotate(a); ctx.scale(flip, 1);
     const sc = r / rWorld; ctx.scale(sc, sc);
+    // 이미지는 아직 안 불러왔을 수 있어서 매 프레임 다시 확인
+    const img = el.img ? getImage(el.img.id) : null;
     const o = { texture: opts.texture, face: opts.face, font: fontFamily(), paper: paperColor(), img, imgOp: el.img ? el.img.op : 0, locked: true, text: false, t: 0 };
     if (kind === 'candy' && unwrapT > 0) {
+      // 사탕 봉지 열기: ① 양 끝 꼬임이 풀리며 달달 떨림 → ② 봉지가 가운데서 갈라져 양옆으로 벌어지고 → ③ 구겨지며 떨어짐
+      const twist = Math.min(1, unwrapT / 0.3), open = Math.max(0, (unwrapT - 0.3) / 0.7);
+      const wrapped = { ...o, face: false, text: false };
       drawElement(ctx, el, 'candy', rWorld, { ...o, unwrapped: true, text: false });
-      // 포장지 양쪽 끝이 풀려 날아감
-      ctx.globalAlpha = Math.max(0, 1 - unwrapT * 1.3);
-      const s = { R: rng(el.id), p1: 0, p2: 0, p3: 0 };
-      ctx.save(); ctx.rotate(-unwrapT * 0.6); candyEnds(ctx, rWorld, s, colorHex(el.color), opts.texture, paperColor(), -1, -unwrapT * rWorld * 1.4); ctx.restore();
-      ctx.save(); ctx.rotate(unwrapT * 0.6); candyEnds(ctx, rWorld, s, colorHex(el.color), opts.texture, paperColor(), 1, unwrapT * rWorld * 1.4); ctx.restore();
-      // 포장지 몸통 조각
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      for (let i = 0; i < 4; i++) { ctx.save(); ctx.rotate(i * 1.57 + unwrapT); ctx.translate(rWorld * (0.5 + unwrapT * 1.6), 0); ctx.rotate(unwrapT * 3); ctx.fillRect(-4, -2, 8, 4); ctx.restore(); }
-      ctx.globalAlpha = 1;
-    } else {
+      if (open <= 0) {
+        // 꼬임 풀리는 떨림
+        ctx.save(); ctx.rotate(Math.sin(twist * 26) * 0.08 * (1 - twist * 0.5));
+        drawElement(ctx, el, 'candy', rWorld, { ...o, text: false });
+        ctx.restore();
+      } else {
+        const e = 1 - Math.pow(1 - open, 2.2);
+        for (const side of [-1, 1]) {
+          ctx.save();
+          const dx = side * rWorld * (0.08 + e * 1.6), dy = e * e * rWorld * 1.4;
+          ctx.translate(dx, dy); ctx.rotate(side * e * 0.9);
+          ctx.scale(1 - e * 0.25, 1 - e * 0.1 + Math.sin(e * 18) * 0.03 * (1 - e)); // 구겨지는 느낌
+          ctx.globalAlpha = Math.max(0, 1 - Math.max(0, e - 0.55) / 0.45);
+          ctx.beginPath(); ctx.rect(side < 0 ? -rWorld * 3 : 0, -rWorld * 3, rWorld * 3, rWorld * 6); ctx.clip();
+          drawElement(ctx, el, 'candy', rWorld, wrapped);
+          // 찢어진 단면에 비닐 결
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); for (let k = -5; k <= 5; k++) ctx.lineTo((k % 2 ? 2.5 : -1) * side, k * rWorld * 0.12); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
+      }    } else {
       drawElement(ctx, el, kind, rWorld, o);
     }
     ctx.restore();
@@ -89,11 +105,12 @@ export function openZoom(el, info, opts = {}) {
     const r = from.r + (to.r - from.r) * e;
     const a = from.a * (1 - ep) + spin * Math.sin(ep * Math.PI);
     const flip = from.flip * (1 - ep) + 1 * ep < 0 ? -1 : 1;
-    const unwrap = kind === 'candy' ? Math.max(0, Math.min(1, (t - 0.45) / 0.55)) : 0;
+    // 사탕은 자리 잡은 뒤에 천천히 봉지를 엶 (약 1.1초)
+    const unwrap = kind === 'candy' ? (opts.reduce ? 1 : Math.max(0, Math.min(1, (now - start - 380) / 1100))) : 0;
     back.style.opacity = String(Math.min(1, t * 1.4));
     card.style.opacity = String(Math.max(0, (t - 0.35) / 0.65));
     card.style.transform = `translate(-50%, -50%) scale(${0.94 + 0.06 * Math.min(1, t * 1.2)})`;
-    drawAt(x, y, Math.max(2, r), a, flip, closing ? (kind === 'candy' ? Math.max(0, (t - 0.5) * 2) : 0) : unwrap);
+    drawAt(x, y, Math.max(2, r), a, flip, closing ? (kind === 'candy' ? 1 : 0) : unwrap);
     if (closing && t <= 0) { overlay.remove(); opts.onClose && opts.onClose(); closeCb && closeCb(); return; }
     requestAnimationFrame(frame);
   }
@@ -101,11 +118,20 @@ export function openZoom(el, info, opts = {}) {
 
   function close(cb) {
     if (closing) return;
-    closing = true; closeStart = performance.now(); closeCb = cb || null;
+    // 열리는 중에 닫으면 지금 커진 만큼에서부터 되돌아감
+    const done = Math.min(1, (performance.now() - start) / T);
+    closing = true; closeStart = performance.now() - (1 - done) * T2; closeCb = cb || null;
     to = target();
     overlay.classList.add('closing');
   }
-  back.addEventListener('click', () => close());
+  // 요소를 손가락으로 톡 누르면, 손을 뗀 직후 폰이 같은 자리에 '클릭'을 한 번 더 보냄.
+  // 그 클릭이 막 생긴 어두운 배경에 떨어지면 열리자마자 닫혀 버림.
+  // → 배경을 직접 눌렀다 뗀 경우에만 닫음.
+  overlay.style.pointerEvents = 'none';
+  setTimeout(() => { overlay.style.pointerEvents = ''; }, 350);
+  let backDown = false;
+  back.addEventListener('pointerdown', () => { backDown = performance.now() - start > 120; });
+  back.addEventListener('click', () => { if (backDown) close(); backDown = false; });
   const onKey = e => { if (e.key === 'Escape') { close(); window.removeEventListener('keydown', onKey); } };
   window.addEventListener('keydown', onKey);
   return { close };

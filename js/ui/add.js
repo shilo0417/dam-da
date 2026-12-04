@@ -1,8 +1,8 @@
 // 선행 담기: + 버튼 → 모양 고르기 → 제목/내용 쓰기. 빈 요소 채우기와 수정도 여기서.
-import { h, $, ymd, chars, uid } from '../util.js';
+import { h, $, ymd, chars, uid, prettyDate } from '../util.js';
 import { store, YEAR, addElement, fillElement, updateElement, deleteElement } from '../store.js';
 import { KINDS, KIND_ORDER, PALETTE, colorHex, displayKind } from '../palette.js';
-import { sheet, toast, confirmBox, icon, pushLayer } from './kit.js';
+import { sheet, toast, confirmBox, icon, pushLayer, pickDate } from './kit.js';
 import { drawElement } from '../art/elements.js';
 import { fontFamily, paperColor } from '../art/sprites.js';
 import { home } from './home.js';
@@ -102,20 +102,24 @@ export function openForm(o) {
   const titleCount = h('span', { class: 'counter' });
   const bodyIn = h('textarea', { class: 'field', rows: 4, placeholder: '어떤 선행이었나요? (선택)', 'aria-label': '내용' }, data.body);
   const bodyCount = h('span', { class: 'counter' });
-  const dateIn = h('input', { class: 'field', type: 'date', value: data.date, max: ymd(), 'aria-label': '날짜' });
-  if (home.year !== YEAR()) dateIn.min = `${home.year}-01-01`; else dateIn.min = `${YEAR()}-01-01`;
+  // 날짜: 앱 톤의 달력 시트로 고름
+  const dateMin = `${home.year !== YEAR() ? home.year : YEAR()}-01-01`;
+  const dateIn = h('button', { class: 'field date-field', type: 'button', 'aria-label': '날짜',
+    onclick: async () => { const v = await pickDate(data.date, { min: dateMin, max: ymd() }); if (v) { dateIn.value = v; upd(); } } });
+  dateIn.value = data.date;
+  const drawDate = () => { dateIn.textContent = ''; dateIn.append(h('span', {}, prettyDate(dateIn.value || ymd())), icon('cal')); };
   const err = h('p', { class: 'form-err', role: 'alert' });
   const upd = () => {
     if (chars(titleIn.value).length > titleMax) titleIn.value = chars(titleIn.value).slice(0, titleMax).join('');
     if (chars(bodyIn.value).length > BODY_MAX) bodyIn.value = chars(bodyIn.value).slice(0, BODY_MAX).join('');
-    data.title = titleIn.value; data.body = bodyIn.value; data.date = dateIn.value || ymd();
+    data.title = titleIn.value; data.body = bodyIn.value; data.date = dateIn.value || ymd(); drawDate();
     titleCount.textContent = `${chars(data.title).length}/${titleMax}`;
     bodyCount.textContent = `${chars(data.body).length}/${BODY_MAX}`;
     err.textContent = '';
     drawPrev(); saveDraft();
   };
   const saveDraft = () => { if (!isFill && !isEdit) { st.draft = { kind: data.kind, color: data.color, title: data.title, body: data.body }; store.save(); } };
-  titleIn.addEventListener('input', upd); bodyIn.addEventListener('input', upd); dateIn.addEventListener('change', upd);
+  titleIn.addEventListener('input', upd); bodyIn.addEventListener('input', upd);
   const submit = h('button', { class: 'btn primary wide', onclick: () => doSave() }, isEdit ? '고치기' : '담기');
   const body = h('div', { class: 'form' },
     preview,
@@ -124,10 +128,9 @@ export function openForm(o) {
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용', bodyCount), bodyIn),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '날짜'), dateIn),
     h('p', { class: 'muted small' }, '제목과 내용 중 하나만 써도 돼요.'),
-    err, submit);
+    err, h('div', { class: 'form-foot' }, submit));
   drawColors(); upd();
   const layer = sheet(body, { title: isEdit ? '선행 고치기' : isFill ? '빈 요소 채우기' : KINDS[o.kind].name + '에 담기', cls: 'form-sheet' });
-  setTimeout(() => (data.title ? bodyIn : titleIn).focus({ preventScroll: true }), 280);
   tutorialEvent('form');
 
   function doSave() {

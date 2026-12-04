@@ -6,37 +6,39 @@ import { sheet } from './kit.js';
 import { unlock } from '../ach.js';
 
 const STEPS = [
-  { sel: '#fab', text: '+ 버튼을 눌러 첫 선행을 담아 보세요. 아주 작은 것도 괜찮아요.', wait: 'picker' },
+  { sel: '#fab', text: '+ 버튼을 눌러 첫 선행을 담아 보세요.\n아주 작은 것도 괜찮아요.', wait: 'picker' },
   { sel: '.picker .pick', all: true, text: '어떤 모양으로 담을지 골라요.', wait: 'form' },
-  { sel: '.form-sheet .sheet', text: '제목이나 내용 중 하나만 써도 돼요. 다 쓰면 "담기"를 눌러요.', wait: 'saved', place: 'top' },
-  { sel: '#sceneHost', text: '방금 담은 선행이 들어갔어요. 요소를 톡 눌러 보세요.', wait: 'opened', delay: 900 },
-  { sel: '#btnEdit', text: '편집에서는 모양·색·크기·이미지를 꾸미고, 끌어서 자리를 바꿀 수 있어요.', next: true },
-  { sel: '#btnRecords', text: '목록과 달력으로 지금까지 담은 선행을 모아 봐요.', next: true },
-  { sel: '#btnCommunity', text: '전체 목록에서 다른 사람의 공간에 놀러 갈 수 있어요.', next: true },
+  { sel: '.form-sheet .sheet', text: '제목이나 내용 중 하나만 써도 돼요.\n다 쓰면 "담기"를 눌러요.', wait: 'saved', place: 'top' },
+  { sel: '#sceneHost', text: '방금 담은 선행이 들어갔어요.\n요소를 톡 눌러 보세요.', wait: 'opened', delay: 900 },
+  { sel: '#btnEdit', text: '편집에서는 모양·색·크기·이미지를 꾸미고,\n끌어서 자리를 바꿀 수 있어요.', next: true },
+  { sel: '#btnRecords', text: '목록과 달력으로\n지금까지 담은 선행을 모아 봐요.', next: true },
+  { sel: '#btnCommunity', text: '전체 목록에서\n다른 사람의 공간에 놀러 갈 수 있어요.', next: true },
   { special: 'a2hs' },
   { special: 'tilt' },
 ];
 
-let cur = -1, ov = null, raf = 0, waitTimer = 0;
+let cur = -1, ov = null, raf = 0, waitTimer = 0, steps = STEPS;
 
 export function startTutorial() {
   const t = store.state.tutorial;
   if (t.done) return;
-  cur = -1; next();
+  steps = STEPS; cur = -1; next();
 }
+// 다른 안내(내 방 등)도 같은 방식으로
+export function startTour(list) { cleanup(); steps = list; cur = -1; next(); }
 export function restartTutorial() { store.state.tutorial = { done: false, step: 0 }; store.save(); startTutorial(); }
 
 export function tutorialEvent(ev) {
-  if (cur < 0 || cur >= STEPS.length) return;
-  const s = STEPS[cur];
+  if (cur < 0 || cur >= steps.length) return;
+  const s = steps[cur];
   if (s.wait === ev) { clearTimeout(waitTimer); waitTimer = setTimeout(next, 120); }
 }
 
 function next() {
   cur++;
   cleanup();
-  if (cur >= STEPS.length) return finish();
-  const s = STEPS[cur];
+  if (cur >= steps.length) return finish();
+  const s = steps[cur];
   if (s.special === 'a2hs') return a2hsStep();
   if (s.special === 'tilt') return tiltStep();
   setTimeout(() => show(s), s.delay || 250);
@@ -47,28 +49,49 @@ function show(s) {
   const hole = h('div', { class: 'tut-hole' });
   const tip = h('div', { class: 'tut-tip' }, h('p', {}, s.text),
     h('div', { class: 'tut-btns' },
-      h('button', { class: 'btn tiny ghost', onclick: () => { cur = STEPS.length; cleanup(); finish(); } }, '건너뛰기'),
-      s.next ? h('button', { class: 'btn tiny primary', onclick: next }, '다음') : h('span', { class: 'tut-step' }, `${cur + 1}/${STEPS.length}`)));
+      h('button', { class: 'btn tiny ghost', onclick: () => { cur = steps.length; cleanup(); finish(); } }, '건너뛰기'),
+      s.next ? h('button', { class: 'btn tiny primary', onclick: next }, '다음') : h('span', { class: 'tut-step' }, `${cur + 1}/${steps.length}`)));
   ov.append(hole, tip);
   document.body.append(ov);
+  // 말풍선 자리: 대상 아래 → 위 → 화면 맨 위. 맨 위에 둘 때는 시트·편집창이 그만큼 내려가도록 자리를 비워 둠
+  const placeTip = r => {
+    const vh = window.innerHeight;
+    const tipH = tip.offsetHeight || 90;
+    const below = r && s.place !== 'top' && r.bottom + tipH + 32 < vh;
+    const above = r && s.place !== 'top' && r.top > tipH + 32;
+    tip.style.top = below ? r.bottom + 16 + 'px' : above ? '' : 'calc(12px + var(--safe-t))';
+    tip.style.bottom = !below && above ? vh - r.top + 16 + 'px' : '';
+    const reserve = !below && !above ? tip.getBoundingClientRect().bottom + 10 : 0;
+    document.documentElement.style.setProperty('--tut-reserve', reserve + 'px');
+  };
+  document.documentElement.classList.add('tut-on');
   const place = () => {
-    const els = s.all ? [...document.querySelectorAll(s.sel)] : [$(s.sel)].filter(Boolean);
-    if (!els.length) { hole.style.opacity = 0; raf = requestAnimationFrame(place); return; }
+    const els = (s.all ? [...document.querySelectorAll(s.sel)] : [$(s.sel)].filter(Boolean)).filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+    if (!els.length) { hole.style.opacity = 0; placeTip(null); raf = requestAnimationFrame(place); return; }
     const rs = els.map(e => e.getBoundingClientRect());
     const r = { left: Math.min(...rs.map(x => x.left)), top: Math.min(...rs.map(x => x.top)), right: Math.max(...rs.map(x => x.right)), bottom: Math.max(...rs.map(x => x.bottom)) };
     const pad = 8;
-    Object.assign(hole.style, { opacity: 1, left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.right - r.left + pad * 2 + 'px', height: r.bottom - r.top + pad * 2 + 'px' });
-    const vh = window.innerHeight;
-    const below = s.place !== 'top' && r.bottom + 150 < vh;
-    const above = r.top > 160;
-    tip.style.top = below ? r.bottom + 16 + 'px' : above ? '' : '16px';
-    tip.style.bottom = !below && above ? vh - r.top + 16 + 'px' : '';
+    // 동심 곡률: 구멍의 모서리 = 대상의 모서리 + 여백 (곡선이 나란히 이어지게)
+    // 가변 곡률(squircle)은 그대로 더하면 1~4px 어긋나서 여백 × 1.8을 더함 (계산상 오차 0.5px 이하)
+    const radius = Math.max(...els.map((e, i) => {
+      const v = getComputedStyle(e).borderTopLeftRadius;
+      return v.endsWith('%') ? Math.min(rs[i].width, rs[i].height) * parseFloat(v) / 100 : parseFloat(v) || 0;
+    }));
+    const hw = r.right - r.left + pad * 2, hh = r.bottom - r.top + pad * 2;
+    const shape = els.length === 1 ? getComputedStyle(els[0]).getPropertyValue('corner-shape') : '';
+    Object.assign(hole.style, { opacity: 1, left: r.left - pad + 'px', top: r.top - pad + 'px', width: hw + 'px', height: hh + 'px', borderRadius: Math.min(radius + pad * (shape.trim() === 'squircle' ? 1.8 : 1), hw / 2, hh / 2) + 'px' });
+    if (shape) hole.style.setProperty('corner-shape', shape);
+    placeTip(r);
     raf = requestAnimationFrame(place);
   };
   place();
 }
 
-function cleanup() { cancelAnimationFrame(raf); if (ov) { ov.remove(); ov = null; } }
+function cleanup() {
+  cancelAnimationFrame(raf); if (ov) { ov.remove(); ov = null; }
+  document.documentElement.classList.remove('tut-on');
+  document.documentElement.style.removeProperty('--tut-reserve');
+}
 
 function a2hsStep() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -94,6 +117,7 @@ function tiltStep() {
 }
 
 function finish() {
-  store.state.tutorial = { done: true, step: STEPS.length };
+  if (steps !== STEPS) return;
+  store.state.tutorial = { done: true, step: steps.length };
   store.save();
 }

@@ -11,38 +11,49 @@ export function currentSeason(d = new Date()) {
 }
 export const SEASON_NAMES = { winter: '겨울 눈', autumn: '가을 낙엽', spring: '봄 꽃잎' };
 
-const MAX = 110;
+const MAX = 90;
 
 export class Season {
   constructor() { this.parts = []; this.kind = currentSeason(); this.acc = 0; }
   get on() { return !!this.kind && store.state.settings.season; }
 
-  // targets: [{id, x, y, r, a, kind, fish?}] , jar: {inner, opening, lidOn, lidRect}
+  // targets: [{id, x, y, r, kind, fish?}] , jar: {inner, opening, lidOn, lidT}
+  // 쌓인 눈·낙엽은 화면 기준으로 위에 얹힘(요소가 돌아도 같이 돌지 않음).
+  // 요소가 움직이거나 눌리면 흩어지며 사라짐.
   step(dt, view, targets, jar) {
     if (!this.on) { this.parts.length = 0; return; }
     const k = dt / 16.7;
     this.acc += dt;
-    const rate = this.kind === 'winter' ? 220 : 650;
+    const rate = this.kind === 'winter' ? 200 : 600;
     while (this.acc > rate) {
       this.acc -= rate;
-      if (this.parts.length < MAX) this.parts.push(this.make(view));
+      if (this.parts.filter(p => !p.stuck && !p.burst).length < MAX) this.parts.push(this.make(view));
     }
+    if (jar && jar.lidT) targets = targets.concat([{ id: '__lid', x: jar.lidT.x, y: jar.lidT.y, r: jar.lidT.w / 2, flat: jar.lidT.h / 2, lid: true }]);
     const byId = new Map(targets.map(t => [t.id, t]));
-    if (jar) jar.lidCount = 0;
-    for (const p of this.parts) {
-      if (p.stuck === 'lid') { if (jar) jar.lidCount++; }
-      else if (p.stuck) { const t = byId.get(p.stuck); if (t) t.count = (t.count || 0) + 1; }
+    // 움직인 대상은 흩뿌리기
+    this.prev = this.prev || new Map();
+    for (const t of targets) {
+      const q = this.prev.get(t.id);
+      const sp = q ? Math.hypot(t.x - q.x, t.y - q.y) / Math.max(k, 0.1) : 0;
+      t.moving = t.fish ? (t.turned || sp > 1.4) : sp > 0.5;
+      if (t.moving && t.count0) this.scatter(t.id);
+      this.prev.set(t.id, { x: t.x, y: t.y });
     }
+    const counts = new Map();
+    for (const p of this.parts) if (p.stuck) counts.set(p.stuck, (counts.get(p.stuck) || 0) + 1);
+    for (const t of targets) t.count0 = counts.get(t.id) || 0;
     for (const p of this.parts) {
       if (p.stuck) {
-        const t = p.stuck === 'lid' ? jar && jar.lidT : byId.get(p.stuck);
-        if (!t) { p.stuck = null; p.vy = 0.3; continue; }
-        if (t.fish && (t.turned || Math.abs(t.vx || 0) > 1.1)) { p.stuck = null; p.vy = 0.2; p.vx = -t.dir * 0.6; continue; }
-        const c = Math.cos(t.a || 0), s = Math.sin(t.a || 0);
-        const lx = t.fish ? p.lx * t.dir : p.lx;
-        p.x = t.x + lx * c - p.ly * s; p.y = t.y + lx * s + p.ly * c;
-        p.life -= 0.0007 * k;
-        if (p.life <= 0) p.dead = true;
+        const t = byId.get(p.stuck);
+        if (!t) { this.fling(p, 0); continue; }
+        p.x = t.x + p.lx; p.y = t.y + p.ly;
+        continue;
+      }
+      if (p.burst) {
+        p.vy += 0.07 * k; p.vx *= 0.98;
+        p.x += p.vx * k; p.y += p.vy * k; p.rot += p.vr * 4 * k;
+        p.life -= 0.028 * k; if (p.life <= 0) p.dead = true;
         continue;
       }
       p.t += 0.03 * k;
@@ -59,28 +70,41 @@ export class Season {
           else { p.melt = true; }
         }
         if (p.melt) { p.life -= 0.04 * k; p.vy = 0; p.vx = 0; p.sway = 0; if (p.life <= 0) p.dead = true; continue; }
-        if (jar.lidOn && jar.lidT) {
-          const L = jar.lidT;
-          if (p.y > L.y - L.h / 2 - 2 && p.y < L.y && Math.abs(p.x - L.x) < L.w / 2 - 4 && (jar.lidCount || 0) < 14) {
-            p.stuck = 'lid'; p.lx = p.x - L.x; p.ly = -L.h / 2 - p.size * 0.4; jar.lidCount = (jar.lidCount || 0) + 1; continue;
-          }
-        }
       }
-      // 요소 위에 내려앉기
+      // 가만히 있는 요소 위에 내려앉기
       for (const t of targets) {
+        if (t.moving) continue;
         const dx = p.x - t.x, dy = p.y - t.y;
-        const rr = t.fish ? t.r * 0.55 : t.r * 0.8;
-        if (dy < 0 && dx * dx + dy * dy < rr * rr && (t.count || 0) < (t.fish ? 7 : 4)) {
-          const c = Math.cos(-(t.a || 0)), s = Math.sin(-(t.a || 0));
-          let lx = dx * c - dy * s, ly = dx * s + dy * c;
-          if (t.fish) lx *= t.dir;
-          p.stuck = t.id; p.lx = lx; p.ly = ly; t.count = (t.count || 0) + 1;
+        const max = t.lid ? 16 : t.fish ? 6 : Math.round(4 + t.r / 8);
+        const n = counts.get(t.id) || 0;
+        if (n >= max) continue;
+        if (t.lid) {
+          if (Math.abs(dx) < t.r - 6 && dy > -t.flat - 3 && dy < -t.flat + 4) { this.land(p, t, dx, -t.flat, n, counts); break; }
+          continue;
+        }
+        const rr = t.fish ? t.r * 0.55 : t.r * 0.78;
+        if (dy < 0 && Math.abs(dx) < rr * 0.75 && dx * dx + dy * dy < rr * rr) {
+          this.land(p, t, dx, -Math.sqrt(Math.max(0, rr * rr - dx * dx)), n, counts);
           break;
         }
       }
     }
     this.parts = this.parts.filter(p => !p.dead);
   }
+  land(p, t, lx, top, n, counts) {
+    p.stuck = t.id; p.lx = lx;
+    p.ly = top - p.size * 0.15 - Math.min(n, 8) * (this.kind === 'winter' ? 0.9 : 0.6);
+    p.vr = 0; counts.set(t.id, n + 1);
+  }
+  fling(p, strength = 1) {
+    p.stuck = null; p.burst = true; p.inJar = true;
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+    const v = (1.2 + Math.random() * 2) * (0.4 + strength);
+    p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; p.vr = (Math.random() - 0.5) * 0.2;
+  }
+  // 눌리거나 움직인 요소 위의 눈·낙엽을 흩뿌림
+  scatter(id) { for (const p of this.parts) if (p.stuck === id) this.fling(p); }
+  scatterAll() { for (const p of this.parts) if (p.stuck) this.fling(p); }
 
   fishFlakes(id) { let n = 0; for (const p of this.parts) if (p.stuck === id) n++; return n; }
 
@@ -90,7 +114,7 @@ export class Season {
       x: view.x0 + Math.random() * (view.x1 - view.x0), y: view.y0 - 10,
       vx: kind === 'autumn' ? 0.15 : 0, vy: kind === 'winter' ? 0.35 + Math.random() * 0.35 : 0.5 + Math.random() * 0.3,
       sway: kind === 'winter' ? 0.25 : 0.7, t: 0, seed: Math.random() * 6, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.04,
-      size: kind === 'winter' ? 2 + Math.random() * 3.2 : 5 + Math.random() * 4, life: 1,
+      size: kind === 'winter' ? 2.6 + Math.random() * 3.6 : 5 + Math.random() * 4, life: 1,
       hue: Math.random(),
     };
   }
@@ -101,12 +125,11 @@ export class Season {
       ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
       ctx.translate(p.x, p.y);
       if (this.kind === 'winter') {
-        ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(120,150,190,0.5)'; ctx.shadowBlur = 2;
+        ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(0, 0, p.size, 0, 6.28); ctx.fill();
       } else if (this.kind === 'autumn') {
         ctx.rotate(p.rot); ctx.fillStyle = ['#E8A05A', '#D9763E', '#E6C25B', '#C7643A'][Math.floor(p.hue * 4)];
         ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.5, 0, 0, 6.28); ctx.fill();
-        ctx.strokeStyle = 'rgba(80,40,20,0.35)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-p.size, 0); ctx.lineTo(p.size, 0); ctx.stroke();
       } else {
         ctx.rotate(p.rot); ctx.fillStyle = p.hue > 0.5 ? '#FFC7D3' : '#FFDCE4';
         ctx.beginPath(); ctx.moveTo(0, -p.size * 0.6); ctx.quadraticCurveTo(p.size, -p.size * 0.4, 0, p.size * 0.7); ctx.quadraticCurveTo(-p.size, -p.size * 0.4, 0, -p.size * 0.6); ctx.fill();

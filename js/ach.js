@@ -22,6 +22,10 @@ export const ACH = {
   visit: { name: '첫 방문', text: '다른 사람의 공간에 처음 놀러 갔어요. 실례합니다~' },
   textures: { name: '질감 탐험가', text: '매끈·수채·마커·손그림 선을 모두 입혀 봤어요.' },
   candy: { name: '포장 뜯는 소리', text: '사탕 포장을 처음 벗겼어요. 바스락.' },
+  fullJar: { name: '가득 찬 첫 병', text: '유리병을 처음으로 가득 채웠어요. 반짝반짝 꽉 찼네요!', open: true, unlock: '내 방 꾸미기 · 크기 조절 · 확대/축소' },
+  fullBoard: { name: '가득 찬 첫 보드판', text: '보드판을 처음으로 빈틈없이 채웠어요. 빼곡해요!', open: true, unlock: '내 방 꾸미기 · 크기 조절 · 확대/축소' },
+  room2: { name: '방이 넓어졌어요', text: '가득 찬 병이 둘. 방이 한 칸 넓어졌어요.', unlock: '방 2단' },
+  room3: { name: '넓은 방의 주인', text: '가득 찬 병이 셋. 방이 가장 넓어졌어요.', unlock: '방 3단' },
 };
 
 let queue = [], showing = false;
@@ -43,15 +47,29 @@ function next() {
   showing = true;
   const a = ACH[key];
   const el = h('div', { class: 'ach-pop', role: 'status' },
-    h('div', { class: 'ach-badge' }, '★'),
+    h('div', { class: 'ach-badge' }, achBadge(key, true, 40)),
     h('div', {}, h('div', { class: 'ach-label' }, '도전과제 달성'), h('div', { class: 'ach-name' }, a.name), h('div', { class: 'ach-text' }, a.text),
       a.unlock ? h('div', { class: 'ach-unlock' }, '해금: ' + a.unlock) : null));
   document.body.append(el);
   sfx.chime();
   requestAnimationFrame(() => el.classList.add('on'));
-  el.addEventListener('click', () => done());
-  const t = setTimeout(done, 3600);
-  function done() { clearTimeout(t); el.classList.remove('on'); setTimeout(() => { el.remove(); next(); }, 350); }
+  // 탭하거나 위로 밀어 올리면 바로 닫힘
+  let sy = null, dy = 0, moved = false;
+  el.addEventListener('pointerdown', e => { sy = e.clientY; dy = 0; moved = false; el.setPointerCapture(e.pointerId); el.style.transition = 'none'; clearTimeout(t); });
+  el.addEventListener('pointermove', e => {
+    if (sy === null) return;
+    dy = e.clientY - sy; if (Math.abs(dy) > 4) moved = true;
+    el.style.transform = `translate(-50%, ${dy < 0 ? dy : dy * 0.25}px)`;
+  });
+  const end = () => {
+    if (sy === null) return; sy = null;
+    el.style.transition = ''; el.style.transform = '';
+    if (!moved || dy < -24) done(); else t = setTimeout(done, 2400);
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  let t = setTimeout(done, 3600);
+  let closed = false;
+  function done() { if (closed) return; closed = true; clearTimeout(t); el.classList.remove('on'); setTimeout(() => { el.remove(); next(); }, 350); }
 }
 
 // 개수 기반 도전과제
@@ -61,4 +79,19 @@ export function checkCounts(n, jars) {
   if (n >= 30) unlock('thirty');
   if (n >= 100) unlock('hundred');
   if (jars >= 2) unlock('shelf2');
+}
+
+// 도전과제 배지: 담이와 보류해 둔 친구들 (선 없는 말랑 별)
+const BADGE_COLORS = ['butter', 'pink', 'mint', 'sky', 'lilac', 'peach', 'coral', 'leaf', 'sand'];
+export function achBadge(key, got = true, size = 46) {
+  const c = document.createElement('canvas');
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  c.width = c.height = Math.round(size * dpr); c.className = 'ach-badge-cv'; c.style.width = c.style.height = size + 'px';
+  const keys = Object.keys(ACH); const i = Math.max(0, keys.indexOf(key));
+  import('./art/elements.js').then(({ drawElement }) => {
+    const x = c.getContext('2d'); x.scale(dpr, dpr); x.translate(size / 2, size / 2 + 1);
+    drawElement(x, { id: 'ach-' + key, color: got ? BADGE_COLORS[i % BADGE_COLORS.length] : 'cloud' }, 'star', size * 0.36, { texture: 'soft', face: got, text: false });
+    if (!got) { x.fillStyle = 'rgba(110,104,115,.9)'; x.font = `600 ${size * 0.32}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 0, 1); }
+  });
+  return c;
 }

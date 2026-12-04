@@ -1,4 +1,6 @@
 // 내 공간 (첫 화면)
+import { attachPile } from './fabpile.js';
+import { applySpaceTone } from './bgtheme.js';
 import { h, $ } from '../util.js';
 import { store, YEAR } from '../store.js';
 import { SpaceScene } from '../scene/space.js';
@@ -12,6 +14,8 @@ import { openSettings } from './settings.js';
 import { openCommunity } from './community.js';
 import { drawThumb } from '../art/thumb.js';
 import { tutorialEvent } from './tutorial.js';
+import { room, mountRoom, setView, playUnlock, onTier, enterRoomEdit, updateHead } from './room.js';
+import { checkRoom } from '../store.js';
 
 export const home = { scene: null, el: null, year: YEAR() };
 
@@ -19,29 +23,34 @@ export function mountHome(root) {
   const year = home.year;
   const el = h('main', { class: 'home', id: 'home' });
   const head = h('header', { class: 'home-head' },
+    // 방이 열린 뒤 병 안에 있을 때: 내 방으로 돌아가기
+    h('button', { class: 'icon-btn room-back', id: 'btnRoom', 'aria-label': '내 방으로', onclick: () => setView('room') }, icon('back')),
     h('div', { class: 'home-title' },
       h('span', { class: 'home-nick' }, store.state.me ? store.state.me.nick : ''),
-      h('span', { class: 'home-sub' }, `${year} · `, h('span', { class: 'count', id: 'deedCount' }, ''))),
+      h('span', { class: 'home-sub', id: 'homeSub' }, `${year} · `, h('span', { class: 'count', id: 'deedCount' }, ''))),
+    // 위 오른쪽은 어느 화면에서나 같은 자리: 목록·달력 / 메시지함 / 설정
     h('div', { class: 'home-tools' },
       h('button', { class: 'icon-btn', id: 'btnRecords', 'aria-label': '목록·달력 보기', onclick: () => openRecords() }, icon('cal')),
-      h('button', { class: 'icon-btn', id: 'btnEdit', 'aria-label': '편집', onclick: () => enterEdit() }, icon('pencil'))));
+      ...topTools()));
   const notice = yearNotice();
   const stage = h('div', { class: 'stage' }, h('div', { class: 'scene-host', id: 'sceneHost' }));
   const shelf = h('div', { class: 'shelf', id: 'shelf' });
   const bar = h('nav', { class: 'bottom-bar', id: 'bottomBar' },
-    h('button', { class: 'bar-btn', id: 'btnCommunity', onclick: () => openCommunity() }, icon('people'), h('span', {}, '전체 목록'), h('i', { class: 'dot', id: 'chatDot' })),
-    h('button', { class: 'fab', id: 'fab', 'aria-label': '선행 담기', onclick: () => openAdd() }, h('span', { class: 'fab-snow' }), icon('plus')),
-    h('button', { class: 'bar-btn', id: 'btnSettings', onclick: () => openSettings() }, icon('gear'), h('span', {}, '설정')));
+    h('button', { class: 'bar-btn', id: 'btnCommunity', onclick: () => openCommunity() }, icon('people'), h('span', {}, '전체 목록')),
+    h('button', { class: 'fab', id: 'fab', 'aria-label': '선행 담기', onclick: () => fabAdd() }, icon('plus')),
+    h('button', { class: 'bar-btn', id: 'btnEdit', onclick: () => room.view === 'room' ? enterRoomEdit() : enterEdit() }, icon('pencil'), h('span', {}, '편집')));
   const local = h('div', { class: 'local-chip', title: '로그인 연결 전에는 이 폰에만 저장돼요' }, '이 폰에 저장 중');
   const aside = h('aside', { class: 'home-aside', id: 'homeAside' });
-  el.append(head, notice || '', h('div', { class: 'home-body' }, h('div', { class: 'home-main' }, stage, shelf), aside), bar, local);
+  el.append(head, h('div', { class: 'home-body' }, h('div', { class: 'home-main' }, stage, shelf, notice || ''), aside), bar, local);
   root.append(el);
+  attachPile(el.querySelector('#fab'));
   home.el = el;
 
   const scene = new SpaceScene($('#sceneHost', el), {
     owner: true,
     onTap: (rec, info, done) => onTap(rec, info, done),
     onAchieve: key => unlock(key),
+    onHint: msg => toast(msg),
     onSelect: id => onSelect(id),
     onBeforeEdit: () => beforeChange(),
     onChange: () => afterChange(),
@@ -51,12 +60,33 @@ export function mountHome(root) {
   store.subscribe(what => {
     if (what === 'elements' || what === 'space' || what === 'img' || what === 'all' || what === 'settings' || what === 'newjar') refreshHome(what);
     if (what === 'chat') updateChatDot();
+    if (what === 'room:unlocked') playUnlock();
+    // 방이 이미 열린 뒤에 처음 채운 다른 종류(병↔보드판)는 바로 알림. 방이 열리는 중이면 열림 장면이 끝난 뒤 알림
+    if ((what === 'full:jar' || what === 'full:board') && store.state.room.seen) setTimeout(() => unlock(what === 'full:jar' ? 'fullJar' : 'fullBoard'), 1200);
+    if (what === 'room:tier') onTier(store.state.room.tier);
+    if (room.scene && (what === 'elements' || what === 'space' || what === 'newjar' || what === 'all')) { if (what !== 'elements') room.scene.setItems(room.editing ? room.scene.items : store.state.room.items); if (room.view === 'room') updateHead(); }
   });
   updateChatDot();
+  // 내 방이 열려 있으면 방에서 시작 (예전에 이미 가득 채운 사람은 지금 열림)
+  if (store.state.room.unlocked && store.state.room.seen) { mountRoom(); setView(store.state.room.view === 'jar' ? 'jar' : 'room', { animate: false }); }
+  else setTimeout(() => { if (!checkRoom() && store.state.room.unlocked && !store.state.room.seen) playUnlock(); }, 600);
   const mq = matchMedia('(min-width: 900px)');
   const asideUpd = () => { aside.innerHTML = ''; if (mq.matches) aside.append(recordsAside()); };
   mq.addEventListener('change', asideUpd); asideUpd();
   store.subscribe(w => { if (mq.matches && (w === 'elements' || w === 'all')) asideUpd(); });
+}
+
+// + 버튼: 방에 있으면 지금 채우는 병으로 들어가서 담기
+function fabAdd() {
+  if (room.view === 'room' && room.scene) {
+    const sp = store.space(YEAR());
+    const it = room.scene.itemFor(sp.mode === 'board' ? { year: YEAR(), board: true } : { year: YEAR(), jarId: sp.jars[sp.jars.length - 1].id });
+    setView('jar', { it });
+    setTimeout(() => openAdd(), 380);
+    return;
+  }
+  if (home.year !== YEAR()) { home.year = YEAR(); updateHead(); refreshHome('space'); }
+  openAdd();
 }
 
 function onTap(rec, info, done) {
@@ -83,8 +113,8 @@ export function refreshHome(what) {
   const n = els.filter(e => !e.empty).length;
   const cnt = $('#deedCount'); if (cnt) cnt.textContent = `선행 ${n}개`;
   document.body.dataset.mode = sp.mode;
-  const stage = home.el && home.el.querySelector('.stage');
-  if (stage) stage.style.background = store.state.settings.theme === 'dark' ? `color-mix(in srgb, ${sp.bgColor} 14%, #2A2830)` : sp.bgColor;
+  // 공간 바탕색은 화면 전체에 (종이 질감은 그 위에)
+  applySpaceTone(home.el, sp, home.scene);
   renderShelf();
   checkCounts(n, sp.jars.length);
 }
@@ -101,7 +131,7 @@ function renderShelf() {
     const c = h('canvas', { class: 'shelf-jar' });
     const b = h('button', { class: 'shelf-btn' + (j.id === sp.activeJar ? ' on' : ''), 'aria-label': `${i + 1}번째 병`, onclick: () => { sp.activeJar = j.id; store.save(); refreshHome('space'); } }, c, h('span', {}, i + 1));
     shelf.append(b);
-    requestAnimationFrame(() => drawThumb(c, { ...sp, activeJar: j.id }, els.filter(e => e.jarId === j.id), { dark: store.state.settings.theme === 'dark' }));
+    requestAnimationFrame(() => drawThumb(c, sp, els.filter(e => e.jarId === j.id), { jarId: j.id, dark: store.state.settings.theme === 'dark' }));
   });
   shelf.append(h('div', { class: 'shelf-plank' }));
 }
@@ -119,7 +149,14 @@ function yearNotice() {
 }
 
 export function updateChatDot() {
-  const d = $('#chatDot'); if (!d) return;
   const n = Object.values(store.state.unread || {}).reduce((a, b) => a + b, 0);
-  d.classList.toggle('on', n > 0);
+  document.querySelectorAll('.inbox-dot').forEach(d => d.classList.toggle('on', n > 0));
+}
+// 모든 화면 위 오른쪽에 같은 자리로 들어가는 버튼: 메시지함, 설정
+export function topTools() {
+  const n = Object.values(store.state.unread || {}).reduce((a, b) => a + b, 0);
+  return [
+    h('button', { class: 'icon-btn', id: 'btnInbox', 'aria-label': '메시지함', onclick: () => import('./community.js').then(m => m.openInbox()) }, icon('chat'), h('i', { class: 'dot inbox-dot' + (n ? ' on' : '') })),
+    h('button', { class: 'icon-btn', id: 'btnSettings', 'aria-label': '설정', onclick: () => openSettings() }, icon('gear')),
+  ];
 }

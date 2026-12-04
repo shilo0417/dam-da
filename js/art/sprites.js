@@ -18,7 +18,7 @@ export function getSprite(el, kind, px, opt = {}) {
   const img = el.img ? getImage(el.img.id) : null;
   const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0].join('|');
   let c = cache.get(key);
-  if (c) return c;
+  if (c) { cache.delete(key); cache.set(key, c); return c; }
   const ext = r * spriteExtent(kind) + 6;
   const size = Math.ceil(ext * 2 * q);
   c = document.createElement('canvas');
@@ -33,7 +33,8 @@ export function getSprite(el, kind, px, opt = {}) {
   });
   if (opt.dim) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(40,30,60,${0.07 * opt.dim})`; ctx.fillRect(0, 0, size, size); }
   c.ext = ext; // 월드 단위 반쪽 크기
-  if (cache.size > 1500) cache.clear();
+  // 캔버스를 너무 많이 쌓으면 폰 메모리가 모자라 그림이 깨질 수 있어 오래된 것부터 정리
+  if (cache.size > 360) { const it = cache.keys(); for (let i = 0; i < 120; i++) cache.delete(it.next().value); }
   cache.set(key, c);
   return c;
 }

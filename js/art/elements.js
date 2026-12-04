@@ -3,7 +3,8 @@
 import { rng, shade, mix, luminance, cut, chars } from '../util.js';
 import { colorHex, KINDS } from '../palette.js';
 
-export const BASE_R = 29; // '보통' 크기 반지름 (월드 단위)
+import { BASE_R } from '../config.js';
+export { BASE_R }; // '보통' 크기 반지름 (월드 단위). config.js에서 FILL에 맞춰 정해짐
 let INK = '#38343a';
 export function setInkDark(dark) { INK = dark ? '#EDE6DD' : '#38343a'; }
 
@@ -129,72 +130,81 @@ function grain(ctx, r, s, color, n, alpha) {
 function paintBase(ctx, kind, r, s, base, texture, paper) {
   const amp = texture === 'smooth' || texture === 'soft' ? 0.015 : texture === 'line' ? 0.05 : 0.045;
   if (texture === 'soft') {
+    // 바닥 쪽에 같은 색의 진한 면을 살짝 깔아 종이 두께처럼 (선 없이도 배경과 구분)
+    ctx.save(); ctx.translate(0, Math.max(1.2, r * 0.07));
+    shapePath(ctx, kind, r, s, amp); ctx.fillStyle = shade(base, -0.13); ctx.fill();
+    ctx.restore();
     shapePath(ctx, kind, r, s, amp);
     ctx.fillStyle = base; ctx.fill();
   } else if (texture === 'smooth') {
+    // 매끈: 한 가지 색으로 납작하게 (볼터치는 표정에서 같은 색 진하게)
     shapePath(ctx, kind, r, s, amp);
     ctx.fillStyle = base; ctx.fill();
-    ctx.save(); ctx.clip();
-    const g = ctx.createLinearGradient(0, -r, 0, r);
-    g.addColorStop(0, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0.07)');
-    ctx.fillStyle = g; ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
-    ctx.restore();
   } else if (texture === 'water') {
+    // 수채: 물감이 번진 얼룩 + 가장자리에 고인 진한 테 + 종이 결
+    const soft = mix(base, '#ffffff', 0.18);
     shapePath(ctx, kind, r, s, amp);
-    ctx.fillStyle = mix(base, '#ffffff', 0.12); ctx.fill();
+    ctx.fillStyle = soft; ctx.fill();
     ctx.save(); ctx.clip();
-    for (let i = 0; i < 6; i++) {
-      const x = (s.R() - 0.5) * r * 1.4, y = (s.R() - 0.5) * r * 1.4, rr = r * (0.35 + s.R() * 0.6);
+    for (let i = 0; i < 9; i++) {
+      const x = (s.R() - 0.5) * r * 1.6, y = (s.R() - 0.5) * r * 1.6, rr = r * (0.3 + s.R() * 0.55);
       const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
-      const c = i % 2 ? shade(base, -0.12) : shade(base, 0.25);
-      g.addColorStop(0, c + '88'); g.addColorStop(1, c + '00');
+      const c = i % 3 === 0 ? shade(base, 0.18) : shade(base, -0.07);
+      g.addColorStop(0, c + '77'); g.addColorStop(0.7, c + '30'); g.addColorStop(1, c + '00');
       ctx.fillStyle = g; ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
     }
-    grain(ctx, r, s, shade(base, -0.35), 70, 0.22);
-    ctx.restore();
-    // 가장자리 번짐
-    ctx.save();
-    shapePath(ctx, kind, r, s, amp);
-    ctx.strokeStyle = shade(base, -0.22); ctx.globalAlpha = 0.35; ctx.lineWidth = 2.2; ctx.stroke();
-    ctx.globalAlpha = 0.18; ctx.lineWidth = 4.5; ctx.stroke();
+    // 고인 테: 안쪽으로 갈수록 옅어짐
+    for (let k = 0; k < 4; k++) {
+      shapePath(ctx, kind, r, s, amp);
+      ctx.strokeStyle = shade(base, -0.24); ctx.globalAlpha = 0.3 - k * 0.065; ctx.lineWidth = 1.6 + k * 2.4; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    grain(ctx, r, s, shade(base, -0.3), 90, 0.14);
     ctx.restore();
   } else if (texture === 'marker') {
-    shapePath(ctx, kind, r, s, amp);
+    // 크레용: 짧은 결이 겹겹이 쌓이고 가장자리가 보송보송
+    shapePath(ctx, kind, r * 0.96, s, amp);
     ctx.fillStyle = base; ctx.fill();
-    ctx.save(); ctx.clip();
-    ctx.strokeStyle = shade(base, -0.14); ctx.lineCap = 'round';
-    const ang = -0.5 + s.R() * 0.3;
-    for (let i = -r * 2; i < r * 2; i += 4.2) {
-      ctx.globalAlpha = 0.16 + s.R() * 0.18; ctx.lineWidth = 2.6 + s.R() * 1.5;
-      ctx.beginPath();
-      ctx.moveTo(i - Math.cos(ang) * r * 2, -r * 2); ctx.lineTo(i + Math.cos(ang) * r * 2, r * 2);
-      ctx.stroke();
+    ctx.lineCap = 'round';
+    const cols = [shade(base, -0.08), shade(base, 0.14), base];
+    // 안쪽: 짧은 결로 얼룩덜룩
+    ctx.save(); shapePath(ctx, kind, r, s, amp); ctx.clip();
+    for (let i = 0; i < 220; i++) {
+      const x = (s.R() - 0.5) * r * 2.2, y = (s.R() - 0.5) * r * 2.2, l = 1 + s.R() * 2, t = s.R() * 6.28;
+      ctx.strokeStyle = cols[i % 3]; ctx.globalAlpha = 0.18 + s.R() * 0.25; ctx.lineWidth = 0.7 + s.R() * 0.7;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(t) * l, y + Math.sin(t) * l); ctx.stroke();
     }
-    ctx.globalAlpha = 1; ctx.restore();
-    ctx.save(); shapePath(ctx, kind, r, s, amp);
-    ctx.strokeStyle = shade(base, -0.2); ctx.globalAlpha = 0.5; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
-  } else { // line
-    shapePath(ctx, kind, r, s, amp);
-    ctx.fillStyle = mix(paper, base, 0.55); ctx.fill();
-    ctx.save(); ctx.clip();
-    ctx.strokeStyle = shade(base, -0.15); ctx.globalAlpha = 0.45; ctx.lineWidth = 1.1;
-    for (let i = -r * 2; i < r * 2; i += 5) { ctx.beginPath(); ctx.moveTo(i, r * 2); ctx.lineTo(i + r * 1.2, -r * 2); ctx.stroke(); }
-    ctx.globalAlpha = 1; ctx.restore();
+    ctx.restore();
+    // 가장자리: 모양을 따라 끊긴 짧은 결을 여러 번 겹쳐 보송하게
+    for (let k = 0; k < 4; k++) {
+      ctx.save(); ctx.translate((s.R() - 0.5) * 1.6, (s.R() - 0.5) * 1.6);
+      shapePath(ctx, kind, r * (0.97 + k * 0.012), s, amp);
+      ctx.setLineDash([0.6 + s.R() * 1.4, 1 + s.R() * 2.2]); ctx.lineDashOffset = s.R() * 10;
+      ctx.strokeStyle = cols[k % 3]; ctx.globalAlpha = 0.5 - k * 0.08; ctx.lineWidth = 1.6 + k * 0.5; ctx.stroke();
+      ctx.restore();
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  } else { // line: 색 면이 선에서 살짝 어긋나게 찍힌 판화 느낌 + 손그림 테두리
+    ctx.save(); ctx.translate(r * 0.1, r * 0.08);
+    shapePath(ctx, kind, r * 0.97, s, amp);
+    ctx.fillStyle = mix(base, paper, 0.12); ctx.fill();
+    ctx.restore();
   }
 }
 
 function inkOutline(ctx, kind, r, s, variant, texture) {
   if (texture !== 'line') return;
   const s2 = { R: rng(s.seed + 'v' + variant), p1: s.p1 + variant * 0.4, p2: s.p2, p3: s.p3 + variant * 0.3 };
-  if (kind === 'star') s2.starPts = s.starPts.map(([x, y]) => [x + (s2.R() - 0.5) * 1.6, y + (s2.R() - 0.5) * 1.6]);
-  shapePath(ctx, kind, r * 1.0, s2, 0.05);
+  if (kind === 'star') s2.starPts = s.starPts.map(([x, y]) => [x + (s2.R() - 0.5) * 0.8, y + (s2.R() - 0.5) * 0.8]);
+  shapePath(ctx, kind, r * 1.0, s2, 0.025);
   ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
 }
 
 // ---------- 종류별 디테일 ----------
 function starTips(pts) { const t = []; for (let i = 0; i < pts.length; i += 3) t.push([(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]); return t; }
 function starFacets(ctx, r, s, base, texture) {
-  if (texture === 'soft') return;
+  return; // 접힌 결은 그리지 않음 (얼굴과 겹쳐 보이고 레퍼런스 결과 맞지 않음)
   const tips = starTips(s.starPts);
   ctx.save(); starPath(ctx, s.starPts); ctx.clip();
   ctx.strokeStyle = texture === 'line' ? 'rgba(56,52,58,0.3)' : shade(base, -0.18);
@@ -203,11 +213,10 @@ function starFacets(ctx, r, s, base, texture) {
   ctx.restore();
 }
 function marbleDetail(ctx, r, s, base, texture) {
-  if (texture === 'soft') {
+  // 얼굴과 헷갈리지 않게: 반사광 하나만
+  if (true) {
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.beginPath(); ctx.ellipse(-r * 0.36, -r * 0.38, r * 0.2, r * 0.12, -0.75, 0, 6.28); ctx.fill();
-    ctx.fillStyle = shade(base, -0.06); ctx.globalAlpha = 0.4;
-    ctx.beginPath(); ctx.ellipse(r * 0.18, r * 0.3, r * 0.5, r * 0.36, -0.4, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
     return;
   }
   ctx.save(); blob(ctx, r * 0.92, s, 0.02); ctx.clip();
@@ -243,7 +252,7 @@ export function candyEnds(ctx, r, s, base, texture, paper, side = 0, spread = 0)
   }
 }
 function candyWrapStripes(ctx, r, s, base, texture) {
-  if (texture === 'soft') {
+  if (texture === 'soft' || texture === 'line') {
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-r * 0.24, -r * 0.28, r * 0.15, r * 0.09, -0.6, 0, 6.28); ctx.fill();
     return;
   }
@@ -293,7 +302,8 @@ function face(ctx, r, s, kind, texture, base) {
   const y = (kind === 'star' ? r * 0.02 : -r * 0.08) + (s.R() - 0.5) * r * 0.06;
   const gap = r * 0.18, ew = Math.max(1.7, r * 0.085), eh = Math.max(2.4, r * 0.118);
   ctx.save(); ctx.translate(dx, y); ctx.rotate(tilt);
-  ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.4, r * 0.065); ctx.lineCap = 'round';
+  const eyeC = base && luminance(base) < 0.45 ? '#F4EFE8' : INK;
+  ctx.fillStyle = eyeC; ctx.strokeStyle = eyeC; ctx.lineWidth = Math.max(1.4, r * 0.065); ctx.lineCap = 'round';
   const eye = (ex, kindE) => {
     if (kindE === 'joy') { ctx.beginPath(); ctx.arc(ex, eh * 0.4, ew * 1.3, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
     else if (kindE === 'calm') { ctx.beginPath(); ctx.arc(ex, -eh * 0.4, ew * 1.3, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); }
@@ -301,6 +311,16 @@ function face(ctx, r, s, kind, texture, base) {
     else { ctx.beginPath(); ctx.ellipse(ex, 0, ew, eh, 0, 0, 6.28); ctx.fill(); }
   };
   eye(-gap, f === 'wink' ? 'dot' : f); eye(gap, f === 'wink' ? 'line' : f);
+  // 질감별 볼: 매끈=같은 색 진하게, 수채·크레용=분홍 번짐, 손그림=주근깨
+  const cy = eh * 1.3, cx = gap + ew * 2.6;
+  if (texture === 'smooth') { ctx.fillStyle = shade(base, -0.12); for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * cx, cy * 0.6, r * 0.13, 0, 6.28); ctx.fill(); } }
+  else if (texture === 'water' || texture === 'marker') {
+    for (const sx of [-1, 1]) { const g = ctx.createRadialGradient(sx * cx, cy, 0, sx * cx, cy, r * 0.15); g.addColorStop(0, 'rgba(240,120,140,.45)'); g.addColorStop(1, 'rgba(240,120,140,0)'); ctx.fillStyle = g; ctx.fillRect(sx * cx - r * 0.2, cy - r * 0.2, r * 0.4, r * 0.4); }
+  } else if (texture === 'line') {
+    ctx.fillStyle = eyeC; ctx.globalAlpha = 0.55;
+    for (const sx of [-1, 1]) for (const [dx, dy] of [[-0.05, 0], [0.04, 0.02], [0, 0.07]]) { ctx.beginPath(); ctx.arc(sx * cx + dx * r, cy * 0.7 + dy * r, Math.max(0.5, r * 0.022), 0, 6.28); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
   ctx.restore();
 }
 

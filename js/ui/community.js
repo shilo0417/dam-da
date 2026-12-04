@@ -8,8 +8,10 @@ import { SpaceScene } from '../scene/space.js';
 import { openZoom } from './zoom.js';
 import { unlock } from '../ach.js';
 import { home } from './home.js';
-import { updateChatDot } from './home.js';
+import { updateChatDot, topTools } from './home.js';
+import { closeAllLayers } from './kit.js';
 import { tutorialEvent } from './tutorial.js';
+import { applySpaceTone } from './bgtheme.js';
 
 function meAsMember(year) {
   const st = store.state;
@@ -27,8 +29,7 @@ export function openCommunity(year = YEAR()) {
   const years = store.years();
   const body = h('div', { class: 'community' });
   const unreadTotal = () => Object.values(st.unread).reduce((a, b) => a + b, 0);
-  const inbox = h('button', { class: 'icon-btn', 'aria-label': '메시지함', onclick: () => openInbox() }, icon('chat'), h('i', { class: 'dot' + (unreadTotal() ? ' on' : '') }));
-  const actions = [inbox];
+  const actions = topTools();
   if (years.length > 1) actions.unshift(h('button', { class: 'chip', onclick: () => openYears(y => { layer.close(); setTimeout(() => openCommunity(y), 280); }) }, `${year}년 ▾`));
   const render = () => {
     body.innerHTML = '';
@@ -51,7 +52,7 @@ export function openCommunity(year = YEAR()) {
   };
   render();
   const layer = page(year === YEAR() ? '전체 목록' : `${year}년 전체 목록`, body, { actions, cls: 'community-page' });
-  const unsub = store.subscribe(w => { if (w === 'chat') inbox.querySelector('.dot').classList.toggle('on', unreadTotal() > 0); });
+  const unsub = store.subscribe(w => { if (w === 'chat') updateChatDot(); });
   const oc = layer.close; layer.close = p => { unsub(); oc(p); };
 }
 
@@ -76,12 +77,17 @@ function enter(m, year) {
 export function openVisit(m, year = YEAR(), ownPast = false) {
   const st = store.state;
   const host = h('div', { class: 'scene-host' });
-  const stage = h('div', { class: 'stage visit-stage', style: { background: m.space.bgColor } }, host);
-  const actions = ownPast ? [] : [h('button', { class: 'icon-btn', 'aria-label': '메시지', onclick: () => openChat(m) }, icon('chat'))];
+  const stage = h('div', { class: 'stage visit-stage' }, host);
+  const actions = topTools();
+  // 아래 버튼 줄은 내 공간과 같은 자리: 전체 목록 / (가운데) 메시지 보내기 / 내 공간
+  const bar = h('nav', { class: 'bottom-bar visit-bar' },
+    h('button', { class: 'bar-btn', onclick: () => layer.close() }, icon('people'), h('span', {}, '전체 목록')),
+    ownPast ? h('span') : h('button', { class: 'fab fab-chat', 'aria-label': m.nick + '에게 메시지', onclick: () => openChat(m) }, icon('chat')),
+    h('button', { class: 'bar-btn', onclick: () => closeAllLayers() }, icon('home'), h('span', {}, '내 공간')));
   const note = ownPast ? h('div', { class: 'visit-note' }, `${year}년 공간 · 보기만 할 수 있어요`)
     : m.privacy === 'shape' ? h('div', { class: 'visit-note' }, '요소만 공개된 공간이에요. 내용은 잠겨 있어요')
       : m.privacy === 'jar' ? h('div', { class: 'visit-note' }, '병만 공개된 공간이에요') : null;
-  const body = h('div', { class: 'visit' }, stage, note);
+  const body = h('div', { class: 'visit' }, stage, note, bar);
   let scene;
   const layer = page(ownPast ? `${year}년 내 공간` : `${m.nick}의 공간`, body, { actions, cls: 'visit-page', onClose: () => scene && scene.destroy() });
   requestAnimationFrame(() => {
@@ -92,6 +98,7 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     });
     // 방문할 때마다 새로 쌓이는 모습 (저장된 배치가 있으면 그 자리에서 시작)
     scene.setData(JSON.parse(JSON.stringify(m.space)), m.elements.filter(e => !e.empty));
+    applySpaceTone(layer.el, m.space, scene);
   });
   if (!ownPast) { st.stats.visits++; unlock('visit'); store.save(); }
 }
@@ -117,10 +124,10 @@ export function openChat(m) {
   st.unread[m.id] = 0; store.save(); store.emit('chat'); updateChatDot();
   openChatId = m.id;
   const list = h('div', { class: 'chat-list', role: 'log' });
-  const input = h('input', { class: 'field', placeholder: '가볍게 한마디 (예: 이것도 담아 보면 좋겠다!)', maxlength: 200, 'aria-label': '메시지' });
+  const input = h('input', { class: 'chat-field', placeholder: '가볍게 한마디', maxlength: 200, 'aria-label': '메시지', enterkeyhint: 'send' });
   const render = () => {
     list.innerHTML = '';
-    if (!st.chats[m.id].length) list.append(h('p', { class: 'muted center' }, `${m.nick}에게 가볍게 말을 걸어 보세요. 알림은 가지 않고, 앱에 들어오면 보여요.`));
+    if (!st.chats[m.id].length) list.append(h('div', { class: 'chat-intro' }, h('p', {}, `${m.nick}에게 가볍게 말을 걸어 보세요.`), h('p', { class: 'muted small' }, '알림은 가지 않고, 앱에 들어오면 보여요.\n체험 버전에서는 데모 회원이 자동으로 답장해요.')));
     for (const c of st.chats[m.id]) list.append(h('div', { class: 'msg ' + (c.from === 'me' ? 'mine' : 'theirs') }, h('span', {}, c.text), h('small', {}, new Date(c.at).toTimeString().slice(0, 5))));
     list.scrollTop = list.scrollHeight;
   };
@@ -136,13 +143,13 @@ export function openChat(m) {
     }, 2500);
   };
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) send(); });
-  const body = h('div', { class: 'chat' }, list, h('div', { class: 'chat-input' }, input, h('button', { class: 'btn primary', onclick: send }, '보내기')),
-    h('p', { class: 'muted small center' }, '체험 버전에서는 데모 회원이 자동으로 답장해요.'));
+  // 입력창 안에 보내기 버튼 (곡률 하나로 통일)
+  const body = h('div', { class: 'chat' }, list, h('div', { class: 'chat-input' }, input, h('button', { class: 'chat-send', 'aria-label': '보내기', onclick: send }, icon('send'))));
   render();
   page(m.nick, body, { cls: 'chat-page', onClose: () => { openChatId = null; } });
 }
 
-function openInbox() {
+export function openInbox() {
   const st = store.state;
   const body = h('div', { class: 'inbox' });
   const ids = Object.keys(st.chats).filter(id => st.chats[id].length);
