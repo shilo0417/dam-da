@@ -299,7 +299,7 @@ export class RoomScene {
     // 마스크 모양대로 낮의 방을 잘라 냄 → 지금 화면 위에 겹침
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.drawImage(this._day, 0, 0); x.globalCompositeOperation = 'source-over';
     // 합친 빛 영역에 낮의 방을 한 번만, 같은 세기로 겹침
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.38; if ('filter' in ctx) ctx.filter = `blur(${Math.max(0.6, this.dpr * 0.7)}px)`; ctx.drawImage(M, 0, 0);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.38; ctx.drawImage(M, 0, 0);
     // 달빛이라 살짝 푸른 기운
     ctx.filter = 'none'; ctx.restore();
   }
@@ -445,7 +445,7 @@ export class RoomScene {
     const r = this.rtOf(it), m = this.mountOf(it);
     ctx.save(); ctx.translate(it.x, it.y);
     if (m === 'hang') ctx.rotate(r.ang);
-    if (r.sq) { const k = clamp(r.sq, -0.25, 0.25); ctx.scale(1 + k * 0.6, 1 - k); }
+    if (r.sq) { const k = clamp(r.sq, -0.25, 0.25); ctx.scale(1 - k * 0.6, 1 + k); } // 떨어지거나 누르면 먼저 납작(가로로 퍼짐)했다가 통 하고 돌아옴
     if (it.type === 'jar' || it.type === 'board') {
       const b = this.boxOf(it), spr = this.containerSprite(it);
       if (it.type === 'board') { ctx.strokeStyle = '#8b8478'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-b.w * 0.3, b.y + 4); ctx.lineTo(0, 0); ctx.lineTo(b.w * 0.3, b.y + 4); ctx.stroke(); ctx.fillStyle = '#8b8478'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, 7); ctx.fill(); }

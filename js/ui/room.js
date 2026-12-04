@@ -181,6 +181,38 @@ export function onTier(tier) {
 
 // ── 방 꾸미기 ─────────────────────────────────────────────
 let bar = null, dock = null, dockCard = null, tab = 'furn', backup = null;
+// 방 꾸미기 실행 취소/다시 실행: 손을 뗀 뒤 방 상태(가구 자리·크기·모양, 벽지, 바닥)가 바뀌었으면 한 단계로 기록.
+// 저장하거나 취소할 때까지 유지 (병 꾸미기와 같은 방식)
+const hist = { stack: [], i: -1, t: 0 };
+const snap = () => JSON.stringify({ items: room.scene.items, wall: R().wall, floor: R().floor }, (k, v) => typeof v === 'number' ? Math.round(v * 2) / 2 : v);
+function histReset() { hist.stack = [snap()]; hist.i = 0; updHist(); }
+function histCheck() {
+  clearTimeout(hist.t);
+  // 떨어지는 소품이 자리를 잡은 뒤에 기록
+  hist.t = setTimeout(() => {
+    if (!room.editing) return;
+    const cur = snap(); if (cur === hist.stack[hist.i]) return;
+    hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(cur); hist.i++;
+    if (hist.stack.length > 80) { hist.stack.shift(); hist.i--; }
+    updHist();
+  }, 650);
+}
+function histGo(d) {
+  const j = hist.i + d; if (j < 0 || j >= hist.stack.length) return;
+  clearTimeout(hist.t);
+  hist.i = j; const st = JSON.parse(hist.stack[j]), sc = room.scene;
+  R().wall = st.wall; R().floor = st.floor;
+  sc.sel = null; sc.setItems(st.items); sc.bgCache = null; tone(); renderDock(null);
+  // 되돌린 상태가 자리 잡으며 숫자가 조금 달라져도 새 단계로 치지 않게
+  setTimeout(() => { if (room.editing && hist.i === j) hist.stack[j] = snap(); }, 700);
+  updHist();
+}
+function updHist() {
+  if (!bar) return;
+  const u = bar.querySelector('#roomUndo'), r = bar.querySelector('#roomRedo');
+  if (u) u.disabled = hist.i <= 0; if (r) r.disabled = hist.i >= hist.stack.length - 1;
+}
+const onEditInput = e => { if (room.editing && (e.type !== 'pointerup' || !e.target.closest('.edit-bar'))) histCheck(); };
 export function isRoomEditing() { return room.editing; }
 
 export function enterRoomEdit() {
@@ -193,16 +225,23 @@ export function enterRoomEdit() {
   document.body.classList.add('editing', 'room-editing');
   bar = h('div', { class: 'edit-bar' },
     h('button', { class: 'btn ghost small', onclick: () => exitRoomEdit(false) }, '취소'),
+    h('div', { class: 'edit-hist' },
+      h('button', { class: 'icon-btn', id: 'roomUndo', 'aria-label': '실행 취소', onclick: () => histGo(-1) }, icon('undo')),
+      h('button', { class: 'icon-btn', id: 'roomRedo', 'aria-label': '다시 실행', onclick: () => histGo(1) }, icon('redo'))),
     h('span', { class: 'edit-label' }, '방 꾸미기'),
     h('button', { class: 'btn primary small', onclick: () => exitRoomEdit(true) }, '저장'));
   const ds = dockSheet(); dock = ds.body; dockCard = ds.card; dockCard.classList.add('room-dock');
   home.el.append(bar, dockCard);
   renderDock(null);
   dockIn(dockCard, bar);
+  histReset(); setTimeout(() => { if (room.editing && hist.stack.length === 1) hist.stack[0] = snap(); }, 700); // 처음 상태 (소품이 자리 잡은 뒤로 다듬음)
+  document.addEventListener('pointerup', onEditInput, true); document.addEventListener('change', onEditInput, true);
 }
 
 function exitRoomEdit(save) {
   const sc = room.scene;
+  document.removeEventListener('pointerup', onEditInput, true); document.removeEventListener('change', onEditInput, true);
+  clearTimeout(hist.t); hist.stack = []; hist.i = -1;
   if (save) { R().items = sc.items; toast('방을 저장했어요'); }
   else { const b = JSON.parse(backup); R().wall = b.wall; R().floor = b.floor; }
   sc.editing = false; sc.sel = null; sc.bgCache = null;
