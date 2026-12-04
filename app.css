@@ -582,3 +582,6 @@ body[data-view="room"] .gather-btn, body.editing .gather-btn { display: none; }
 .notice-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .notice-card-body { margin: 0; white-space: pre-wrap; line-height: 1.6; }
 .notice-card-head small { white-space: nowrap; flex: none; }
+
+/* 처음 안내 중 확대 카드에서는 보기만 (수정·삭제를 누르면 안내 위에 다른 창이 겹침) */
+html.tut-on .zoom-actions { display: none; }

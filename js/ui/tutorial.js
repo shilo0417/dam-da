@@ -43,6 +43,8 @@ function next() {
   cleanup();
   if (cur >= steps.length) return finish();
   const s = steps[cur];
+  // 보기만 하는 단계로 넘어갈 때, 안내 도중에 열린 창(마음 고치기 등)이 남아 있으면 닫음
+  if (s.next || s.special) document.querySelectorAll('.sheet-wrap .sheet-back').forEach(b => b.click());
   if (s.special === 'a2hs') return a2hsStep();
   if (s.special === 'tilt') return tiltStep();
   setTimeout(() => show(s), s.delay || 250);
