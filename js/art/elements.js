@@ -6,6 +6,9 @@ import { colorHex, KINDS } from '../palette.js';
 import { BASE_R } from '../config.js';
 export { BASE_R }; // '보통' 크기 반지름 (월드 단위). config.js에서 FILL에 맞춰 정해짐
 let INK = '#38343a';
+// 마음 위에 올라가는 눈·글씨는 화면 모드가 아니라 마음 색으로 정함 (밝은 색 위엔 늘 진한 색)
+const ON_LIGHT = '#38343a', ON_DARK = '#F4EFE8';
+const inkOn = base => base && luminance(base) < 0.45 ? ON_DARK : ON_LIGHT;
 export function setInkDark(dark) { INK = dark ? '#EDE6DD' : '#38343a'; }
 
 // ---------- 모양 경로 ----------
@@ -360,7 +363,7 @@ function fishDetail(ctx, r, s, base, texture, t) {
   if (texture === 'soft') {
     ctx.fillStyle = shade(base, -0.08);
     ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.46); ctx.quadraticCurveTo(r * 0.02, -r * 0.84, r * 0.28, -r * 0.4); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(-r * 0.56, -r * 0.1, r * 0.075, r * 0.1, -0.15, 0, 6.28); ctx.fill();
+    ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.ellipse(-r * 0.56, -r * 0.1, r * 0.075, r * 0.1, -0.15, 0, 6.28); ctx.fill();
     return;
   }
   // 지느러미
@@ -372,7 +375,7 @@ function fishDetail(ctx, r, s, base, texture, t) {
   ctx.beginPath(); ctx.arc(-r * 0.62, 0, r * 0.32, -0.9, 0.9); ctx.stroke(); ctx.globalAlpha = 1;
   // 눈
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-r * 0.62, -r * 0.12, r * 0.13, 0, 6.28); ctx.fill();
-  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.12, r * 0.07, 0, 6.28); ctx.fill();
+  ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.12, r * 0.07, 0, 6.28); ctx.fill();
 }
 function postitDetail(ctx, r, s, base, texture) {
   const w = r * 1.9, hh = r * 1.9;
@@ -390,13 +393,15 @@ function postitDetail(ctx, r, s, base, texture) {
 
 // ---------- 표정 (담이처럼 까만 타원 눈) ----------
 const FACES = ['dot', 'dot', 'dot', 'joy', 'calm', 'wink'];
-function face(ctx, r, s, kind, texture, base) {
-  const f = FACES[Math.floor(s.R() * FACES.length)];
+export const FACE_TYPES = [['auto', '랜덤'], ['dot', '동글'], ['joy', '방긋'], ['calm', '편안'], ['wink', '윙크']];
+function face(ctx, r, s, kind, texture, base, pick) {
+  const rnd = FACES[Math.floor(s.R() * FACES.length)];
+  const f = pick && pick !== 'auto' ? pick : rnd;
   const dx = (s.R() - 0.35) * r * 0.12, tilt = (s.R() - 0.5) * 0.25;
   const y = (kind === 'star' ? r * 0.02 : -r * 0.08) + (s.R() - 0.5) * r * 0.06;
   const gap = r * 0.18, ew = Math.max(1.7, r * 0.085), eh = Math.max(2.4, r * 0.118);
   ctx.save(); ctx.translate(dx, y); ctx.rotate(tilt);
-  const eyeC = base && luminance(base) < 0.45 ? '#F4EFE8' : INK;
+  const eyeC = inkOn(base);
   ctx.fillStyle = eyeC; ctx.strokeStyle = eyeC; ctx.lineWidth = Math.max(1.4, r * 0.065); ctx.lineCap = 'round';
   const eye = (ex, kindE) => {
     if (kindE === 'joy') { ctx.beginPath(); ctx.arc(ex, eh * 0.4, ew * 1.3, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
@@ -429,7 +434,7 @@ function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
   let label = locked ? '' : labelOf({ ...el, kind });
   if (!label) return;
   const dark = luminance(base) > 0.45;
-  ctx.fillStyle = dark ? INK : '#fffaf2';
+  ctx.fillStyle = dark ? ON_LIGHT : '#fffaf2';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (kind === 'postit') {
     const max = r * 1.6; let fs = Math.max(9, r * 0.36);
@@ -503,7 +508,7 @@ export function drawElement(ctx, el, kind, r, opt) {
   if (kind === 'postit') postitDetail(ctx, r, s, base, texture);
   if (!candyCore) imageIn(ctx, kind, r, s, opt.img, opt.imgOp ?? 0.6, texture);
   inkOutline(ctx, kind, r, s, opt.variant || 0, texture);
-  if (opt.face && kind !== 'postit' && kind !== 'fish' && !opt.noFace) face(ctx, r, seedObj(el.id + 'face'), kind, texture, base);
+  if (opt.face && kind !== 'postit' && kind !== 'fish' && !opt.noFace) face(ctx, r, seedObj(el.id + 'face'), kind, texture, base, el.faceType);
   ctx.restore();
   if (opt.text !== false) textOn(ctx, el, kind, r, base, opt.font || "'Gowun Dodum'", opt.locked, opt.flip ? -1 : 1);
 }

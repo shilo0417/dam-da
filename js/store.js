@@ -59,6 +59,9 @@ export const store = {
       this.state.room = Object.assign(newRoom(), this.state.room || {});
     } catch (e) { console.warn('load fail', e); }
     this.ensureYear();
+    // 바탕색을 공간 꾸밈에서 앱 설정으로 옮김 (0.1.6): 쓰던 색이 있으면 그대로 이어 받음
+    const set = this.state.settings;
+    if (!set.bg) set.bg = (this.space() && this.space().bgColor) || '#F7F3EF';
     this.ready = true;
   },
   ensureYear(year = YEAR()) {
@@ -170,6 +173,7 @@ export function addElement(data, year = YEAR()) {
     img: data.img || null, title: (data.title || '').trim(), body: (data.body || '').trim(),
     date: data.date || ymd(), createdAt: Date.now(), year, jarId: jar.id, empty: !!data.empty,
   };
+  if (data.faceType && data.faceType !== 'auto') el.faceType = data.faceType;
   store.state.elements[el.id] = el;
   store.space(year).activeJar = jar.id;
   touch(year); store.emit('elements');

@@ -1,7 +1,7 @@
 // 설정, 도전과제, 초대하기, 서버 관리
 import { h, givenName, uid, ymd } from '../util.js';
 import { store, setSetting, YEAR } from '../store.js';
-import { FONTS, PRIVACY, BG_COLORS, privacyText } from '../palette.js';
+import { FONTS, PRIVACY, BG_COLORS, privacyText, bgShade } from '../palette.js';
 import { page, sheet, toggle, toast, confirmBox, icon, segmented } from './kit.js';
 import { ACH, ACH_HINTS, unlock, achBadge } from '../ach.js';
 import { openNotices, openNoticeForm } from './notice.js';
@@ -23,13 +23,13 @@ function item(ic, label, right, onclick, sub) {
     h('span', { class: 'set-right' }, right || (onclick ? h('span', { class: 'chev' }, '›') : null)));
 }
 function openBg() {
-  const sp = store.space();
-  const pal = h('div', { class: 'palette' }, BG_COLORS.map(c => h('button', { class: 'swatch' + (c === sp.bgColor ? ' on' : ''), style: { '--c': c }, 'aria-label': '배경 색 ' + c, onclick: ev => {
-    sp.bgColor = c; sp.updatedAt = Date.now(); store.save(); store.emit('space');
+  const s = store.state.settings, dark = s.theme === 'dark';
+  const pal = h('div', { class: 'palette' }, BG_COLORS.map(c => h('button', { class: 'swatch' + (c === s.bg ? ' on' : ''), style: { '--c': bgShade(c, dark) }, 'aria-label': '배경 색', onclick: ev => {
+    setSetting('bg', c); applyLook();
     pal.querySelectorAll('.swatch').forEach(b => b.classList.toggle('on', b === ev.currentTarget));
-    document.querySelectorAll('.swatch.mini').forEach(b => b.style.setProperty('--c', c));
+    document.querySelectorAll('.swatch.mini').forEach(b => b.style.setProperty('--c', bgShade(c, dark)));
   } })));
-  sheet(h('div', { class: 'sheet-pad' }, pal, h('p', { class: 'muted small' }, '종이 질감은 그대로 두고 색만 바뀌어요. 편집 > 공간 꾸미기의 바탕색과 같은 설정이에요.')), { title: '배경 색' });
+  sheet(h('div', { class: 'sheet-pad' }, pal, h('p', { class: 'muted small' }, dark ? '앱 전체의 바탕색이에요. 밤에는 같은 색을 어둡게 보여 줘요.' : '앱 전체의 바탕색이에요. 종이 질감은 그대로 두고 색만 바뀌어요.')), { title: '배경 색' });
 }
 function openTheme() {
   let layer;
@@ -49,7 +49,7 @@ export function openSettings() {
     body.append(
       section('화면',
         item('sun', '화면 모드', h('span', { class: 'muted small' }, (THEME_MODES.find(m => m[0] === themeMode()) || THEME_MODES[0])[1]), () => openTheme(), '밝게는 낮, 어둡게는 밤의 방이 돼요'),
-        item('image', '배경 색', h('span', { class: 'swatch mini', style: { '--c': store.space().bgColor } }), () => openBg(), '내 공간 화면 전체의 바탕색이에요'),
+        item('image', '배경 색', h('span', { class: 'swatch mini', style: { '--c': bgShade(s.bg, s.theme === 'dark') } }), () => openBg(), '앱 전체의 바탕색이에요'),
         item('pencil', '글씨체', h('span', { class: 'muted small' }, FONTS[s.font].name), () => openFonts()),
         item('eye', '움직임 줄이기', toggle(s.reduceMotion, v => { setSetting('reduceMotion', v); applyLook(); }), null, '확대 애니메이션 등을 짧게')),
       section('움직임과 소리',

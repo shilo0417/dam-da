@@ -16,7 +16,7 @@ export function getSprite(el, kind, px, opt = {}) {
   const r = elementRadius(el);
   const q = Math.max(0.5, Math.round(px * 4) / 4); // 배율을 4단계로 묶어 캐시 효율
   const img = el.img ? getImage(el.img.id) : null;
-  const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0].join('|');
+  const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, el.faceType || '', opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0].join('|');
   let c = cache.get(key);
   if (c) { cache.delete(key); cache.set(key, c); return c; }
   const ext = r * spriteExtent(kind) + 6;

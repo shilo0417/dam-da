@@ -407,7 +407,8 @@ export class SpaceScene {
   frame(now) {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.frame);
-    if (document.hidden || this.paused) { this.last = now; return; }
+    // 다른 화면(설정·전체 목록·남의 공간 등)이 위를 덮으면 멈춤: 안 보이는 데서 기울기로 쏟아지지 않게
+    if (document.hidden || this.paused || (this.opts.covered && this.opts.covered())) { this.last = now; return; }
     const dt = Math.min(50, now - this.last); this.last = now;
     if (!this.space) return;
     if (this.mode === 'jar' && this.sim) {

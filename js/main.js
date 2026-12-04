@@ -13,6 +13,8 @@ import { invalidateSprites } from './art/sprites.js';
 import { setInkDark, loadTextures } from './art/elements.js';
 import { setContainerInk } from './art/containers.js';
 import { VERSION } from './version.js';
+import { bgShade } from './palette.js';
+import { retoneAll } from './ui/bgtheme.js';
 
 const loadedFonts = new Set();
 function loadFontCss(key) {
@@ -25,6 +27,9 @@ export function applyLook() {
   const s = store.state.settings;
   const root = document.documentElement;
   root.dataset.theme = s.theme;
+  // 바탕색은 앱 전체에 (설정 > 배경 색). 밤 모드면 같은 색을 어둡게
+  const appBg = bgShade(s.bg, s.theme === 'dark');
+  root.style.setProperty('--bg', appBg);
   try { localStorage.setItem('damda-theme', s.theme); } catch (e) {}
   setInkDark(s.theme === 'dark'); setContainerInk(s.theme === 'dark'); invalidateSprites();
   loadFontCss(s.font);
@@ -34,7 +39,8 @@ export function applyLook() {
   const season = currentSeason();
   root.dataset.season = s.season && season ? season : '';
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.content = s.theme === 'dark' ? '#1F1D24' : '#F7F3EF';
+  if (meta) meta.content = appBg;
+  retoneAll();
   // 글씨체를 다 불러오면 요소 그림 다시 그리기
   if (document.fonts) document.fonts.load(`16px ${FONTS[s.font].family}`, '가나다').then(() => { invalidateSprites(); }).catch(() => {});
 }
@@ -74,3 +80,19 @@ boot().catch(e => {
   console.error(e);
   document.body.insertAdjacentHTML('beforeend', `<p style="padding:20px">앱을 여는 중에 문제가 생겼어요. 새로고침해 주세요.<br><small>${String(e && e.message || e)}</small></p>`);
 });
+
+// 키보드: 크롬(안드로이드)은 viewport의 interactive-widget=resizes-content로 화면이 줄어듦.
+// 그걸 모르는 브라우저(아이폰 사파리 등)는 키보드 높이를 재서 --kb로 시트·첫 화면을 그만큼 올림
+(function watchKeyboard() {
+  const vv = window.visualViewport; if (!vv) return;
+  const upd = () => {
+    const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+    document.documentElement.style.setProperty('--kb', (kb > 80 ? kb : 0) + 'px');
+  };
+  vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
+  // 입력칸을 누르면 그 칸이 보이게
+  document.addEventListener('focusin', e => {
+    if (!e.target.matches('input, textarea')) return;
+    setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320);
+  });
+})();

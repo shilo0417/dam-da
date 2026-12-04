@@ -33,7 +33,7 @@ export function mountHome(root) {
     h('div', { class: 'home-tools' },
       h('button', { class: 'icon-btn', id: 'btnRecords', 'aria-label': '목록·달력 보기', onclick: () => openRecords() }, icon('cal')),
       ...topTools()));
-  const notice = noticePopup(() => home.scene && home.scene.resize());
+  const notice = store.state.tutorial && !store.state.tutorial.done ? null : noticePopup(() => home.scene && home.scene.resize());
   const stage = h('div', { class: 'stage' }, h('div', { class: 'scene-host', id: 'sceneHost' }),
     // 쏟아졌을 때만 나타나는 '다시 담기'
     h('button', { class: 'gather-btn', id: 'btnGather', hidden: true, onclick: () => { home.scene && home.scene.gatherBack(); } }, icon('jar'), h('span', {}, '다시 담기')));
@@ -50,7 +50,7 @@ export function mountHome(root) {
   home.el = el;
 
   const scene = new SpaceScene($('#sceneHost', el), {
-    owner: true, bleed: el,
+    owner: true, bleed: el, covered: () => !!document.querySelector('section.page'),
     onTap: (rec, info, done) => onTap(rec, info, done),
     onAchieve: key => unlock(key),
     onHint: msg => toast(msg),

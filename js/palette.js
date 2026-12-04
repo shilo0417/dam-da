@@ -66,6 +66,24 @@ export const PRIVACY = {
   private: { name: '비공개', desc: '다른 사람은 들어올 수 없어요' },
 };
 
+// 앱 바탕색: 밤 모드에서는 같은 색상·채도를 유지한 채 어둡게 (기본색은 원래 쓰던 밤 바탕)
+export function bgShade(hex, dark) {
+  hex = (hex || BG_COLORS[0]).toUpperCase();
+  if (!dark) return hex;
+  if (hex === BG_COLORS[0]) return '#1F1D24';
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let hh = 0, ss = 0;
+  if (d) {
+    ss = d / (1 - Math.abs(2 * l - 1));
+    hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  }
+  // 밝은 바탕(L 0.85~0.96)을 L 0.17~0.21 정도로, 색감이 남도록 채도는 거의 그대로
+  const L = 0.175 + (l - 0.88) * 0.4, S = Math.min(ss * 0.8, 0.42);
+  const C = (1 - Math.abs(2 * L - 1)) * S, X = C * (1 - Math.abs(hh % 2 - 1)), m = L - C / 2;
+  const [r1, g1, b1] = hh < 1 ? [C, X, 0] : hh < 2 ? [X, C, 0] : hh < 3 ? [0, C, X] : hh < 4 ? [0, X, C] : hh < 5 ? [X, 0, C] : [C, 0, X];
+  return '#' + [r1, g1, b1].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
 export const BG_COLORS = ['#F7F3EF', '#FFF4DC', '#F2E9DF', '#F8DCD2', '#F6DDE3', '#E6DDF2', '#DCEBDD', '#E3E6D0', '#D6E2E8'];
 
 // 공개 범위 이름·설명을 그 공간의 방식(유리병/보드판)에 맞게

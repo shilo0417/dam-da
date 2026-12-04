@@ -506,11 +506,11 @@ html.tut-on .fab-close { opacity: 0; pointer-events: none; }
 .visit-page { isolation: isolate; } /* .page는 fixed 그대로 (relative로 덮으면 화면 아래로 밀려 안 보임) */
 .space-bgimg { position: absolute; inset: 0; z-index: -1; background-size: cover; background-position: center; opacity: 0; transition: opacity .4s; pointer-events: none; }
 .home.ui-dark, .visit-page.ui-dark {
-  --bg: #1F1D24; --paper: #2A2830; --card: #2C2A33; --ink: #F1ECE6; --ink2: #A9A2AE; --line: #3A3741;
+  --paper: #2A2830; --card: #2C2A33; --ink: #F1ECE6; --ink2: #A9A2AE; --line: #3A3741;
   --primary: #F1ECE6; --on-primary: #1F1D24; --shadow: 0 6px 24px rgba(0, 0, 0, .35); color: var(--ink); color-scheme: dark;
 }
 .home.ui-light, .visit-page.ui-light {
-  --bg: #F7F3EF; --paper: #FBF8F2; --card: #FFFFFF; --ink: #2F2B33; --ink2: #6E6873; --line: #E7E0D8;
+  --paper: #FBF8F2; --card: #FFFFFF; --ink: #2F2B33; --ink2: #6E6873; --line: #E7E0D8;
   --primary: #2F2B33; --on-primary: #FFFFFF; --shadow: 0 6px 24px rgba(47, 43, 51, .10); color: var(--ink); color-scheme: light;
 }
 .home.ui-dark, .visit-page.ui-dark { background-blend-mode: soft-light; }
@@ -585,3 +585,9 @@ body[data-view="room"] .gather-btn, body.editing .gather-btn { display: none; }
 
 /* 처음 안내 중 확대 카드에서는 보기만 (수정·삭제를 누르면 안내 위에 다른 창이 겹침) */
 html.tut-on .zoom-actions { display: none; }
+
+/* 키보드가 올라오면 시트·첫 화면을 키보드 위로 (--kb: main.js) */
+.sheet-wrap, .onboard { bottom: var(--kb, 0px); }
+.sheet { max-height: calc(88dvh - var(--tut-reserve, 0px) - var(--kb, 0px)); }
+/* 처음 안내 중 날짜 창이 열리면 '담기를 눌러요' 말풍선은 잠시 숨김 */
+html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; pointer-events: none; }

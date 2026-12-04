@@ -1,11 +1,12 @@
 // 편집 모드: 배치·꾸미기, 실행 취소/다시 실행, 복사·붙여넣기·잘라내기·복제. 저장해야 반영됨.
 import { h, $, uid, clamp } from '../util.js';
 import { store, history, YEAR, touch, fillProgress } from '../store.js';
-import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, BG_COLORS, OPACITY, displayKind } from '../palette.js';
+import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind } from '../palette.js';
 import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet } from './kit.js';
 import { home, refreshHome } from './home.js';
 import { kindIcon, openEditRecord, deleteRecord } from './add.js';
 import { pickImage } from './images.js';
+import { FACE_TYPES } from '../art/elements.js';
 import { unlock, has } from '../ach.js';
 import { tutorialEvent } from './tutorial.js';
 
@@ -170,6 +171,7 @@ function inspector(el) {
     h('div', { class: 'dup-row' }, h('span', { class: 'muted small' }, '복제 개수'), dupN, h('span', { class: 'muted small' }, '개 (꾸밈만 같은 빈자리)')),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn' + (k === shown ? ' on' : ''), onclick: () => set({ kind: k }) }, kindIcon(k, el.color, 30), h('span', {}, KINDS[k].name))))),
     row('색', swatches(el.color, c => set({ color: c }))),
+    sp.face && !['postit', 'fish'].includes(shown) ? row('표정', segmented(FACE_TYPES, el.faceType || 'auto', v => set({ faceType: v === 'auto' ? undefined : v }))) : null,
     row('크기', roomGate(() => sizeCtrl(el.size, v => set({ size: v })))),
     row('이미지', h('div', { class: 'stack' },
       h('div', { class: 'img-pick' },
@@ -231,14 +233,14 @@ function spacePanel() {
     h('button', { class: 'btn small primary', onclick: () => change(() => { const e = store.state.elements[clip.cut]; if (e) { const old = sp.jars.find(j => j.id === e.jarId); if (old) delete old.layout[e.id]; e.jarId = sp.activeJar; } clip = null; }, { rebuildScene: true }) }, '이 병에 붙여넣기'),
     h('button', { class: 'btn small ghost', onclick: () => { clip = null; renderDock(); } }, '취소')) : null;
   return h('div', { class: 'dock-inner' },
-    h('div', { class: 'dock-head' }, h('div', { class: 'dock-title' }, '공간 꾸미기'), h('span', { class: 'muted small' }, '마음을 누르면 하나씩 꾸밀 수 있어요')),
+    h('div', { class: 'dock-head' }, h('div', { class: 'dock-title' }, sp.mode === 'board' ? '보드판 꾸미기' : '병 꾸미기'), h('span', { class: 'muted small' }, '마음을 누르면 하나씩 꾸밀 수 있어요')),
     pasteHere,
     row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => setSp({ mode: v }))),
     sp.mode === 'jar' ? row('병', segmented(Object.entries(JAR_SKINS).map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; s2.jars.forEach(j => { j.layout = {}; }); }, { rebuildScene: true })))
       : row('보드판', segmented(boardSkins.map(([k, v]) => [k, v.name]), sp.boardSkin, v => setSp({ boardSkin: v }))),
     row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => { usedTextures.add(v); if (usedTextures.size >= 4 || ['soft', 'water', 'marker', 'line'].every(t => usedTextures.has(t))) unlock('textures'); setSp({ texture: v }); })),
     row('표정', toggle(sp.face, v => setSp({ face: v }), '표정')),
-    row('바탕색', h('div', { class: 'palette small' }, BG_COLORS.map(c => h('button', { class: 'swatch' + (c === sp.bgColor ? ' on' : ''), style: { '--c': c }, 'aria-label': '바탕색', onclick: () => setSp({ bgColor: c }, false) })))),
+    // 바탕색은 앱 설정으로 옮김 (설정 > 배경 색). 편집은 남에게 보여 주는 꾸밈만
     // 배경 이미지는 '내 방'이 생기면서 메뉴에서 뺌 (내 사진은 액자에). 저장된 값은 지우지 않음
     boardH ? row('보드판 크기', roomGate(() => h('div', { class: 'stack' }, h('div', { class: 'slider-row' }, h('span', {}, '세로'), boardH), h('div', { class: 'slider-row' }, h('span', {}, '가로'), boardW)))) : null,
     h('div', { class: 'dock-sub' }, '모든 마음 한꺼번에'),

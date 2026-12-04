@@ -2,8 +2,8 @@
 import { h, $, ymd, chars, uid, prettyDate } from '../util.js';
 import { store, YEAR, addElement, fillElement, updateElement, deleteElement } from '../store.js';
 import { KINDS, KIND_ORDER, PALETTE, colorHex, displayKind } from '../palette.js';
-import { sheet, toast, confirmBox, icon, pushLayer, pickDate } from './kit.js';
-import { drawElement } from '../art/elements.js';
+import { sheet, toast, confirmBox, icon, pushLayer, pickDate, segmented } from './kit.js';
+import { drawElement, FACE_TYPES } from '../art/elements.js';
 import { fontFamily, paperColor } from '../art/sprites.js';
 import { home } from './home.js';
 import { unlock } from '../ach.js';
@@ -64,8 +64,8 @@ function pickEmpty() {
   layer = sheet(h('div', {}, h('p', { class: 'muted' }, '어느 빈자리에 담을까요?'), grid), { title: '빈자리 채우기' });
 }
 
-export function openFill(el) { openForm({ kind: el.kind, fillId: el.id, color: el.color, size: el.size }); }
-export function openEditRecord(el) { openForm({ kind: el.kind, editId: el.id, color: el.color, size: el.size, title: el.title, body: el.body, date: el.date }); }
+export function openFill(el) { openForm({ kind: el.kind, fillId: el.id, color: el.color, size: el.size, faceType: el.faceType }); }
+export function openEditRecord(el) { openForm({ kind: el.kind, editId: el.id, color: el.color, size: el.size, title: el.title, body: el.body, date: el.date, faceType: el.faceType }); }
 
 export async function deleteRecord(el) {
   const ok = await confirmBox('이 마음을 지울까요? 지우면 되돌릴 수 없어요.', { ok: '지우기', danger: true });
@@ -101,6 +101,7 @@ export function openForm(o) {
   const data = {
     kind: o.kind, color: o.color || (draft && draft.color) || sp.lastColor || 'butter', size: o.size || 'm',
     title: o.title ?? (draft ? draft.title : ''), body: o.body ?? (draft ? draft.body : ''), date: o.date || ymd(),
+    faceType: o.faceType || (draft && draft.faceType) || 'auto',
   };
   const titleMax = KINDS[displayKind(o.kind, sp.mode)].titleLen;
   const preview = h('div', { class: 'form-preview' });
@@ -109,7 +110,7 @@ export function openForm(o) {
     const k = displayKind(data.kind, sp.mode);
     const c = h('canvas', { width: 220, height: 220, style: { width: '110px', height: '110px' } });
     const ctx = c.getContext('2d'); ctx.translate(110, 110); ctx.scale(2, 2);
-    drawElement(ctx, { id: o.editId || o.fillId || 'preview', color: data.color, title: data.title, body: data.body, size: 'm', kind: k }, k, 36, { texture: sp.texture, face: sp.face, font: fontFamily(), paper: paperColor() });
+    drawElement(ctx, { id: o.editId || o.fillId || 'preview', color: data.color, title: data.title, body: data.body, size: 'm', kind: k, faceType: data.faceType }, k, 36, { texture: sp.texture, face: sp.face, font: fontFamily(), paper: paperColor() });
     preview.append(c);
   };
   const colors = h('div', { class: 'palette', role: 'radiogroup', 'aria-label': '색' });
@@ -117,6 +118,9 @@ export function openForm(o) {
     colors.innerHTML = '';
     for (const p of PALETTE) colors.append(h('button', { class: 'swatch' + (p.id === data.color ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, role: 'radio', 'aria-checked': String(p.id === data.color), onclick: () => { data.color = p.id; drawColors(); drawPrev(); saveDraft(); } }));
   };
+  // 표정: 기본은 랜덤(마음마다 정해진 표정), 골라도 됨. 표정을 끈 공간·표정이 없는 모양(포스트잇·물고기)은 숨김
+  const showFace = sp.face && !['postit', 'fish'].includes(displayKind(o.kind, sp.mode));
+  const faces = showFace ? segmented(FACE_TYPES, data.faceType, v => { data.faceType = v; drawPrev(); saveDraft(); }) : null;
   const titleIn = h('input', { class: 'field', type: 'text', placeholder: `마음에 보일 짧은 제목 (최대 ${titleMax}자)`, value: data.title, 'aria-label': '제목' });
   const titleCount = h('span', { class: 'counter' });
   const bodyIn = h('textarea', { class: 'field', rows: 4, placeholder: '어떤 마음을 담았나요? (선택)', 'aria-label': '내용' }, data.body);
@@ -137,12 +141,13 @@ export function openForm(o) {
     err.textContent = '';
     drawPrev(); saveDraft();
   };
-  const saveDraft = () => { if (!isFill && !isEdit) { st.draft = { kind: data.kind, color: data.color, title: data.title, body: data.body }; store.save(); } };
+  const saveDraft = () => { if (!isFill && !isEdit) { st.draft = { kind: data.kind, color: data.color, title: data.title, body: data.body, faceType: data.faceType }; store.save(); } };
   titleIn.addEventListener('input', upd); bodyIn.addEventListener('input', upd);
   const submit = h('button', { class: 'btn primary wide', onclick: () => doSave() }, isEdit ? '고치기' : '담기');
   const body = h('div', { class: 'form' },
     preview,
     isFill ? null : h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '색'), colors),
+    faces && !isFill ? h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '표정'), faces) : null,
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목', titleCount), titleIn),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용', bodyCount), bodyIn),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '날짜'), dateIn),
@@ -156,11 +161,11 @@ export function openForm(o) {
   function doSave() {
     upd();
     if (!data.title.trim() && !data.body.trim()) { err.textContent = '제목이나 내용 중 하나는 써 주세요.'; titleIn.focus(); return; }
-    if (isEdit) { updateElement(o.editId, { title: data.title.trim(), body: data.body.trim(), date: data.date, color: data.color }); toast('고쳤어요'); }
+    if (isEdit) { updateElement(o.editId, { title: data.title.trim(), body: data.body.trim(), date: data.date, color: data.color, faceType: data.faceType === 'auto' ? undefined : data.faceType }); toast('고쳤어요'); }
     else if (isFill) { fillElement(o.fillId, data); unlock('fill'); toast('빈자리를 채웠어요'); }
     else {
       sp.lastColor = data.color;
-      addElement({ kind: data.kind, color: data.color, title: data.title, body: data.body, date: data.date }, home.year);
+      addElement({ kind: data.kind, color: data.color, title: data.title, body: data.body, date: data.date, faceType: data.faceType }, home.year);
       st.draft = null; store.save();
       sfx.stick();
     }

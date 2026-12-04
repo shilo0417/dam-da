@@ -141,4 +141,5 @@ function finish() {
   if (steps !== STEPS) return;
   store.state.tutorial = { done: true, step: steps.length };
   store.save();
+  store.emit('notices'); // 안내 중 숨겨 둔 공지를 이제 띄움
 }
