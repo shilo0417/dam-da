@@ -598,7 +598,7 @@ html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; poin
 .dock-grip-bar { background: color-mix(in srgb, var(--ink) 28%, transparent); }
 /* 페이지 안 목록이 한 줄씩 살짝 떠오름 */
 @keyframes rise-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
-.page.shown .page-body > * > .set-item, .page.shown .page-body > .set-sec, .page.shown .rec-item, .page.shown .notice-card, .page.shown .ach-item { animation: rise-in .42s var(--spring-soft) both; animation-delay: calc(min(var(--i, 0), 12) * 28ms + 60ms); }
+.page.shown:not(.entered) .page-body > * > .set-item, .page.shown:not(.entered) .page-body > .set-sec, .page.shown:not(.entered) .rec-item, .page.shown:not(.entered) .notice-card, .page.shown:not(.entered) .ach-item { animation: rise-in .42s var(--spring-soft) both; animation-delay: calc(min(var(--i, 0), 12) * 28ms + 60ms); }
 /* 첫 화면 넘김 */
 .onboard.reveal { clip-path: circle(0 at var(--rx, 50%) var(--ry, 80%)); animation: ob-reveal .75s cubic-bezier(.5, .05, .2, 1) forwards; z-index: 61; }
 @keyframes ob-reveal { to { clip-path: circle(150vmax at var(--rx, 50%) var(--ry, 80%)); } }
@@ -606,3 +606,8 @@ html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; poin
 @keyframes ob-stack-in { from { transform: translate(42%, 18px) rotate(2.2deg); opacity: 0; } }
 .onboard.stack-out { animation: ob-stack-out .4s ease both; }
 @keyframes ob-stack-out { to { transform: scale(.94); opacity: 0; filter: blur(1px); } }
+
+/* 남의 방 보기: 병으로 들어갔을 때 방으로 돌아가는 버튼 */
+.visit-stage .visit-room { border-radius: 26px; }
+.visit-room-back { position: absolute; left: 10px; top: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-size: .9em; }
+.visit-room-back.off { display: none; }

@@ -21,7 +21,18 @@ export class Season {
   // 쌓인 눈·낙엽은 화면 기준으로 위에 얹힘(요소가 돌아도 같이 돌지 않음).
   // 요소가 움직이거나 눌리면 흩어지며 사라짐.
   step(dt, view, targets, jar) {
-    if (!this.on) { this.parts.length = 0; return; }
+    if (!this.on) { this.parts.length = 0; this.warmed = false; return; }
+    // 처음 열 때 화면 위쪽에서만 내리기 시작하면, 눈이 아직 덜 내려온 아래쪽이 '잘린 것'처럼 보임
+    // → 처음부터 화면 전체에 흩뿌려 둔 채로 시작 (남의 공간에 들어갈 때 등)
+    if (!this.warmed) {
+      this.warmed = true;
+      const n = Math.round(MAX * (this.kind === 'winter' ? 0.55 : 0.3));
+      for (let i = 0; i < n * 2 && this.parts.length < n; i++) {
+        const p = this.make(view); p.y = view.y0 + Math.random() * (view.y1 - view.y0);
+        if (jar && pointInPoly(p.x, p.y, jar.inner)) continue; // 병 속에 처음부터 떠 있지 않게
+        this.parts.push(p);
+      }
+    }
     const k = dt / 16.7;
     this.acc += dt;
     const rate = this.kind === 'winter' ? 200 : 600;

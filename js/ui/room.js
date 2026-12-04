@@ -3,7 +3,7 @@ import { h, $ } from '../util.js';
 import { store, fullCount, fullCounts, ROOM_TIERS, capacityOf, YEAR } from '../store.js';
 import { RoomScene, refKey, containersAll } from '../scene/room.js';
 import { FURNITURE, CATS, WALLS, FLOORS, drawFurniture, itemBox, wallIsDark, FLOOR_Y } from '../art/furniture.js';
-import { icon, toast, confirmBox, segmented, dockSheet } from './kit.js';
+import { icon, toast, confirmBox, segmented, dockSheet, dockIn, dockOut } from './kit.js';
 import { unlock } from '../ach.js';
 import { home, refreshHome } from './home.js';
 import { startTour } from './tutorial.js';
@@ -47,7 +47,7 @@ function tone() { applySpaceTone(home.el, store.space(home.year), home.scene); }
 
 export function roomSub() {
   const n = fullCount(), next = ROOM_TIERS.find(t => t.need > n);
-  return `내 방 · 가득 찬 병 ${n}개`;
+  return `내 방, 가득 찬 병 ${n}개`;
 }
 
 // 방 ↔ 병 화면 전환 (병을 누르면 그 병으로 확대해 들어감)
@@ -95,7 +95,7 @@ export function updateHead() {
   const sub = $('#homeSub'); if (!sub) return;
   if (room.view === 'room') { sub.textContent = roomSub(); return; }
   sub.textContent = '';
-  sub.append(`${home.year} · `, h('span', { class: 'count', id: 'deedCount' }, ''));
+  sub.append(`${home.year}, `, h('span', { class: 'count', id: 'deedCount' }, ''));
   refreshHome();
 }
 
@@ -161,13 +161,13 @@ async function playUnlockInner() {
   sfx.chime && sfx.chime();
   { const c = fullCounts(); if (c.jar) unlock('fullJar'); if (c.board) unlock('fullBoard'); }
   await wait(400);
-  const ok = await confirmBox('가득 채운 병을 둘 나만의 방이 생겼어요. 가구를 놓고 벽지와 바닥을 골라 꾸며 보세요. 이제 마음·보드판 크기 조절과 두 손가락 확대도 쓸 수 있어요.', { title: '내 방이 해금됐어요!', ok: '둘러보기', cancel: '나중에' });
+  const ok = await confirmBox('가득 채운 병을 둘 나만의 방이 생겼어요. 가구를 놓고 벽지와 바닥을 골라 꾸며 보세요. 이제 마음, 보드판 크기 조절과 두 손가락 확대도 쓸 수 있어요.', { title: '내 방이 해금됐어요!', ok: '둘러보기', cancel: '나중에' });
   if (ok) startTour(ROOM_TOUR);
 }
 
 const ROOM_TOUR = [
   { sel: '#roomHost', text: '가득 채운 병이 책상 위에 놓였어요.\n병을 톡 누르면 병 안으로 들어가요.\n창문을 누르면 바깥 계절이 살짝 들어와요.', next: true },
-  { sel: '#btnEdit > *', all: true, square: true, text: '편집에서 가구·소품을 놓고\n벽지와 바닥을 바꿔요.', next: true },
+  { sel: '#btnEdit > *', all: true, square: true, text: '편집에서 가구, 소품을 놓고\n벽지와 바닥을 바꿔요.', next: true },
   { sel: '#fab', text: '+를 누르면 지금 채우는 병으로\n들어가서 마음을 담아요.', next: true },
   { sel: '#homeSub', text: '병을 더 채우면 새 가구가 열리고\n방도 점점 넓어져요.', next: true },
 ];
@@ -198,6 +198,7 @@ export function enterRoomEdit() {
   const ds = dockSheet(); dock = ds.body; dockCard = ds.card; dockCard.classList.add('room-dock');
   home.el.append(bar, dockCard);
   renderDock(null);
+  dockIn(dockCard, bar);
 }
 
 function exitRoomEdit(save) {
@@ -207,7 +208,7 @@ function exitRoomEdit(save) {
   sc.editing = false; sc.sel = null; sc.bgCache = null;
   sc.setItems(R().items);
   store.save();
-  bar.remove(); dockCard.remove(); bar = dock = dockCard = null; room.editing = false;
+  dockOut(dockCard, bar); bar = dock = dockCard = null; room.editing = false;
   document.body.classList.remove('editing', 'room-editing');
   tone();
 }
@@ -253,7 +254,7 @@ function renderDock(sel) {
         h('button', { class: 'act', onclick: () => { sc.removeItem(sel); renderDock(null); } }, icon('box'), sel.ref ? '보관함으로' : '치우기'))));
     return;
   }
-  const tabs = [...CATS, ['jars', '내 병'], ['bg', '벽지·바닥']];
+  const tabs = [...CATS, ['jars', '내 병'], ['bg', '벽지, 바닥']];
   const body = h('div', { class: 'cat-grid' });
   if (tab === 'bg') {
     body.className = 'bg-pick';
@@ -270,7 +271,7 @@ function renderDock(sel) {
     if (!hidden.length) body.append(h('p', { class: 'muted small empty-note' }, '모든 병이 방에 나와 있어요. 병을 골라 "보관함으로"를 누르면 여기로 들어와요.'));
     for (const c of hidden) body.append(h('button', { class: 'cat-item', onclick: () => {
       const it = sc.items.find(i => i.ref && refKey(i.ref) === c.key); it.hidden = false; const vw = sc.w / sc.scale; it.x = sc.panX + vw / 2; it.y = it.type === 'board' ? 160 : 120; if (sc.mountOf(it) === 'object') sc.dropObject(it); sc.select(it);
-    } }, icon(c.board ? 'board' : 'jar'), h('span', {}, c.board ? `${c.year} 보드판` : `${c.year} · ${c.n}번째 병`)));
+    } }, icon(c.board ? 'board' : 'jar'), h('span', {}, c.board ? `${c.year} 보드판` : `${c.year}, ${c.n}번째 병`)));
   } else {
     for (const [type, d] of Object.entries(FURNITURE)) {
       if (d.cat !== tab) continue;
@@ -281,7 +282,7 @@ function renderDock(sel) {
   }
   dock.append(h('div', { class: 'dock-inner' },
     h('div', { class: 'room-tabs', role: 'tablist' }, ...tabs.map(([k, n]) => h('button', { class: 'chip' + (tab === k ? ' on' : ''), role: 'tab', onclick: () => { tab = k; renderDock(null); } }, n))),
-    h('p', { class: 'muted small' }, tab === 'bg' ? '벽지와 바닥은 저장을 눌러야 그대로 남아요.' : '눌러서 방에 놓고, 끌어서 옮겨요. 병·소품은 놓은 곳 아래 가구 위에 얹혀요.' + tierHint()),
+    h('p', { class: 'muted small' }, tab === 'bg' ? '벽지와 바닥은 저장을 눌러야 그대로 남아요.' : '눌러서 방에 놓고, 끌어서 옮겨요. 병, 소품은 놓은 곳 아래 가구 위에 얹혀요.' + tierHint()),
     body));
 }
 function tierHint() {

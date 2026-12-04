@@ -2,7 +2,7 @@
 import { h, $, uid, clamp } from '../util.js';
 import { store, history, YEAR, touch, fillProgress } from '../store.js';
 import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind } from '../palette.js';
-import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet } from './kit.js';
+import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut } from './kit.js';
 import { home, refreshHome } from './home.js';
 import { kindIcon, openEditRecord, deleteRecord } from './add.js';
 import { pickImage } from './images.js';
@@ -17,11 +17,10 @@ let lastAllSize = null;
 function roomGate(make) {
   if (store.state.room && store.state.room.unlocked) return make();
   const { n, cap } = fillProgress(home.year);
-  return h('button', { class: 'locked-row', onclick: () => toast(`지금 병을 가득 채우면 열려요 · ${n}/${cap}개`) },
+  return h('button', { class: 'locked-row', onclick: () => toast(`지금 병을 가득 채우면 열려요, ${n}/${cap}개`) },
     icon('lock'), h('span', {}, '병을 가득 채우면 열려요'), h('b', {}, `${n}/${cap}`));
 }
 let clip = null; // {style} | {cut: id}
-const usedTextures = new Set();
 
 export const isEditing = () => editing;
 
@@ -45,6 +44,7 @@ export function enterEdit() {
   home.el.append(bar, dockCard);
   renderDock();
   updHist();
+  dockIn(dockCard, bar);
 }
 
 export function beforeChange() {
@@ -97,7 +97,7 @@ function exit() {
   editing = false; clip = null;
   home.scene.edit = false; home.scene.selected = null;
   document.body.classList.remove('editing');
-  bar && bar.remove(); dockCard && dockCard.remove(); bar = dock = dockCard = null;
+  dockOut(dockCard, bar); bar = dock = dockCard = null;
   refreshHome('space');
 }
 
@@ -238,7 +238,13 @@ function spacePanel() {
     row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => setSp({ mode: v }))),
     sp.mode === 'jar' ? row('병', segmented(Object.entries(JAR_SKINS).map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; s2.jars.forEach(j => { j.layout = {}; }); }, { rebuildScene: true })))
       : row('보드판', segmented(boardSkins.map(([k, v]) => [k, v.name]), sp.boardSkin, v => setSp({ boardSkin: v }))),
-    row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => { usedTextures.add(v); if (usedTextures.size >= 4 || ['soft', 'water', 'marker', 'line'].every(t => usedTextures.has(t))) unlock('textures'); setSp({ texture: v }); })),
+    row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => {
+      // 질감 탐험가: 질감 다섯 가지를 하나씩 모두 눌러 봐야 (몇 번 바꿨는지가 아니라). 앱을 껐다 켜도 이어서 셈
+      const st = store.state, seen = st.stats.textures || (st.stats.textures = []);
+      if (!seen.includes(v)) { seen.push(v); store.save(); }
+      if (Object.keys(TEXTURES).every(t => seen.includes(t))) unlock('textures');
+      setSp({ texture: v });
+    })),
     row('표정', toggle(sp.face, v => setSp({ face: v }), '표정')),
     // 바탕색은 앱 설정으로 옮김 (설정 > 배경 색). 편집은 남에게 보여 주는 꾸밈만
     // 배경 이미지는 '내 방'이 생기면서 메뉴에서 뺌 (내 사진은 액자에). 저장된 값은 지우지 않음

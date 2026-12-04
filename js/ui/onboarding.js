@@ -70,7 +70,7 @@ export function showOnboarding(root) {
         h('h2', { class: 'onboard-h2' }, '이름을 알려 주세요'),
         h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '이름'), name),
         h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '표시 이름'), nick),
-        h('p', { class: 'muted small' }, '표시 이름은 성을 뺀 이름으로 자동으로 채워져요. 남궁·제갈처럼 두 글자 성이면 맞게 고쳐 주세요.'),
+        h('p', { class: 'muted small' }, '표시 이름은 성을 뺀 이름으로 자동으로 채워져요. 남궁, 제갈처럼 두 글자 성이면 맞게 고쳐 주세요.'),
         err,
         h('button', { class: 'btn primary wide', onclick: () => {
           if (!name.value.trim()) { err.textContent = '이름을 써 주세요.'; name.focus(); return; }

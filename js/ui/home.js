@@ -28,10 +28,10 @@ export function mountHome(root) {
     h('button', { class: 'icon-btn room-back', id: 'btnRoom', 'aria-label': '내 방으로', onclick: () => setView('room') }, icon('back')),
     h('div', { class: 'home-title' },
       h('span', { class: 'home-nick' }, store.state.me ? store.state.me.nick : ''),
-      h('span', { class: 'home-sub', id: 'homeSub' }, `${year} · `, h('span', { class: 'count', id: 'deedCount' }, ''))),
+      h('span', { class: 'home-sub', id: 'homeSub' }, `${year}, `, h('span', { class: 'count', id: 'deedCount' }, ''))),
     // 위 오른쪽은 어느 화면에서나 같은 자리: 목록·달력 / 메시지함 / 설정
     h('div', { class: 'home-tools' },
-      h('button', { class: 'icon-btn', id: 'btnRecords', 'aria-label': '목록·달력 보기', onclick: () => openRecords() }, icon('cal')),
+      h('button', { class: 'icon-btn', id: 'btnRecords', 'aria-label': '목록, 달력 보기', onclick: () => openRecords() }, icon('cal')),
       ...topTools()));
   const notice = store.state.tutorial && !store.state.tutorial.done ? null : noticePopup(() => home.scene && home.scene.resize());
   const stage = h('div', { class: 'stage' }, h('div', { class: 'scene-host', id: 'sceneHost' }),
@@ -118,7 +118,7 @@ export function refreshHome(what) {
   const n = els.filter(e => !e.empty).length;
   // 이번 병(보드판)이 얼마나 찼는지 함께 (가득 채우기가 목표라서)
   const fp = fillProgress(home.year);
-  const cnt = $('#deedCount'); if (cnt) cnt.textContent = `마음 ${n}개 · 이번 ${sp.mode === 'board' ? '보드판' : '병'} ${fp.n}/${fp.cap}`;
+  const cnt = $('#deedCount'); if (cnt) cnt.textContent = `마음 ${n}개, 이번 ${sp.mode === 'board' ? '보드판' : '병'} ${fp.n}/${fp.cap}`;
   document.body.dataset.mode = sp.mode;
   // 공간 바탕색은 화면 전체에 (종이 질감은 그 위에)
   applySpaceTone(home.el, sp, home.scene);

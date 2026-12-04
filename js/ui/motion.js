@@ -8,13 +8,38 @@ function depth(el) {
   return w > 240 ? 0.975 : w > 120 ? 0.955 : 0.9;
 }
 let cur = null;
+const squishKF = d => { const o = 1 + (1 - d) * 0.45; return [{ scale: `${d}` }, { scale: `${o} ${2 - o}`, offset: 0.35 }, { scale: `${2 - o * 0.99} ${o * 0.99}`, offset: 0.62 }, { scale: '1' }]; };
+// 고른 표시(.on)가 새로 생길 때: 동그라미 표시·색 테두리가 톡 하고 나타남
+const popOn = el => {
+  const dot = el.querySelector(':scope > .radio');
+  if (dot) dot.animate([{ scale: '0.6' }, { scale: '1.18', offset: 0.45 }, { scale: '1' }], { duration: 380, easing: 'ease-out' });
+  if (el.classList.contains('swatch')) el.animate([{ boxShadow: '0 0 0 0 var(--bg), 0 0 0 0 var(--ink)' }, { boxShadow: '0 0 0 4px var(--bg), 0 0 0 7px var(--ink)', offset: 0.5 }, { boxShadow: '0 0 0 3px var(--bg), 0 0 0 5px var(--ink)' }], { duration: 420, easing: 'ease-out' });
+};
+// 눌렀더니 화면이 다시 그려져 버튼이 새것으로 바뀐 경우: 같은 자리의 새 버튼에서 움직임을 이어서 보여 줌
+function handoff(old, rect, d, t0) {
+  let tries = 0;
+  const look = () => {
+    if (old.isConnected) return; // 그대로 있으면 원래 애니메이션이 보임
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    const nu = hit && hit.closest(SEL);
+    if (!nu || nu === old) { if (++tries < 6) requestAnimationFrame(look); return; }
+    const done = Math.min(0.9, (performance.now() - t0) / 420);
+    nu.animate(squishKF(d), { duration: 420, easing: 'ease-out', iterationStart: 0, delay: -done * 420 });
+    if (nu.classList.contains('on') || nu.querySelector(':scope > .radio') && nu.classList.contains('on')) popOn(nu);
+  };
+  requestAnimationFrame(look);
+}
 function release(squish = true) {
   const el = cur; cur = null; if (!el) return;
   el.classList.remove('is-pressed');
   if (!squish || reduce()) return;
-  const d = depth(el), o = 1 + (1 - d) * 0.45;
-  el.animate([{ scale: `${d}` }, { scale: `${o} ${2 - o}`, offset: 0.35 }, { scale: `${2 - o * 0.99} ${o * 0.99}`, offset: 0.62 }, { scale: '1' }],
-    { duration: 420, easing: 'ease-out' });
+  const d = depth(el), rect = el.getBoundingClientRect(), t0 = performance.now();
+  el.animate(squishKF(d), { duration: 420, easing: 'ease-out' });
+  // 바로 고른 표시가 붙는 경우(다시 그리지 않는 곳)
+  setTimeout(() => { if (el.isConnected && el.classList.contains('on')) popOn(el); }, 0);
+  // 클릭 처리로 화면이 다시 그려지면 새 버튼에 이어서
+  setTimeout(() => handoff(el, rect, d, t0), 0);
 }
 export function initMotion() {
   document.addEventListener('pointerdown', e => {

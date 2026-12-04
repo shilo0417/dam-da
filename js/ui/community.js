@@ -12,6 +12,7 @@ import { updateChatDot, topTools } from './home.js';
 import { closeAllLayers } from './kit.js';
 import { tutorialEvent } from './tutorial.js';
 import { applySpaceTone } from './bgtheme.js';
+import { RoomScene } from '../scene/room.js';
 
 function meAsMember(year) {
   const st = store.state;
@@ -36,7 +37,7 @@ export function openCommunity(year = YEAR()) {
     const list = membersFor(year);
     body.append(h('div', { class: 'church-head' },
       h('div', { class: 'church-title' }, st.server.name),
-      h('div', { class: 'muted small' }, year === YEAR() ? `${list.length}명 · 최근에 담은 순서` : `${year}년 · 보기만 할 수 있어요`)));
+      h('div', { class: 'muted small' }, year === YEAR() ? `${list.length}명, 최근에 담은 순서` : `${year}년, 보기만 할 수 있어요`)));
     const per = window.innerWidth >= 600 ? 4 : 3;
     for (let i = 0; i < list.length; i += per) {
       const pew = h('div', { class: 'pew', style: { '--n': per } });
@@ -84,13 +85,42 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     h('button', { class: 'bar-btn', onclick: () => layer.close() }, icon('people'), h('span', {}, '전체 목록')),
     ownPast ? h('span') : h('button', { class: 'fab fab-chat', 'aria-label': m.nick + '에게 메시지', onclick: () => openChat(m) }, icon('chat')),
     h('button', { class: 'bar-btn', onclick: () => closeAllLayers() }, icon('home'), h('span', {}, '내 공간')));
-  const note = ownPast ? h('div', { class: 'visit-note' }, `${year}년 공간 · 보기만 할 수 있어요`)
+  const note = ownPast ? h('div', { class: 'visit-note' }, `${year}년 공간, 보기만 할 수 있어요`)
     : m.privacy === 'shape' ? h('div', { class: 'visit-note' }, '마음만 공개된 공간이에요. 내용은 잠겨 있어요')
       : m.privacy === 'jar' ? h('div', { class: 'visit-note' }, m.space.mode === 'board' ? '보드판만 공개된 공간이에요' : '병만 공개된 공간이에요') : null;
   const body = h('div', { class: 'visit' }, stage, note, bar);
-  let scene;
-  const layer = page(ownPast ? `${year}년 내 공간` : `${m.nick}의 공간`, body, { actions, cls: 'visit-page', onClose: () => scene && scene.destroy() });
+  let scene, roomSc = null;
+  // 방까지 연 사람은 방부터 보여 줌 (병을 누르면 그 병으로, 왼쪽 위 '방'으로 돌아옴)
+  const hasRoom = !ownPast && m.room && m.room.unlocked;
+  let roomHost = null, roomBtn = null;
+  if (hasRoom) {
+    roomHost = h('div', { class: 'room-host visit-room' });
+    host.classList.add('off');
+    roomBtn = h('button', { class: 'visit-room-back off', onclick: () => showRoom() }, icon('back'), h('span', {}, '방'));
+    stage.append(roomHost, roomBtn);
+  }
+  const showRoom = () => {
+    host.classList.add('off'); roomBtn.classList.add('off');
+    roomHost.classList.remove('off'); roomSc.resize(); roomSc.start();
+    roomHost.animate([{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+  };
+  const showJar = it => {
+    roomSc.stop(); roomHost.classList.add('off');
+    host.classList.remove('off'); roomBtn.classList.remove('off');
+    if (scene) { if (it.ref.jarId) scene.setJar(it.ref.jarId); scene.resize(); }
+    host.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+  };
+  const layer = page(ownPast ? `${year}년 내 공간` : `${m.nick}의 공간`, body, { actions, cls: 'visit-page', onClose: () => { scene && scene.destroy(); roomSc && roomSc.destroy(); } });
   requestAnimationFrame(() => {
+    if (hasRoom) {
+      // 남의 방: 그 사람의 방·병으로 그림. 공개 범위가 '병만'이면 병 속 마음은 안 보임
+      const els = m.privacy === 'jar' ? [] : m.elements.filter(e => !e.empty);
+      const src = { room: m.room, years: () => [year], space: () => m.space, elementsOf: () => els, hasYear: y => y === year };
+      roomSc = new RoomScene(roomHost, { src, readOnly: true, onOpen: it => showJar(it), onSelect: () => {}, onChange: () => {} });
+      roomSc.setItems(JSON.parse(JSON.stringify(m.room.items)));
+      roomHost.__scene = roomSc; // 점검용
+      roomSc.resize(); roomSc.start();
+    }
     scene = new SpaceScene(host, {
       owner: false, privacy: ownPast ? 'all' : m.privacy, bleed: layer.el,
       onAchieve: key => unlock(key),
@@ -108,7 +138,7 @@ function openYears(onPick) {
   let yl;
   for (const y of store.years()) {
     body.append(h('button', { class: 'year-card', onclick: () => { yl.close(); setTimeout(() => onPick(y), 250); } },
-      h('b', {}, `${y}년`), h('small', {}, y === YEAR() ? '올해 · 꾸밀 수 있어요' : '보기만 할 수 있어요'),
+      h('b', {}, `${y}년`), h('small', {}, y === YEAR() ? '올해, 꾸밀 수 있어요' : '보기만 할 수 있어요'),
       h('span', { class: 'muted small' }, `마음 ${store.elementsOf(y).filter(e => !e.empty).length}개`)));
   }
   yl = page('연도 선택', body);

@@ -46,7 +46,7 @@ export function pickJar(space, els, jarId) {
 }
 
 export function drawThumb(canvas, space, els, { privacy = 'all', dark = false, jarId = null } = {}) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(3, window.devicePixelRatio || 1); // 갤럭시(약 2.8배)·아이폰(3배) 화면에서 뿌옇지 않게
   const w = canvas.clientWidth || 100, hgt = canvas.clientHeight || 140;
   canvas.width = w * dpr; canvas.height = hgt * dpr;
   const ctx = canvas.getContext('2d');

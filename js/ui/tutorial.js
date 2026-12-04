@@ -14,9 +14,9 @@ const STEPS = [
   { sel: '#sceneHost', text: '방금 담은 마음이 들어갔어요.\n마음을 톡 눌러 보고, 다 보면 닫아 주세요.', wait: 'opened', delay: 900 },
   { sel: '#btnRecords', text: '목록과 달력으로\n지금까지 담은 마음을 모아 봐요.', next: true, delay: 350 },
   { sel: '#btnInbox', text: '다른 사람이 보낸 응원 메시지는\n여기 메시지함으로 와요.', next: true },
-  { sel: '#btnSettings', text: '화면 모드·글씨체·소리 같은 설정은\n여기에서 바꿔요.', next: true },
+  { sel: '#btnSettings', text: '화면 모드, 글씨체, 소리 같은 설정은\n여기에서 바꿔요.', next: true },
   { sel: '#btnCommunity > *', all: true, square: true, text: '전체 목록에서\n다른 사람의 공간에 놀러 갈 수 있어요.', next: true },
-  { sel: '#btnEdit > *', all: true, square: true, text: '편집에서는 모양·색·크기·이미지를 꾸미고,\n끌어서 자리를 바꿀 수 있어요.', next: true },
+  { sel: '#btnEdit > *', all: true, square: true, text: '편집에서는 모양, 색, 크기, 이미지를 꾸미고,\n끌어서 자리를 바꿀 수 있어요.', next: true },
   { special: 'a2hs' },
   { special: 'tilt' },
 ];

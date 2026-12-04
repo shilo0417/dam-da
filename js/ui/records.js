@@ -51,7 +51,7 @@ function listView(state) {
       const m = miniEl(e);
       ul.append(h('li', {}, h('button', { class: 'rec-item' + (e.empty ? ' empty' : ''), onclick: () => openFromMini(e, m) }, m,
         h('div', { class: 'rec-text' },
-          h('div', { class: 'rec-title' }, e.empty ? '빈자리 · 눌러서 채우기' : e.title || e.body),
+          h('div', { class: 'rec-title' }, e.empty ? '빈자리, 눌러서 채우기' : e.title || e.body),
           !e.empty && e.title && e.body ? h('div', { class: 'rec-body' }, e.body) : null),
         h('div', { class: 'rec-date' }, e.empty ? '' : e.date.slice(5).replace('-', '.')))));
     }

@@ -20,7 +20,7 @@ export class SpaceScene {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'scene-canvas';
     this.canvas.setAttribute('role', 'img');
-    this.canvas.setAttribute('aria-label', opts.owner ? '내 공간. 마음을 누르면 내용이 보여요. 목록·달력 버튼으로 하나씩 볼 수도 있어요.' : '공간 미리보기. 마음을 누르면 내용이 보여요.');
+    this.canvas.setAttribute('aria-label', opts.owner ? '내 공간. 마음을 누르면 내용이 보여요. 목록, 달력 버튼으로 하나씩 볼 수도 있어요.' : '공간 미리보기. 마음을 누르면 내용이 보여요.');
     host.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
     this.season = new Season();
@@ -105,7 +105,7 @@ export class SpaceScene {
     // 전환 애니메이션 중(transform)에도 실제 크기로 (getBoundingClientRect는 변형된 크기를 줌)
     const r = { width: this.host.clientWidth, height: this.host.clientHeight };
     if (!r.width || !r.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3); // 갤럭시(약 2.8배)·아이폰(3배) 화면에서 뿌옇지 않게
     this.dpr = dpr; this.cw = r.width; this.ch = r.height;
     // bleed: 그림은 화면(바깥 요소) 전체에 그리고, 요소가 움직일 수 있는 범위만 이 칸 안으로.
     // 그래서 칸 가장자리에서 그림이 잘리지 않고, 눈도 화면 맨 위부터 내림
@@ -304,7 +304,17 @@ export class SpaceScene {
       this.board.scroll = clamp(t.s0 - (info.cy - info.sy) / this.scale, 0, maxS);
     } else if (t.type === 'lid') {
       const r = this.sim.lidPull(p.x - info.x, p.y - info.y);
-      if (r === 'pop') { info.target = null; vibrate(25); this.opts.onAchieve && this.opts.onAchieve('pop'); }
+      if (r === 'pop') {
+        vibrate(25); this.opts.onAchieve && this.opts.onAchieve('pop');
+        // 빠진 뚜껑을 그대로 손가락이 잡고 있게: 놓을 때까지 끄는 대로 따라옴
+        const { Constraint, World } = window.Matter;
+        const b = this.sim.lidGrab(true);
+        if (b) {
+          info.target = { type: 'lidOff' };
+          info.con = Constraint.create({ pointA: { x: p.x, y: p.y }, bodyB: b, pointB: { x: p.x - b.position.x, y: p.y - b.position.y }, stiffness: 0.12, damping: 0.1, length: 0 });
+          World.add(this.sim.world, info.con);
+        } else info.target = null;
+      }
     }
   }
   pinchMove() {

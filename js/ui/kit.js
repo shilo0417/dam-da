@@ -42,6 +42,8 @@ export function page(title, body, { actions = [], onClose, cls = '' } = {}) {
     h('div', { class: 'page-body' }, body));
   // 목록이 한 줄씩 떠오르도록 순서 번호 (CSS rise-in)
   el.querySelectorAll('.set-item, .set-sec, .rec-item, .notice-card, .ach-item').forEach((n, i) => n.style.setProperty('--i', i));
+  // 떠오르기는 처음 열 때만 (값이 바뀌어 다시 그릴 때마다 목록 전체가 다시 떠오르지 않게)
+  setTimeout(() => el.classList.add('entered'), 1000);
   return layer;
 }
 
@@ -135,15 +137,24 @@ export function icon(name, cls = '') {
 }
 
 // 토글 스위치
-export function toggle(checked, onchange, label) {
+const reduceMotion = () => document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+export function toggle(checked, onchange, label, { gesture } = {}) {
   const inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': label || '' });
   inp.checked = !!checked;
-  inp.addEventListener('change', () => onchange(inp.checked));
+  // 바뀐 값은 스위치 움직임이 끝난 뒤에 반영: 설정 화면처럼 값이 바뀌면 목록을 다시 그리는 곳에서
+  // 스위치가 새것으로 바뀌어 버려 미끄러짐·몽글 움직임이 안 보이던 문제 (움직임 줄이기면 바로)
+  let t = null;
+  inp.addEventListener('change', () => {
+    clearTimeout(t);
+    if (reduceMotion()) { onchange(inp.checked); return; }
+    // gesture: 아이폰 기울기 허용처럼 '누르는 그 순간'에 불러야 하는 일은 바로 하고, 화면 갱신만 늦춤
+    if (gesture) gesture(inp.checked);
+    t = setTimeout(() => onchange(inp.checked), 460);
+  });
   return h('label', { class: 'switch' }, inp, h('span', { class: 'switch-track' }, h('span', { class: 'switch-knob' })));
 }
 
 // 단계 선택 (약함/보통/강함 + 사용자 지정)
-const reduceMotion = () => document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function segmented(options, value, onchange) {
   const wrap = h('div', { class: 'seg', role: 'radiogroup' });
   // 다시 그리지 않고 표시만 옮김: 색이 스르르 바뀌고 새로 고른 칸이 말랑하게 톡
@@ -199,7 +210,7 @@ export function pickDate(value, { min, max, title = '날짜 고르기' } = {}) {
 // 편집 창: 위쪽 손잡이를 잡고 끌어내리면 손잡이만 남기고 접히고, 다시 끌어올리면 펴짐 (지도 앱의 아래 카드처럼)
 // 손잡이는 보이는 막대보다 잡는 영역을 넓게 둠
 export function dockSheet() {
-  const grip = h('div', { class: 'dock-grip', role: 'button', tabindex: '0', 'aria-label': '편집 창 접기·펴기' }, h('span', { class: 'dock-grip-bar' }));
+  const grip = h('div', { class: 'dock-grip', role: 'button', tabindex: '0', 'aria-label': '편집 창 접기, 펴기' }, h('span', { class: 'dock-grip-bar' }));
   const body = h('div', { class: 'dock-scroll' });
   const card = h('div', { class: 'edit-dock' }, grip, body);
   // 끄는 동안 카드 높이가 손가락을 그대로 따라가고(위 공간도 실시간으로 넓어지고 좁아짐), 놓은 높이에 그대로 머묾.
@@ -235,4 +246,21 @@ export function dockSheet() {
   grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
   grip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.style.maxHeight = ''; set(!card.classList.contains('collapsed')); } });
   return { card, body, collapse: set };
+}
+// 편집 창 열고 닫기: 아래에서 카드가 올라오고(병·방이 같이 부드럽게 작아짐), 닫을 땐 내려감. 위 막대는 위에서 내려옴
+const wide = () => innerWidth >= 900;
+export function dockIn(card, bar) {
+  if (reduceMotion()) return;
+  const H = card.offsetHeight;
+  if (wide()) card.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.05)' });
+  else card.animate([{ maxHeight: '0px', transform: 'translateY(24px)' }, { maxHeight: H + 'px', transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
+  if (bar) bar.animate([{ transform: 'translateY(-100%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,.9,.3,1)' });
+}
+export function dockOut(card, bar, done) {
+  if (reduceMotion() || !card || !card.isConnected) { if (bar) bar.remove(); if (card) card.remove(); done && done(); return; }
+  const H = card.offsetHeight;
+  const a = wide() ? card.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 260, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' })
+    : card.animate([{ maxHeight: H + 'px' }, { maxHeight: '0px', transform: 'translateY(16px)' }], { duration: 280, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' });
+  if (bar) bar.animate([{ opacity: 1 }, { transform: 'translateY(-100%)', opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  a.onfinish = () => { if (bar) bar.remove(); card.remove(); done && done(); };
 }

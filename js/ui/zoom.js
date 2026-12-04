@@ -16,7 +16,7 @@ export function openZoom(el, info, opts = {}) {
   overlay.append(back, card, cv);
   document.body.append(overlay);
 
-  const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
   const vw = window.innerWidth, vh = window.innerHeight;
   cv.width = vw * dpr; cv.height = vh * dpr; cv.style.width = vw + 'px'; cv.style.height = vh + 'px';
   const ctx = cv.getContext('2d');
@@ -26,7 +26,7 @@ export function openZoom(el, info, opts = {}) {
   const title = locked ? '' : el.title;
   const body = locked ? '' : el.body;
   const d = el.date ? prettyDate(el.date) : '';
-  const [dd, rest] = d ? [d.split(' ')[1].replace('일', ''), d.split(' ')[0] + ' · ' + d.split(' ')[2]] : ['', ''];
+  const [dd, rest] = d ? [d.split(' ')[1].replace('일', ''), d.split(' ')[0] + ', ' + d.split(' ')[2]] : ['', ''];
   card.append(
     h('div', { class: 'zoom-space' }),
     h('div', { class: 'zoom-date' }, h('span', { class: 'zoom-day' }, dd), h('span', { class: 'zoom-dow' }, rest)),

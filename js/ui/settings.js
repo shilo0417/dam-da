@@ -53,12 +53,15 @@ export function openSettings() {
         item('pencil', '글씨체', h('span', { class: 'muted small' }, FONTS[s.font].name), () => openFonts()),
         item('eye', '움직임 줄이기', toggle(s.reduceMotion, v => { setSetting('reduceMotion', v); applyLook(); }), null, '확대 애니메이션 등을 짧게')),
       section('움직임과 소리',
-        item('shelf', '기울기 반응', toggle(s.tilt, async v => {
-          if (v) { setSetting('tilt', true); const ok = await requestTilt(); if (!ok && needsPermission()) toast('기울기 허용이 필요해요. 다시 켜면 허용 창이 떠요'); }
-          else { setSetting('tilt', false); stopTilt(); unlock('lying'); }
-        }), null, '끄면 폰을 어떻게 들어도 아래로만 떨어져요'),
+        item('shelf', '기울기 반응', toggle(s.tilt, v => {
+          if (v) setSetting('tilt', true);
+          else { setSetting('tilt', false); unlock('lying'); }
+        }, '기울기 반응', { gesture: async v => {
+          if (v) { const ok = await requestTilt(); if (!ok && needsPermission()) toast('기울기 허용이 필요해요. 다시 켜면 허용 창이 떠요'); }
+          else stopTilt();
+        } }), null, '끄면 폰을 어떻게 들어도 아래로만 떨어져요'),
         item('sound', '소리', toggle(s.sound, v => { setSetting('sound', v); if (v) unlock('sound'); })),
-        item('sun', '시즌 효과', season ? toggle(s.season, v => setSetting('season', v)) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄·가을·겨울에 나타나요')),
+        item('sun', '시즌 효과', season ? toggle(s.season, v => setSetting('season', v)) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄, 가을, 겨울에 나타나요')),
       section('내 공간',
         item('lock', '공개 범위', h('span', { class: 'muted small' }, privacyText(s.privacy, store.space().mode).name), () => openPrivacy()),
         item('image', '내 이미지함', h('span', { class: 'muted small' }, `${st.images.length}/30`), () => openImages()),
@@ -144,7 +147,7 @@ function openAch() {
   const st = store.state;
   const body = h('div', { class: 'ach-list' });
   const keys = Object.keys(ACH);
-  body.append(h('p', { class: 'muted' }, `${Object.keys(st.ach).length}개 달성 · 숨겨진 도전과제는 해 보면 나타나요.`));
+  body.append(h('p', { class: 'muted' }, `${Object.keys(st.ach).length}개 달성, 숨겨진 도전과제는 해 보면 나타나요.`));
   for (const k of keys) {
     const a = ACH[k], got = st.ach[k];
     body.append(h('div', { class: 'ach-item' + (got ? ' got' : '') },

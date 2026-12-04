@@ -176,9 +176,10 @@ export class JarSim {
     const cx = l.x + l.w / 2 + l.dx, cy = l.y + l.h / 2 + l.dy;
     l.body = Bodies.rectangle(cx, cy, l.w, l.h, { density: 0.002, restitution: 0.35, friction: 0.3, frictionAir: 0.01, label: 'lidBody', chamfer: { radius: 6 } });
     World.add(this.world, l.body);
-    const d = Math.hypot(dx, dy) || 1;
-    Body.setVelocity(l.body, { x: (dx / d) * 9, y: (dy / d) * 9 - 7 });
-    Body.setAngularVelocity(l.body, (dx > 0 ? 1 : -1) * 0.18);
+    // 날아가는 연출 없이: 빠진 순간부터 뚜껑은 당기던 손가락에 그대로 붙어 있음 (space.js가 이어서 잡음)
+    Body.setVelocity(l.body, { x: 0, y: 0 });
+    Body.setAngularVelocity(l.body, 0);
+    Body.setAngle(l.body, l.a || 0);
     sfx.pop();
     // 병 안 요소 깨우기
     for (const it of this.items.values()) M().Sleeping.set(it.body, false);

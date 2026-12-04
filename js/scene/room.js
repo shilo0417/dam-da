@@ -9,6 +9,7 @@ import * as sfx from '../audio.js';
 import { currentSeason } from './season.js';
 import { skyPhase } from '../theme.js';
 import { rng } from '../util.js';
+const ZOOM_MAX = 2.6; // 방 확대 최대 배율
 
 const JAR_H = 150; // 병 기본 높이 (방 좌표)
 const BOARD_W = 118;
@@ -16,10 +17,15 @@ const BOARD_W = 118;
 export function roomWidth(tier) { return ROOM_W1 * ((ROOM_TIERS.find(t => t.tier === tier) || ROOM_TIERS[0]).width); }
 
 // 방에 둘 수 있는 병·보드판 목록 (모든 해)
-export function containersAll() {
+// 방 데이터는 기본은 내 것(store), 남의 방을 볼 때는 그 사람 것 (opts.src)
+export const MY_ROOM_SRC = {
+  get room() { return store.state.room; },
+  years: () => store.years(), space: y => store.space(y), elementsOf: y => store.elementsOf(y), hasYear: y => !!store.state.years[y],
+};
+export function containersAll(src = MY_ROOM_SRC) {
   const out = [];
-  for (const y of store.years().slice().reverse()) {
-    const sp = store.space(y);
+  for (const y of src.years().slice().reverse()) {
+    const sp = src.space(y);
     if (sp.mode === 'board') out.push({ key: `${y}:board`, year: y, board: true });
     else sp.jars.forEach((j, i) => out.push({ key: `${y}:${j.id}`, year: y, jarId: j.id, n: i + 1 }));
   }
@@ -46,7 +52,8 @@ export class RoomScene {
     this.resize();
   }
 
-  get room() { return store.state.room; }
+  get src() { return this.opts.src || MY_ROOM_SRC; }
+  get room() { return this.src.room; }
   get RW() { return roomWidth(this.room.tier); }
 
   setItems(items) { this.items = items; this.settleAll(true); this.ensureContainers(); this.settleAll(true); this.bgCache = null; }
@@ -55,7 +62,7 @@ export class RoomScene {
   // 방에 아직 없는 병은 빈 자리에 놓음
   ensureContainers() {
     const have = new Set(this.items.filter(i => i.ref).map(i => refKey(i.ref)));
-    for (const c of containersAll()) {
+    for (const c of containersAll(this.src)) {
       if (have.has(c.key)) continue;
       const ref = c.board ? { year: c.year, board: true } : { year: c.year, jarId: c.jarId };
       const it = { id: uid(), type: c.board ? 'board' : 'jar', ref, s: 1, seed: Math.floor(Math.random() * 999) };
@@ -96,11 +103,11 @@ export class RoomScene {
   // 아이템 원점 기준 상자
   boxOf(it) {
     const s = it.s || 1;
-    if (it.type === 'jar') { const v = containerView({ mode: 'jar', jarSkin: store.space(it.ref.year).jarSkin }), k = JAR_H * s / 540, h = v.h * k, w = v.w * k; return { x: -w / 2, y: -h, w, h }; }
+    if (it.type === 'jar') { const v = containerView({ mode: 'jar', jarSkin: this.src.space(it.ref.year).jarSkin }), k = JAR_H * s / 540, h = v.h * k, w = v.w * k; return { x: -w / 2, y: -h, w, h }; }
     if (it.type === 'board') { const v = this.boardView(it); const w = BOARD_W * s, h = w * v.h / v.w; return { x: -w / 2, y: 10, w, h: h }; }
     return itemBox(it);
   }
-  boardView(it) { const sp = store.space(it.ref.year); const r = boardRect(sp.board.h || 1, sp.board.w || 1); return { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 }; }
+  boardView(it) { const sp = this.src.space(it.ref.year); const r = boardRect(sp.board.h || 1, sp.board.w || 1); return { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 }; }
 
   surfaces(exclude) {
     const out = [{ y: FLOOR_Y, x0: -1e4, x1: 1e4, owner: null }];
@@ -134,13 +141,15 @@ export class RoomScene {
   resize() {
     const r = { width: this.host.clientWidth, height: this.host.clientHeight };
     if (!r.width || !r.height) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(3, window.devicePixelRatio || 1); // 갤럭시(약 2.8배)·아이폰(3배) 화면에서 뿌옇지 않게
     this.w = r.width; this.h = r.height; this.dpr = dpr;
     this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
     this.cv.style.width = r.width + 'px'; this.cv.style.height = r.height + 'px';
     // 세로를 방 높이에 맞추고, 1단 방이 가로에 다 들어오도록
     const prev = this.scale;
-    this.scale = Math.min(r.height / (ROOM_H - 30), r.width / (ROOM_W1 + 10));
+    this.base = Math.min(r.height / (ROOM_H - 30), r.width / (ROOM_W1 + 10));
+    this.zoom = clamp(this.zoom || 1, this.zoomMin(), ZOOM_MAX);
+    this.scale = this.base * this.zoom;
     this.clampPan();
     // 편집 창을 끄는 동안엔 크기가 매 프레임 바뀜: 그림 캐시는 끝난 뒤 한 번만 새로 (매번 비우면 다시 그리느라 깜빡임)
     const reset = () => { this.bgCache = null; this.cache.clear(); this.dirty = true; };
@@ -149,12 +158,22 @@ export class RoomScene {
     // 캔버스 크기를 정하면 그림이 지워지므로 바로 다시 그림
     try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ }
   }
+  // 두 손가락 확대·축소: 처음 방 크기(1배)보다 작게는 넓어진 방 전체가 한눈에 들어올 때까지만
+  zoomMin() {
+    if (!this.base) return 1;
+    const all = Math.min(this.h / (ROOM_H - 30), this.w / ((this.RW || ROOM_W1) + 10));
+    return Math.min(1, all / this.base);
+  }
+  baseOy() { return (ROOM_H - 30) - this.h / this.scale + 10; }
   clampPan() {
+    // 세로: 바닥은 아래에 붙여 두고, 확대했을 때만 위로 올려 볼 수 있게
+    const b = this.baseOy();
+    this.panY = (this.zoom || 1) <= 1.001 ? 0 : clamp(this.panY || 0, Math.min(0, 6 - b), 0);
     const vw = this.w / this.scale, RW = this.RW;
     if (RW <= vw) this.panX = -(vw - RW) / 2; else this.panX = clamp(this.panX, -10, RW - vw + 10);
   }
   toWorld(cx, cy) { const r = this.cv.getBoundingClientRect(); return { x: (cx - r.left) / this.scale + this.panX, y: (cy - r.top) / this.scale + this.oy() }; }
-  oy() { return (ROOM_H - 30) - this.h / this.scale + 10; }
+  oy() { return this.baseOy() + (this.panY || 0); }
   toScreen(x, y) { const r = this.cv.getBoundingClientRect(); return { x: r.left + (x - this.panX) * this.scale, y: r.top + (y - this.oy()) * this.scale }; }
   // 아이템이 화면에서 차지하는 사각형 (확대 전환용)
   screenRect(it) { const b = this.boxOf(it), a = this.toScreen(it.x + b.x, it.y + b.y), c = this.toScreen(it.x + b.x + b.w, it.y + b.y + b.h); return { left: a.x, top: a.y, width: c.x - a.x, height: c.y - a.y }; }
@@ -391,9 +410,9 @@ export class RoomScene {
 
   // 병·보드판 그림 (크기마다 새로 그려서 늘어난 느낌이 없게)
   containerSprite(it) {
-    const sp = store.space(it.ref.year);
-    const b = this.boxOf(it), px = this.scale * this.dpr;
-    const els = store.elementsOf(it.ref.year);
+    const sp = this.src.space(it.ref.year);
+    const b = this.boxOf(it), px = Math.pow(2, Math.ceil(Math.log2(this.scale * this.dpr) * 4) / 4); // 확대 중 매 프레임 새로 그리지 않게 단계로 (올림: 뿌예지지 않게)
+    const els = this.src.elementsOf(it.ref.year);
     const sig = els.length + ':' + els.reduce((a, e) => a + (e.createdAt || 0) % 9973, 0);
     const key = refKey(it.ref) + '|' + Math.round(b.w * px) + '|' + sp.texture + sp.jarSkin + sp.boardSkin + sp.face + '|' + sig;
     let c = this.cache.get(key);
@@ -411,7 +430,7 @@ export class RoomScene {
   }
 
   bg() {
-    const RW = this.RW, key = [this.room.wall, this.room.floor, RW, this.w, this.h, this.panX.toFixed(1)].join('|');
+    const RW = this.RW, key = [this.room.wall, this.room.floor, RW, this.w, this.h, this.panX.toFixed(1), this.scale.toFixed(4), this.oy().toFixed(1)].join('|');
     if (this.bgCache && this.bgCache.key === key) return this.bgCache.c;
     const c = this.bgCache && this.bgCache.c || document.createElement('canvas');
     c.width = this.cv.width; c.height = this.cv.height;
@@ -451,7 +470,7 @@ export class RoomScene {
     if (this.reveal < 1) return this.drawReveal(t);
     ctx.drawImage(this.bg(), 0, 0);
     ctx.setTransform(S, 0, 0, S, -this.panX * S, -this.oy() * S);
-    const sp = store.space(store.years()[0]);
+    const sp = this.src.space(this.src.years()[0]);
     const opt = { texture: sp.texture, dark: wallIsDark(this.room.wall) };
     const order = { rug: 0, wall: 1, hang: 2, floor: 3, object: 4 };
     const vis = this.items.filter(i => !i.hidden && (i.ref ? this.refAlive(i.ref) : true));
@@ -483,7 +502,7 @@ export class RoomScene {
       ctx.strokeStyle = 'rgba(56,52,58,0.28)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
       ctx.globalAlpha = 1 - pC; ctx.beginPath(); ctx.moveTo(cx - half, FLOOR_Y); ctx.lineTo(cx + half, FLOOR_Y); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    const sp = store.space(store.years()[0]);
+    const sp = this.src.space(this.src.years()[0]);
     const opt = { texture: sp.texture, dark: wallIsDark(this.room.wall) };
     const order = { rug: 0, wall: 1, hang: 2, floor: 3, object: 4 };
     const list = this.items.filter(i => !i.hidden && (!i.ref || this.refAlive(i.ref))).sort((a, b) => order[this.mountOf(a)] - order[this.mountOf(b)]);
@@ -500,7 +519,7 @@ export class RoomScene {
     }
   }
   refAlive(ref) {
-    const sp = store.state.years[ref.year]; if (!sp) return false;
+    if (!this.src.hasYear(ref.year)) return false; const sp = this.src.space(ref.year);
     return ref.board ? sp.mode === 'board' : sp.mode === 'jar' && sp.jars.some(j => j.id === ref.jarId);
   }
 
@@ -518,14 +537,39 @@ export class RoomScene {
     return null;
   }
 
+  pinchPts() { return [...this.ptrs.values()]; }
   down(e) {
-    if (this.reveal < 1 || this.drag) return;
+    this.ptrs = this.ptrs || new Map();
+    this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.ptrs.size === 2 && this.reveal >= 1) {
+      // 두 번째 손가락: 끌던 것은 내려놓고 확대·축소 시작
+      const d = this.drag;
+      if (d && d.it && d.moved && this.editing) { const m = this.mountOf(d.it); if (m === 'object') this.dropObject(d.it); this.opts.onChange && this.opts.onChange(); }
+      this.drag = null;
+      const [a, b] = this.pinchPts(), r = this.cv.getBoundingClientRect();
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      this.pinch = { d0: Math.hypot(b.x - a.x, b.y - a.y) || 1, z0: this.zoom, wx: (mx - r.left) / this.scale + this.panX, wy: (my - r.top) / this.scale + this.oy() };
+      return;
+    }
+    if (this.reveal < 1 || this.drag || this.pinch) return;
     const p = this.toWorld(e.clientX, e.clientY), it = this.hitTest(p.x, p.y);
     this.cv.setPointerCapture && this.cv.setPointerCapture(e.pointerId);
-    this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, it, px: p.x, py: p.y, ox: it ? it.x - p.x : 0, oy: it ? it.y - p.y : 0, panX: this.panX, moved: false, t: performance.now(), lastX: p.x };
+    this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, it, px: p.x, py: p.y, ox: it ? it.x - p.x : 0, oy: it ? it.y - p.y : 0, panX: this.panX, panY: this.panY || 0, moved: false, t: performance.now(), lastX: p.x };
     if (this.editing && it) { this.select(it); sfx.grab && sfx.grab(); }
   }
   move(e) {
+    if (this.ptrs && this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pinch && this.ptrs.size >= 2) {
+      const [a, b] = this.pinchPts(), r = this.cv.getBoundingClientRect(), P = this.pinch;
+      const z = clamp(P.z0 * Math.hypot(b.x - a.x, b.y - a.y) / P.d0, this.zoomMin() * 0.94, ZOOM_MAX * 1.06);
+      this.zoom = z; this.scale = this.base * z;
+      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      // 두 손가락 가운데의 그 자리가 손가락을 따라오게
+      this.panX = P.wx - mx / this.scale;
+      this.panY = (P.wy - my / this.scale) - this.baseOy();
+      this.clampPan();
+      return;
+    }
     const d = this.drag; if (!d || e.pointerId !== d.id) return;
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
     d.moved = true;
@@ -541,10 +585,22 @@ export class RoomScene {
       const sx = e.clientX - this.cv.getBoundingClientRect().left;
       d.edge = sx < 36 ? -1 : sx > this.w - 36 ? 1 : 0;
     } else {
-      this.panX = d.panX - (e.clientX - d.sx) / this.scale; this.clampPan();
+      this.panX = d.panX - (e.clientX - d.sx) / this.scale;
+      this.panY = d.panY - (e.clientY - d.sy) / this.scale; // 확대했을 때만 위아래로도 움직임 (clampPan이 막음)
+      this.clampPan();
     }
   }
   up(e) {
+    if (this.ptrs) this.ptrs.delete(e.pointerId);
+    if (this.pinch) {
+      if (this.ptrs.size < 2) {
+        this.pinch = null;
+        // 범위를 살짝 넘겨 놓았으면 스르르 제자리로
+        const z = clamp(this.zoom, this.zoomMin(), ZOOM_MAX);
+        if (z !== this.zoom) this.animZoom(z);
+      }
+      return;
+    }
     const d = this.drag; if (!d || e.pointerId !== d.id) return;
     this.drag = null;
     const it = d.it;
@@ -564,6 +620,17 @@ export class RoomScene {
     }
   }
 
+  animZoom(to) {
+    const from = this.zoom, t0 = performance.now(), r = this.cv.getBoundingClientRect();
+    const cx = this.w / 2, cy = this.h / 2, wx = cx / this.scale + this.panX, wy = cy / this.scale + this.oy();
+    const stepZ = now => {
+      const t = Math.min(1, (now - t0) / 260), e = 1 - Math.pow(1 - t, 3);
+      this.zoom = from + (to - from) * e; this.scale = this.base * this.zoom;
+      this.panX = wx - cx / this.scale; this.panY = (wy - cy / this.scale) - this.baseOy(); this.clampPan();
+      if (t < 1) requestAnimationFrame(stepZ);
+    };
+    requestAnimationFrame(stepZ);
+  }
   select(it) { this.sel = it; this.opts.onSelect && this.opts.onSelect(it); }
 
   addItem(type, extra = {}) {

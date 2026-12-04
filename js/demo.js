@@ -42,6 +42,15 @@ const SPACE_STYLES = [
   { mode: 'jar', jarSkin: 'cork', kinds: ['star', 'star', 'marble'], texture: 'line' },
 ];
 const PRIV = ['all', 'all', 'all', 'shape', 'all', 'jar', 'all', 'private', 'all', 'all', 'shape', 'all', 'all', 'all'];
+// 방까지 연 데모 회원 (가득 찬 병 수에 따라 방 크기 1배, 1.5배, 2배). 남의 방이 어떻게 보이는지 시험용
+const F = (type, x, y, extra = {}) => ({ type, x, y, preset: 0, size: 1, ...extra });
+const FY = 540; // 방 바닥 (furniture.js FLOOR_Y)
+const ROOMS = {
+  0: { full: 3, wall: 'butter', floor: 'wood', items: [F('rug', 380, FY), F('desk', 190, FY), F('chair', 110, FY), F('window', 300, 250), F('bookshelf', 470, FY), F('frame', 420, 190), F('sofa', 600, FY), F('plantBig', 715, FY), F('clock', 560, 170), F('stringLights', 640, 120)] },
+  2: { full: 1, wall: 'sky', floor: 'thin', items: [F('desk', 190, FY), F('window', 300, 250), F('chair', 105, FY), F('hangingPlant', 70, 120)] },
+  4: { full: 2, wall: 'pink', floor: 'tile', items: [F('desk', 150, FY), F('windowArch', 290, 240), F('bed', 430, FY), F('floorlamp', 540, FY), F('garland', 420, 110), F('frameRound', 200, 200)] },
+  6: { full: 2, wall: 'mint', floor: 'carpet', items: [F('desk', 150, FY), F('windowRound', 300, 230), F('piano', 430, FY), F('clock', 470, 170), F('plantBig', 545, FY), F('wallshelf', 120, 230)] },
+};
 
 let cache = null;
 export function demoMembers() {
@@ -51,11 +60,15 @@ export function demoMembers() {
   cache = NAMES.map((name, i) => {
     const R = rng('member' + i);
     const style = SPACE_STYLES[i % SPACE_STYLES.length];
-    // 데모 회원도 한 병 분량(FILL)을 넘지 않게
+    // 데모 회원도 한 병 분량(FILL)을 넘지 않게. 방이 있는 회원은 가득 찬 병 + 지금 채우는 병
+    const RM = ROOMS[i];
     const count = i === 9 ? 0 : Math.min(FILL, 3 + Math.floor(R() * (i % 3 === 0 ? 34 : 18)));
-    const jarId = 'j' + i;
+    const jarIds = RM ? [...Array(RM.full + 1)].map((_, n) => `j${i}_${n}`) : ['j' + i];
+    const jarId = jarIds[jarIds.length - 1];
     const els = [];
-    for (let k = 0; k < count; k++) {
+    const total = RM ? RM.full * FILL + Math.max(3, Math.min(FILL - 2, count)) : count;
+    for (let k = 0; k < total; k++) {
+      const jarOf = RM ? jarIds[Math.min(jarIds.length - 1, Math.floor(k / FILL))] : jarId;
       const d = DEEDS[Math.floor(R() * DEEDS.length)];
       const day = Math.max(1, Math.min(now.getDate(), 1 + Math.floor(R() * now.getDate())));
       const date = new Date(now.getFullYear(), now.getMonth(), day);
@@ -63,15 +76,16 @@ export function demoMembers() {
       els.push({
         id: `m${i}e${k}`, kind, color: PALETTE[Math.floor(R() * 11)].id, size: R() > 0.85 ? 'l' : R() > 0.8 ? 's' : 'm',
         // 제목은 모양마다 정해진 글자 수까지만 (사용자와 같은 규칙)
-        img: null, title: [...d[0]].slice(0, (KINDS[kind] || KINDS.star).titleLen).join(''), body: d[1], date: ymd(date), createdAt: date.getTime(), year, jarId, empty: false,
+        img: null, title: [...d[0]].slice(0, (KINDS[kind] || KINDS.star).titleLen).join(''), body: d[1], date: ymd(date), createdAt: date.getTime(), year, jarId: jarOf, empty: false,
       });
     }
     const space = {
       mode: style.mode, jarSkin: style.jarSkin || 'mason', boardSkin: style.boardSkin || 'cork', texture: style.texture, face: R() > 0.35,
-      bgColor: '#F7F3EF', bgImg: null, jars: [{ id: jarId, layout: {} }], activeJar: jarId, board: { h: 1, layout: {} },
+      bgColor: '#F7F3EF', bgImg: null, jars: jarIds.map(id => ({ id, layout: {} })), activeJar: jarId, board: { h: 1, layout: {} },
       updatedAt: Date.now() - Math.floor(R() * 6 * 86400000),
     };
-    return { id: 'u' + i, name, nick: NICKS[i] || givenName(name), privacy: PRIV[i], space, elements: els, demo: true };
+    const room = RM ? { unlocked: true, tier: Math.min(3, RM.full), wall: RM.wall, floor: RM.floor, items: RM.items.map((it, n) => ({ id: `r${i}_${n}`, seed: n * 7 + i, ...it })) } : null;
+    return { id: 'u' + i, name, nick: NICKS[i] || givenName(name), privacy: PRIV[i], space, elements: els, room, demo: true };
   });
   return demoMembers();
 }
