@@ -42,7 +42,8 @@ function initial() {
     unread: {},
     kicked: [],
     draft: null,
-    notice: { hiddenYear: null },
+    notice: { hiddenYear: null, hidden: [] },
+    notices: [],
     tutorial: { done: false, step: 0 },
     room: newRoom(),
   };

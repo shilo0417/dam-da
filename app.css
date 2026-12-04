@@ -566,3 +566,19 @@ body[data-view="room"] .shelf { display: none; }
 .sheet-grip::before { content: ''; position: absolute; left: -40%; right: -40%; top: -14px; bottom: -14px; }
 /* 첫 화면 병은 보기만 (뚜껑을 따서 별이 다 빠져나가지 않게). 기울이기는 그대로 */
 .onboard-jar { pointer-events: none; }
+
+/* 다시 담기: 병 밖으로 쏟아졌을 때 공간 아래쪽 가운데 */
+.gather-btn { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 6px; padding: 8px 16px; min-height: 44px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--card); color: var(--ink); font-size: .9em; box-shadow: var(--shadow); }
+.gather-btn[hidden] { display: none; }
+.gather-btn .ico { width: 18px; height: 18px; }
+body[data-view="room"] .gather-btn, body.editing .gather-btn { display: none; }
+
+/* 공지: 연말 공지와 같은 크기, 두 줄까지만 (넘치면 …) */
+.notice-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.notice-btns .btn.primary { margin-right: auto; }
+.notices { display: flex; flex-direction: column; gap: 12px; }
+.notice-card { background: var(--card); border: 1.5px solid var(--line); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.notice-card.focus { border-color: var(--ink); }
+.notice-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.notice-card-body { margin: 0; white-space: pre-wrap; line-height: 1.6; }
+.notice-card-head small { white-space: nowrap; flex: none; }

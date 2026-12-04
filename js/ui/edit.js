@@ -37,7 +37,8 @@ export function enterEdit() {
     h('div', { class: 'edit-hist' },
       h('button', { class: 'icon-btn', id: 'btnUndo', 'aria-label': '실행 취소', onclick: () => undo() }, icon('undo')),
       h('button', { class: 'icon-btn', id: 'btnRedo', 'aria-label': '다시 실행', onclick: () => redo() }, icon('redo'))),
-    h('span', { class: 'edit-label' }, '편집 중'),
+    // 방 꾸미기와 헷갈리지 않게 무엇을 꾸미는지 이름으로
+    h('span', { class: 'edit-label' }, store.space(home.year).mode === 'board' ? '보드판 꾸미기' : '병 꾸미기'),
     h('button', { class: 'btn primary small', onclick: () => saveEdit() }, '저장'));
   const ds = dockSheet(); dock = ds.body; dockCard = ds.card;
   home.el.append(bar, dockCard);
@@ -157,7 +158,7 @@ function inspector(el) {
   const wrap = h('div', { class: 'dock-inner' },
     h('div', { class: 'dock-head' },
       kindIcon(shown, el.color, 40),
-      h('div', { class: 'dock-title' }, el.empty ? '빈 요소' : (el.title || el.body || '').slice(0, 20) || '(제목 없음)'),
+      h('div', { class: 'dock-title' }, el.empty ? '빈자리' : (el.title || el.body || '').slice(0, 20) || '(제목 없음)'),
       h('button', { class: 'icon-btn', 'aria-label': '선택 해제', onclick: () => { home.scene.select(null); } }, icon('x'))),
     h('div', { class: 'dock-actions' },
       act('copy', '꾸밈 복사', () => { clip = { style: styleOf(el) }; toast('꾸밈을 복사했어요'); renderDock(); }),
@@ -166,13 +167,13 @@ function inspector(el) {
       act('dup', '복제', () => duplicate(el, +dupN.value || 1)),
       act('pencil', '내용', () => openEditRecord(el), el.empty),
       act('trash', '삭제', () => { beforeChange(); deleteRecord(el).then(() => { renderDock(); }); })),
-    h('div', { class: 'dup-row' }, h('span', { class: 'muted small' }, '복제 개수'), dupN, h('span', { class: 'muted small' }, '개 (꾸밈만 같은 빈 요소)')),
+    h('div', { class: 'dup-row' }, h('span', { class: 'muted small' }, '복제 개수'), dupN, h('span', { class: 'muted small' }, '개 (꾸밈만 같은 빈자리)')),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn' + (k === shown ? ' on' : ''), onclick: () => set({ kind: k }) }, kindIcon(k, el.color, 30), h('span', {}, KINDS[k].name))))),
     row('색', swatches(el.color, c => set({ color: c }))),
     row('크기', roomGate(() => sizeCtrl(el.size, v => set({ size: v })))),
     row('이미지', h('div', { class: 'stack' },
       h('div', { class: 'img-pick' },
-        h('button', { class: 'btn small', onclick: () => pickImage({ title: '이 요소에 넣을 이미지' }).then(ids => ids && ids[0] && set({ img: { id: ids[0], op: el.img ? el.img.op : 0.6 } })) }, el.img ? '이미지 바꾸기' : '이미지 넣기'),
+        h('button', { class: 'btn small', onclick: () => pickImage({ title: '이 마음에 넣을 이미지' }).then(ids => ids && ids[0] && set({ img: { id: ids[0], op: el.img ? el.img.op : 0.6 } })) }, el.img ? '이미지 바꾸기' : '이미지 넣기'),
         el.img ? h('button', { class: 'btn small ghost', onclick: () => set({ img: null }) }, '빼기') : null),
       el.img ? opacityCtrl(el.img.op, v => set({ img: { ...el.img, op: v } })) : null)),
     rot ? row('회전', rot) : null,
@@ -196,7 +197,7 @@ function duplicate(el, n) {
     }
   }, { rebuildScene: false });
   unlock('dup');
-  toast(`빈 요소 ${n}개를 만들었어요. 선행을 담을 때 채울 수 있어요`);
+  toast(`빈자리 ${n}개를 만들었어요. 마음을 담을 때 채울 수 있어요`);
 }
 
 // ---------- 공간 꾸미기 (선택 없음) ----------
@@ -213,10 +214,10 @@ function spacePanel() {
     sp.bgImg ? opacityCtrl(sp.bgImg.op, v => setSp({ bgImg: { ...sp.bgImg, op: v } }, false)) : null);
   const allImg = h('div', { class: 'stack' },
     h('div', { class: 'img-pick wrap' },
-      h('button', { class: 'btn small', onclick: () => pickImage({ title: '모든 요소에 같은 이미지', max: 1 }).then(ids => ids && ids[0] && change(() => els.forEach(e => { e.img = { id: ids[0], op: e.img ? e.img.op : 0.6 }; }), { rebuildScene: true })) }, '한 장으로 일괄'),
+      h('button', { class: 'btn small', onclick: () => pickImage({ title: '모든 마음에 같은 이미지', max: 1 }).then(ids => ids && ids[0] && change(() => els.forEach(e => { e.img = { id: ids[0], op: e.img ? e.img.op : 0.6 }; }), { rebuildScene: true })) }, '한 장으로 일괄'),
       h('button', { class: 'btn small', onclick: () => pickImage({ title: '랜덤으로 넣을 이미지 여러 장', max: 30, multi: true }).then(ids => ids && ids.length && change(() => els.forEach(e => { e.img = { id: ids[Math.floor(Math.random() * ids.length)], op: e.img ? e.img.op : 0.6 }; }), { rebuildScene: true })) }, '여러 장 랜덤'),
       h('button', { class: 'btn small ghost', onclick: () => change(() => els.forEach(e => { e.img = null; }), { rebuildScene: true }) }, '모두 빼기')),
-    h('p', { class: 'muted small' }, '하나씩 넣으려면 요소를 눌러 선택하세요.'));
+    h('p', { class: 'muted small' }, '하나씩 넣으려면 마음을 눌러 선택하세요.'));
   // 직접 크기 막대는 놓은 자리에 그대로 (모든 요소가 같은 숫자 크기면 그 값, 아니면 마지막으로 정한 값)
   const sizes = [...new Set(els.map(e => e.size))];
   const allVal = sizes.length === 1 && typeof sizes[0] === 'number' ? sizes[0] : (lastAllSize ?? 1);
@@ -226,11 +227,11 @@ function spacePanel() {
   if (boardH) boardH.addEventListener('change', () => setSp({ board: { ...sp.board, h: +boardH.value } }));
   const boardW = sp.mode === 'board' ? h('input', { type: 'range', min: 0.6, max: 2, step: 0.05, value: sp.board.w || 1, class: 'range', 'aria-label': '보드판 너비' }) : null;
   if (boardW) boardW.addEventListener('change', () => setSp({ board: { ...sp.board, w: +boardW.value } }));
-  const pasteHere = clip && clip.cut ? h('div', { class: 'clip-note' }, '잘라 낸 요소가 있어요.',
+  const pasteHere = clip && clip.cut ? h('div', { class: 'clip-note' }, '잘라 낸 마음이 있어요.',
     h('button', { class: 'btn small primary', onclick: () => change(() => { const e = store.state.elements[clip.cut]; if (e) { const old = sp.jars.find(j => j.id === e.jarId); if (old) delete old.layout[e.id]; e.jarId = sp.activeJar; } clip = null; }, { rebuildScene: true }) }, '이 병에 붙여넣기'),
     h('button', { class: 'btn small ghost', onclick: () => { clip = null; renderDock(); } }, '취소')) : null;
   return h('div', { class: 'dock-inner' },
-    h('div', { class: 'dock-head' }, h('div', { class: 'dock-title' }, '공간 꾸미기'), h('span', { class: 'muted small' }, '요소를 누르면 하나씩 꾸밀 수 있어요')),
+    h('div', { class: 'dock-head' }, h('div', { class: 'dock-title' }, '공간 꾸미기'), h('span', { class: 'muted small' }, '마음을 누르면 하나씩 꾸밀 수 있어요')),
     pasteHere,
     row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => setSp({ mode: v }))),
     sp.mode === 'jar' ? row('병', segmented(Object.entries(JAR_SKINS).map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; s2.jars.forEach(j => { j.layout = {}; }); }, { rebuildScene: true })))
@@ -240,11 +241,11 @@ function spacePanel() {
     row('바탕색', h('div', { class: 'palette small' }, BG_COLORS.map(c => h('button', { class: 'swatch' + (c === sp.bgColor ? ' on' : ''), style: { '--c': c }, 'aria-label': '바탕색', onclick: () => setSp({ bgColor: c }, false) })))),
     // 배경 이미지는 '내 방'이 생기면서 메뉴에서 뺌 (내 사진은 액자에). 저장된 값은 지우지 않음
     boardH ? row('보드판 크기', roomGate(() => h('div', { class: 'stack' }, h('div', { class: 'slider-row' }, h('span', {}, '세로'), boardH), h('div', { class: 'slider-row' }, h('span', {}, '가로'), boardW)))) : null,
-    h('div', { class: 'dock-sub' }, '모든 요소 한꺼번에'),
+    h('div', { class: 'dock-sub' }, '모든 마음 한꺼번에'),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn', onclick: () => change(() => els.forEach(e => { e.kind = k; }), { rebuildScene: true }) }, kindIcon(k, 'butter', 30), h('span', {}, KINDS[k].name))))),
     row('크기', roomGate(() => h('div', { class: 'stack' }, segmented([['s', '작게'], ['m', '보통'], ['l', '크게']], null, v => change(() => els.forEach(e => { e.size = v; }), { rebuildScene: true })), h('div', { class: 'slider-row' }, h('span', {}, '직접'), custom)))),
     row('색', swatches(null, c => change(() => els.forEach(e => { e.color = c; }), { rebuildScene: false }))),
     row('이미지', allImg),
-    sp.mode === 'jar' ? h('p', { class: 'muted small pad' }, '유리병 안 요소를 끌어서 원하는 자리에 놓고 저장하면, 그 모양 그대로 기억해요.') : h('p', { class: 'muted small pad' }, '요소를 끌어 옮기고, 두 손가락으로 돌리거나 회전 막대로 기울일 수 있어요.'),
+    sp.mode === 'jar' ? h('p', { class: 'muted small pad' }, '유리병 안 마음을 끌어서 원하는 자리에 놓고 저장하면, 그 모양 그대로 기억해요.') : h('p', { class: 'muted small pad' }, '마음을 끌어 옮기고, 두 손가락으로 돌리거나 회전 막대로 기울일 수 있어요.'),
   );
 }

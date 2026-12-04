@@ -43,7 +43,7 @@ export function openImages() {
       h('p', { class: 'muted' }, `이미지를 미리 올려 두면 편집할 때 골라 쓸 수 있어요. 올릴 때 자동으로 작게 줄여 저장해요. (${st.images.length}/${IMAGE_LIMIT}장)`),
       h('button', { class: 'btn primary wide', disabled: st.images.length >= IMAGE_LIMIT, onclick: () => inp.click() }, icon('image'), ' 이미지 올리기'),
       st.images.length ? grid(false, null, async id => {
-        const ok = await confirmBox('이 이미지를 지울까요? 이 이미지를 쓰던 요소와 배경에서도 빠져요.', { ok: '지우기', danger: true });
+        const ok = await confirmBox('이 이미지를 지울까요? 이 이미지를 쓰던 마음과 배경에서도 빠져요.', { ok: '지우기', danger: true });
         if (ok) { await removeImage(id); render(); }
       }) : h('div', { class: 'empty-note' }, '아직 올린 이미지가 없어요.'),
       st.images.length ? h('p', { class: 'muted small' }, '이미지를 누르면 지울 수 있어요.') : null,

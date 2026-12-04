@@ -20,7 +20,7 @@ export class SpaceScene {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'scene-canvas';
     this.canvas.setAttribute('role', 'img');
-    this.canvas.setAttribute('aria-label', opts.owner ? '내 공간. 요소를 누르면 내용이 보여요. 목록·달력 버튼으로 하나씩 볼 수도 있어요.' : '공간 미리보기. 요소를 누르면 내용이 보여요.');
+    this.canvas.setAttribute('aria-label', opts.owner ? '내 공간. 마음을 누르면 내용이 보여요. 목록·달력 버튼으로 하나씩 볼 수도 있어요.' : '공간 미리보기. 마음을 누르면 내용이 보여요.');
     host.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
     this.season = new Season();
@@ -422,6 +422,12 @@ export class SpaceScene {
       }
     } else this.stepBoard(dt);
     this.stepSeason(dt);
+    // 병 밖으로 쏟아졌거나 뚜껑이 빠졌으면 '다시 담기'를 보여 줌 (가끔만 검사)
+    if (this.opts.onMessy && this.mode === 'jar' && this.sim && (this._mt = (this._mt || 0) + dt) > 600) {
+      this._mt = 0;
+      const l = this.sim.lid, messy = (l && l.state !== 'on') || this.sim.outsideCount().n > 0;
+      if (messy !== this._messy) { this._messy = messy; this.opts.onMessy(messy); }
+    }
     this.draw(now);
   }
 
@@ -588,6 +594,15 @@ export class SpaceScene {
   }
 
   // 편집 저장용 현재 배치
+  // 다시 담기: 뚜껑을 닫고 모든 마음을 병 안으로 다시 떨어뜨림
+  gatherBack() {
+    if (this.mode !== 'jar' || !this.space) return;
+    if (this.jar) this.jar.layout = {};
+    this.mode = null; this._messy = false; this.spilled = false;
+    this.setData(this.space, this.allEls || this.els, { dropAll: true });
+    this.needsAutoSave = this.owner;
+    this.opts.onMessy && this.opts.onMessy(false);
+  }
   layoutSnapshot() { return this.mode === 'jar' && this.sim ? this.sim.snapshot() : null; }
 
   destroy() {

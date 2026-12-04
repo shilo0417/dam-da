@@ -4,19 +4,19 @@ import { h } from './util.js';
 import * as sfx from './audio.js';
 
 export const ACH = {
-  first: { name: '기념비적인 첫 선행', text: '모든 별은 처음 하나에서 시작해요. 첫 별, 반짝!', open: true },
+  first: { name: '기념비적인 첫 마음', text: '모든 별은 처음 하나에서 시작해요. 첫 별, 반짝!', open: true },
   ten: { name: '열 개의 별빛', text: '열 번의 작은 손길. 병 안이 조금씩 환해지고 있어요.', open: true },
-  thirty: { name: '서른 걸음', text: '서른 번째 선행. 이쯤 되면 습관이라 불러도 되겠죠?', open: true },
+  thirty: { name: '서른 걸음', text: '서른 번째 마음. 이쯤 되면 습관이라 불러도 되겠죠?', open: true },
   hundred: { name: '백 번의 작은 손길', text: '백 개! 이 병을 보는 사람마다 미소 지을 거예요.', open: true },
   shelf2: { name: '두 번째 병', text: '병 하나로는 모자랐어요. 선반에 새 병이 생겼어요.', open: true },
   pop: { name: '뽕!', text: '뚜껑이 열린다는 걸 알아 버렸다. 이제 아무도 막을 수 없다.' },
   spill: { name: '대참사', text: '어항에 있던 것들이 전부 바깥 구경 중이에요. 다시 들어오면 제자리예요.' },
-  destroyer: { name: '파괴신', text: '뚜껑을 따고 병 속 요소를 전부 밖으로 꺼냈어요. 병이 텅 비었네요…' },
+  destroyer: { name: '파괴신', text: '뚜껑을 따고 병 속 마음을 전부 밖으로 꺼냈어요. 병이 텅 비었네요…' },
   shake: { name: '흔들어 주세요', text: '달그락달그락. 폰을 흔들면 병도 같이 흔들려요.' },
   fishsnow: { name: '물고기 눈사람', text: '머리에 눈을 소복이 얹고 헤엄치는 중. 춥지는 않대요.' },
   editor: { name: '꼼꼼한 편집자', text: '실행 취소 열 번. 완벽주의자에게 모눈 노트를 드려요.', unlock: '보드판 스킨 · 모눈 노트' },
-  dup: { name: '미리 준비하는 사람', text: '빈 요소를 복제했어요. 채워질 날을 기다리며.' },
-  fill: { name: '빈자리를 채우다', text: '미리 만들어 둔 빈 요소가 선행으로 채워졌어요.' },
+  dup: { name: '미리 준비하는 사람', text: '빈자리를 복제했어요. 채워질 날을 기다리며.' },
+  fill: { name: '빈자리를 채우다', text: '미리 만들어 둔 빈자리가 마음으로 채워졌어요.' },
   night: { name: '밤의 산책자', text: '불을 끄니 별이 더 잘 보이네요.' },
   sound: { name: '들리시나요?', text: '이제 구슬이 부딪히면 짤랑 소리가 나요.' },
   lying: { name: '누워서 보는 사람', text: '기울기 반응을 껐어요. 이제 편하게 누워서 보세요.' },
@@ -27,6 +27,14 @@ export const ACH = {
   fullBoard: { name: '가득 찬 첫 보드판', text: '보드판을 처음으로 빈틈없이 채웠어요. 빼곡해요!', open: true, unlock: '내 방 꾸미기 · 크기 조절 · 확대/축소' },
   room2: { name: '방이 넓어졌어요', text: '가득 찬 병이 둘. 방이 한 칸 넓어졌어요.', unlock: '방 2단' },
   room3: { name: '넓은 방의 주인', text: '가득 찬 병이 셋. 방이 가장 넓어졌어요.', unlock: '방 3단' },
+};
+
+// 숨겨진 도전과제의 힌트 (도전과제 목록에서 잠긴 과제 아래에 한 줄)
+export const ACH_HINTS = {
+  pop: '뚜껑을 힘껏 당겨 보면…', spill: '어항을 기울이다 보면…', shake: '폰을 흔들어 보면…', fishsnow: '겨울, 물고기 머리 위에…',
+  editor: '편집에서 되돌리기를 여러 번…', dup: '빈자리를 복제해 보면…', fill: '미리 만든 빈자리를 채우면…', night: '화면을 어둡게 바꿔 보면…',
+  sound: '소리를 켜 보면…', lying: '누워서 볼 때 불편하다면…', visit: '다른 사람의 공간에 놀러 가면…', textures: '질감을 하나씩 다 입혀 보면…',
+  candy: '사탕을 열어 보면…', destroyer: '뚜껑을 딴 병을 몽땅 비우면…', room2: '병을 더 가득 채우면…', room3: '병을 더, 더 가득 채우면…',
 };
 
 let queue = [], showing = false;

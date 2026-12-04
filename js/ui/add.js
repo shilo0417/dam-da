@@ -31,7 +31,7 @@ export function openAdd() {
   const back = h('div', { class: 'picker-back' });
   wrap.append(back);
   const items = kinds.map(k => ({ k, label: KINDS[k].name }));
-  if (empties.length) items.unshift({ k: 'empty', label: `빈 요소 채우기 (${empties.length})` });
+  if (empties.length) items.unshift({ k: 'empty', label: `빈자리 채우기 (${empties.length})` });
   const n = items.length;
   const cx = fab.left + fab.width / 2, cy = fab.top + fab.height / 2;
   const R = Math.min(150, window.innerWidth * 0.36);
@@ -61,14 +61,14 @@ function pickEmpty() {
     const k = displayKind(e.kind, sp.mode);
     grid.append(h('button', { class: 'empty-cell', onclick: () => { layer.close(); setTimeout(() => openFill(e), 50); } }, kindIcon(k, e.color, 52)));
   }
-  layer = sheet(h('div', {}, h('p', { class: 'muted' }, '어느 빈 요소에 담을까요?'), grid), { title: '빈 요소 채우기' });
+  layer = sheet(h('div', {}, h('p', { class: 'muted' }, '어느 빈자리에 담을까요?'), grid), { title: '빈자리 채우기' });
 }
 
 export function openFill(el) { openForm({ kind: el.kind, fillId: el.id, color: el.color, size: el.size }); }
 export function openEditRecord(el) { openForm({ kind: el.kind, editId: el.id, color: el.color, size: el.size, title: el.title, body: el.body, date: el.date }); }
 
 export async function deleteRecord(el) {
-  const ok = await confirmBox('이 선행을 지울까요? 지우면 되돌릴 수 없어요.', { ok: '지우기', danger: true });
+  const ok = await confirmBox('이 마음을 지울까요? 지우면 되돌릴 수 없어요.', { ok: '지우기', danger: true });
   if (!ok) return;
   deleteElement(el.id); toast('지웠어요');
 }
@@ -117,9 +117,9 @@ export function openForm(o) {
     colors.innerHTML = '';
     for (const p of PALETTE) colors.append(h('button', { class: 'swatch' + (p.id === data.color ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, role: 'radio', 'aria-checked': String(p.id === data.color), onclick: () => { data.color = p.id; drawColors(); drawPrev(); saveDraft(); } }));
   };
-  const titleIn = h('input', { class: 'field', type: 'text', placeholder: `요소에 보일 짧은 제목 (최대 ${titleMax}자)`, value: data.title, 'aria-label': '제목' });
+  const titleIn = h('input', { class: 'field', type: 'text', placeholder: `마음에 보일 짧은 제목 (최대 ${titleMax}자)`, value: data.title, 'aria-label': '제목' });
   const titleCount = h('span', { class: 'counter' });
-  const bodyIn = h('textarea', { class: 'field', rows: 4, placeholder: '어떤 선행이었나요? (선택)', 'aria-label': '내용' }, data.body);
+  const bodyIn = h('textarea', { class: 'field', rows: 4, placeholder: '어떤 마음을 담았나요? (선택)', 'aria-label': '내용' }, data.body);
   const bodyCount = h('span', { class: 'counter' });
   // 날짜: 앱 톤의 달력 시트로 고름
   const dateMin = `${home.year !== YEAR() ? home.year : YEAR()}-01-01`;
@@ -149,7 +149,7 @@ export function openForm(o) {
     h('p', { class: 'muted small' }, '제목과 내용 중 하나만 써도 돼요.'),
     err, h('div', { class: 'form-foot' }, submit));
   drawColors(); upd();
-  const layer = sheet(body, { title: isEdit ? '선행 고치기' : isFill ? '빈 요소 채우기' : KINDS[o.kind].name + '에 담기', cls: 'form-sheet' });
+  const layer = sheet(body, { title: isEdit ? '마음 고치기' : isFill ? '빈자리 채우기' : KINDS[o.kind].name + '에 담기', cls: 'form-sheet' });
   tutorialEvent('form');
   if (o.from) flyIn(o.from, preview);
 
@@ -157,7 +157,7 @@ export function openForm(o) {
     upd();
     if (!data.title.trim() && !data.body.trim()) { err.textContent = '제목이나 내용 중 하나는 써 주세요.'; titleIn.focus(); return; }
     if (isEdit) { updateElement(o.editId, { title: data.title.trim(), body: data.body.trim(), date: data.date, color: data.color }); toast('고쳤어요'); }
-    else if (isFill) { fillElement(o.fillId, data); unlock('fill'); toast('빈 요소를 채웠어요'); }
+    else if (isFill) { fillElement(o.fillId, data); unlock('fill'); toast('빈자리를 채웠어요'); }
     else {
       sp.lastColor = data.color;
       addElement({ kind: data.kind, color: data.color, title: data.title, body: data.body, date: data.date }, home.year);

@@ -14,8 +14,9 @@ import { openSettings } from './settings.js';
 import { openCommunity } from './community.js';
 import { drawThumb } from '../art/thumb.js';
 import { tutorialEvent } from './tutorial.js';
+import { noticePopup } from './notice.js';
 import { room, mountRoom, setView, playUnlock, onTier, enterRoomEdit, updateHead } from './room.js';
-import { checkRoom } from '../store.js';
+import { checkRoom, fillProgress } from '../store.js';
 
 export const home = { scene: null, el: null, year: YEAR() };
 
@@ -32,12 +33,14 @@ export function mountHome(root) {
     h('div', { class: 'home-tools' },
       h('button', { class: 'icon-btn', id: 'btnRecords', 'aria-label': '목록·달력 보기', onclick: () => openRecords() }, icon('cal')),
       ...topTools()));
-  const notice = yearNotice();
-  const stage = h('div', { class: 'stage' }, h('div', { class: 'scene-host', id: 'sceneHost' }));
+  const notice = noticePopup(() => home.scene && home.scene.resize());
+  const stage = h('div', { class: 'stage' }, h('div', { class: 'scene-host', id: 'sceneHost' }),
+    // 쏟아졌을 때만 나타나는 '다시 담기'
+    h('button', { class: 'gather-btn', id: 'btnGather', hidden: true, onclick: () => { home.scene && home.scene.gatherBack(); } }, icon('jar'), h('span', {}, '다시 담기')));
   const shelf = h('div', { class: 'shelf', id: 'shelf' });
   const bar = h('nav', { class: 'bottom-bar', id: 'bottomBar' },
     h('button', { class: 'bar-btn', id: 'btnCommunity', onclick: () => openCommunity() }, icon('people'), h('span', {}, '전체 목록')),
-    h('button', { class: 'fab', id: 'fab', 'aria-label': '선행 담기', onclick: () => fabAdd() }, icon('plus')),
+    h('button', { class: 'fab', id: 'fab', 'aria-label': '마음 담기', onclick: () => fabAdd() }, icon('plus')),
     h('button', { class: 'bar-btn', id: 'btnEdit', onclick: () => room.view === 'room' ? enterRoomEdit() : enterEdit() }, icon('pencil'), h('span', {}, '편집')));
   const local = h('div', { class: 'local-chip', title: '로그인 연결 전에는 이 폰에만 저장돼요' }, '이 폰에 저장 중');
   const aside = h('aside', { class: 'home-aside', id: 'homeAside' });
@@ -51,6 +54,7 @@ export function mountHome(root) {
     onTap: (rec, info, done) => onTap(rec, info, done),
     onAchieve: key => unlock(key),
     onHint: msg => toast(msg),
+    onMessy: m => { const b = $('#btnGather'); if (b) b.hidden = !m || isEditing(); },
     onSelect: id => onSelect(id),
     onBeforeEdit: () => beforeChange(),
     onChange: () => afterChange(),
@@ -60,6 +64,7 @@ export function mountHome(root) {
   store.subscribe(what => {
     if (what === 'elements' || what === 'space' || what === 'img' || what === 'all' || what === 'settings' || what === 'newjar') refreshHome(what);
     if (what === 'chat') updateChatDot();
+    if (what === 'notices') { const old = $('.notice', el); if (old) old.remove(); const nn = noticePopup(() => home.scene && home.scene.resize()); if (nn) $('.home-main', el).append(nn); }
     if (what === 'room:unlocked') playUnlock();
     // 방이 이미 열린 뒤에 처음 채운 다른 종류(병↔보드판)는 바로 알림. 방이 열리는 중이면 열림 장면이 끝난 뒤 알림
     if ((what === 'full:jar' || what === 'full:board') && store.state.room.seen) setTimeout(() => unlock(what === 'full:jar' ? 'fullJar' : 'fullBoard'), 1200);
@@ -111,7 +116,9 @@ export function refreshHome(what) {
   if (!home.scene) return;
   if (!isEditing() || what === 'space' || what === 'elements') home.scene.setData(sp, els);
   const n = els.filter(e => !e.empty).length;
-  const cnt = $('#deedCount'); if (cnt) cnt.textContent = `선행 ${n}개`;
+  // 이번 병(보드판)이 얼마나 찼는지 함께 (가득 채우기가 목표라서)
+  const fp = fillProgress(home.year);
+  const cnt = $('#deedCount'); if (cnt) cnt.textContent = `마음 ${n}개 · 이번 ${sp.mode === 'board' ? '보드판' : '병'} ${fp.n}/${fp.cap}`;
   document.body.dataset.mode = sp.mode;
   // 공간 바탕색은 화면 전체에 (종이 질감은 그 위에)
   applySpaceTone(home.el, sp, home.scene);
@@ -134,18 +141,6 @@ function renderShelf() {
     requestAnimationFrame(() => drawThumb(c, sp, els.filter(e => e.jarId === j.id), { jarId: j.id, dark: store.state.settings.theme === 'dark' }));
   });
   shelf.append(h('div', { class: 'shelf-plank' }));
-}
-
-function yearNotice() {
-  const now = new Date();
-  const st = store.state;
-  if (now.getMonth() !== 11 || st.notice.hiddenYear === now.getFullYear() || sessionStorage.getItem('noticeClosed')) return null;
-  const el = h('div', { class: 'notice', role: 'note' },
-    h('div', { class: 'notice-text' }, h('b', {}, `${now.getFullYear()}년 공간은 12월 31일까지 꾸밀 수 있어요.`), ' 1월 1일부터는 같은 꾸밈으로 새 병이 시작되고, 올해 공간은 보기만 할 수 있어요.'),
-    h('div', { class: 'notice-btns' },
-      h('button', { class: 'btn tiny ghost', onclick: () => { sessionStorage.setItem('noticeClosed', '1'); el.remove(); home.scene && home.scene.resize(); } }, '닫기'),
-      h('button', { class: 'btn tiny ghost', onclick: () => { st.notice.hiddenYear = now.getFullYear(); store.save(); el.remove(); home.scene && home.scene.resize(); } }, '다시 보지 않기')));
-  return el;
 }
 
 export function updateChatDot() {

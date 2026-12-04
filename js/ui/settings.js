@@ -1,9 +1,10 @@
 // 설정, 도전과제, 초대하기, 서버 관리
 import { h, givenName, uid, ymd } from '../util.js';
 import { store, setSetting, YEAR } from '../store.js';
-import { FONTS, PRIVACY, BG_COLORS } from '../palette.js';
+import { FONTS, PRIVACY, BG_COLORS, privacyText } from '../palette.js';
 import { page, sheet, toggle, toast, confirmBox, icon, segmented } from './kit.js';
-import { ACH, unlock, achBadge } from '../ach.js';
+import { ACH, ACH_HINTS, unlock, achBadge } from '../ach.js';
+import { openNotices, openNoticeForm } from './notice.js';
 import { openImages } from './images.js';
 import { requestTilt, startTilt, stopTilt, needsPermission } from '../tilt.js';
 import { currentSeason, SEASON_NAMES } from '../scene/season.js';
@@ -59,7 +60,7 @@ export function openSettings() {
         item('sound', '소리', toggle(s.sound, v => { setSetting('sound', v); if (v) unlock('sound'); })),
         item('sun', '시즌 효과', season ? toggle(s.season, v => setSetting('season', v)) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄·가을·겨울에 나타나요')),
       section('내 공간',
-        item('lock', '공개 범위', h('span', { class: 'muted small' }, PRIVACY[s.privacy].name), () => openPrivacy()),
+        item('lock', '공개 범위', h('span', { class: 'muted small' }, privacyText(s.privacy, store.space().mode).name), () => openPrivacy()),
         item('image', '내 이미지함', h('span', { class: 'muted small' }, `${st.images.length}/30`), () => openImages()),
         item('trophy', '도전과제', h('span', { class: 'muted small' }, `${Object.keys(st.ach).length}/${Object.keys(ACH).length}`), () => openAch())),
       section('내 정보',
@@ -67,6 +68,7 @@ export function openSettings() {
         item('people', '표시 이름(닉네임)', h('span', { class: 'muted small' }, st.me ? st.me.nick : ''), () => openProfile())),
       section('청년회',
         item('invite', '초대하기', null, () => openInvite()),
+        item('info', '공지사항', null, () => openNotices()),
         isAdmin ? item('admin', '서버 관리', h('span', { class: 'muted small' }, st.me.role === 'admin' ? '앱 관리자' : '서버 관리자'), () => openAdmin()) : null),
       section('도움말',
         item('info', '사용 안내 다시 보기', null, () => { closeSelf(); restartTutorial(); }),
@@ -75,7 +77,7 @@ export function openSettings() {
         h('p', { class: 'muted small pad' }, '지금은 로그인 연결 전 체험 버전이에요. 기록은 이 폰에만 저장되고, 다른 회원은 데모 회원이에요.'),
         item('year', '지난해 공간 만들어 보기', null, () => makePastYear(), '연도 선택과 보기 전용 화면을 시험해요'),
         item('trash', '체험 데이터 모두 지우기', null, async () => {
-          if (await confirmBox('이 폰에 저장된 공간, 선행, 이미지, 도전과제를 모두 지울까요?', { ok: '모두 지우기', danger: true })) {
+          if (await confirmBox('이 폰에 저장된 공간, 마음, 이미지, 도전과제를 모두 지울까요?', { ok: '모두 지우기', danger: true })) {
             if (await confirmBox('정말 지울까요? 되돌릴 수 없어요.', { ok: '지우기', danger: true })) { await imgStore.clear(); await store.reset(); location.reload(); }
           }
         })),
@@ -112,8 +114,9 @@ function openPrivacy() {
   const body = h('div', { class: 'privacy' });
   const render = () => {
     body.innerHTML = '';
-    body.append(h('p', { class: 'muted' }, '다른 사람이 내 공간에 놀러 왔을 때 어디까지 보여 줄지 정해요. 빈 요소는 언제나 나만 보여요.'));
-    for (const [k, p] of Object.entries(PRIVACY)) {
+    body.append(h('p', { class: 'muted' }, '다른 사람이 내 공간에 놀러 왔을 때 어디까지 보여 줄지 정해요. 빈자리는 언제나 나만 보여요.'));
+    for (const k of Object.keys(PRIVACY)) {
+      const p = privacyText(k, store.space().mode);
       body.append(h('button', { class: 'priv-opt' + (k === s.privacy ? ' on' : ''), onclick: () => { setSetting('privacy', k); render(); } }, h('div', {}, h('b', {}, p.name), h('small', {}, p.desc)), h('span', { class: 'radio' })));
     }
   };
@@ -146,7 +149,7 @@ function openAch() {
     const a = ACH[k], got = st.ach[k];
     body.append(h('div', { class: 'ach-item' + (got ? ' got' : '') },
       h('div', { class: 'ach-badge small' }, achBadge(k, !!got, 40)),
-      h('div', {}, h('b', {}, got || a.open ? a.name : '???'), h('small', {}, got ? a.text : a.open ? '아직 달성하지 않았어요' : '숨겨진 도전과제'),
+      h('div', {}, h('b', {}, got || a.open ? a.name : '???'), h('small', {}, got ? a.text : a.open ? '아직 달성하지 않았어요' : (ACH_HINTS[k] ? '힌트: ' + ACH_HINTS[k] : '숨겨진 도전과제')),
         got && a.unlock ? h('small', { class: 'ach-unlock' }, '해금: ' + a.unlock) : null)));
   }
   page('도전과제', body);
@@ -175,6 +178,9 @@ function openAdmin() {
   const render = () => {
     body.innerHTML = '';
     body.append(
+      h('div', { class: 'set-sec' }, h('h2', {}, '전체 공지'),
+        h('p', { class: 'muted small' }, '홈 위에 공지로 떠요. 두 줄이 넘으면 \'공지 보러 가기\'로 전체를 볼 수 있어요.'),
+        h('div', { class: 'row-gap' }, h('button', { class: 'btn primary', onclick: () => openNoticeForm(null) }, '공지 쓰기'), h('button', { class: 'btn', onclick: () => openNotices() }, '공지 목록'))),
       h('div', { class: 'set-sec' }, h('h2', {}, '초대 코드'),
         h('div', { class: 'code' }, st.server.code),
         h('button', { class: 'btn', onclick: async () => {

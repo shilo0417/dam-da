@@ -161,14 +161,14 @@ async function playUnlockInner() {
   sfx.chime && sfx.chime();
   { const c = fullCounts(); if (c.jar) unlock('fullJar'); if (c.board) unlock('fullBoard'); }
   await wait(400);
-  const ok = await confirmBox('가득 채운 병을 둘 나만의 방이 생겼어요. 가구를 놓고 벽지와 바닥을 골라 꾸며 보세요. 이제 요소·보드판 크기 조절과 두 손가락 확대도 쓸 수 있어요.', { title: '내 방이 해금됐어요!', ok: '둘러보기', cancel: '나중에' });
+  const ok = await confirmBox('가득 채운 병을 둘 나만의 방이 생겼어요. 가구를 놓고 벽지와 바닥을 골라 꾸며 보세요. 이제 마음·보드판 크기 조절과 두 손가락 확대도 쓸 수 있어요.', { title: '내 방이 해금됐어요!', ok: '둘러보기', cancel: '나중에' });
   if (ok) startTour(ROOM_TOUR);
 }
 
 const ROOM_TOUR = [
   { sel: '#roomHost', text: '가득 채운 병이 책상 위에 놓였어요.\n병을 톡 누르면 병 안으로 들어가요.\n창문을 누르면 바깥 계절이 살짝 들어와요.', next: true },
   { sel: '#btnEdit > *', all: true, square: true, text: '편집에서 가구·소품을 놓고\n벽지와 바닥을 바꿔요.', next: true },
-  { sel: '#fab', text: '+를 누르면 지금 채우는 병으로\n들어가서 선행을 담아요.', next: true },
+  { sel: '#fab', text: '+를 누르면 지금 채우는 병으로\n들어가서 마음을 담아요.', next: true },
   { sel: '#homeSub', text: '병을 더 채우면 새 가구가 열리고\n방도 점점 넓어져요.', next: true },
 ];
 

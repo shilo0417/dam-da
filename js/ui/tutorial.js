@@ -8,11 +8,11 @@ import { unlock } from '../ach.js';
 // 순서: 담기 → 열어 보기(닫은 뒤에 다음으로) → 이 화면(목록·메시지·설정·전체 목록) → 마지막에 편집
 // 아래 버튼들은 아이콘·글자만 강조 (넓은 버튼 칸을 통째로 잡으면 + 버튼과 겹쳐 보임)
 const STEPS = [
-  { sel: '#fab', text: '+ 버튼을 눌러 첫 선행을 담아 보세요.\n아주 작은 것도 괜찮아요.', wait: 'picker' },
+  { sel: '#fab', text: '+ 버튼을 눌러 첫 마음을 담아 보세요.\n아주 작은 것도 괜찮아요.', wait: 'picker' },
   { sel: '.picker .pick', all: true, text: '어떤 모양으로 담을지 골라요.', wait: 'form' },
   { sel: '.form-sheet .sheet', text: '제목이나 내용 중 하나만 써도 돼요.\n다 쓰면 "담기"를 눌러요.', wait: 'saved', place: 'top' },
-  { sel: '#sceneHost', text: '방금 담은 선행이 들어갔어요.\n요소를 톡 눌러 보고, 다 보면 닫아 주세요.', wait: 'opened', delay: 900 },
-  { sel: '#btnRecords', text: '목록과 달력으로\n지금까지 담은 선행을 모아 봐요.', next: true, delay: 350 },
+  { sel: '#sceneHost', text: '방금 담은 마음이 들어갔어요.\n마음을 톡 눌러 보고, 다 보면 닫아 주세요.', wait: 'opened', delay: 900 },
+  { sel: '#btnRecords', text: '목록과 달력으로\n지금까지 담은 마음을 모아 봐요.', next: true, delay: 350 },
   { sel: '#btnInbox', text: '다른 사람이 보낸 응원 메시지는\n여기 메시지함으로 와요.', next: true },
   { sel: '#btnSettings', text: '화면 모드·글씨체·소리 같은 설정은\n여기에서 바꿔요.', next: true },
   { sel: '#btnCommunity > *', all: true, square: true, text: '전체 목록에서\n다른 사람의 공간에 놀러 갈 수 있어요.', next: true },

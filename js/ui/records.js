@@ -45,13 +45,13 @@ function listView(state) {
     wrap.innerHTML = '';
     wrap.append(segmented([['recent', '최근순'], ['added', '추가한 순'], ['abc', '가나다순']], state.sort, v => { state.sort = v; render(); }));
     const items = sorted(state.sort);
-    if (!items.length) { wrap.append(h('div', { class: 'empty-note' }, '아직 담은 선행이 없어요. + 버튼으로 첫 선행을 담아 보세요.')); return; }
+    if (!items.length) { wrap.append(h('div', { class: 'empty-note' }, '아직 담은 마음이 없어요. + 버튼으로 첫 마음을 담아 보세요.')); return; }
     const ul = h('ul', { class: 'rec-ul' });
     for (const e of items) {
       const m = miniEl(e);
       ul.append(h('li', {}, h('button', { class: 'rec-item' + (e.empty ? ' empty' : ''), onclick: () => openFromMini(e, m) }, m,
         h('div', { class: 'rec-text' },
-          h('div', { class: 'rec-title' }, e.empty ? '빈 요소 · 눌러서 채우기' : e.title || e.body),
+          h('div', { class: 'rec-title' }, e.empty ? '빈자리 · 눌러서 채우기' : e.title || e.body),
           !e.empty && e.title && e.body ? h('div', { class: 'rec-body' }, e.body) : null),
         h('div', { class: 'rec-date' }, e.empty ? '' : e.date.slice(5).replace('-', '.')))));
     }
@@ -96,7 +96,7 @@ function calendarView(state) {
     if (state.sel) {
       const list = byDay[state.sel] || [];
       const box = h('div', { class: 'cal-daylist' }, h('h3', {}, `${m + 1}월 ${state.sel}일`));
-      if (!list.length) box.append(h('p', { class: 'muted' }, '이날 담은 선행이 없어요.'));
+      if (!list.length) box.append(h('p', { class: 'muted' }, '이날 담은 마음이 없어요.'));
       for (const e of list) { const mm = miniEl(e, 40); box.append(h('button', { class: 'rec-item', onclick: () => openFromMini(e, mm) }, mm, h('div', { class: 'rec-text' }, h('div', { class: 'rec-title' }, e.title || e.body)))); }
       wrap.append(box);
     }
@@ -114,12 +114,12 @@ export function openRecords(tab = 'list') {
   body.append(segmented([['list', '목록'], ['cal', '달력']], state.tab, v => { state.tab = v; render(); }), content);
   render();
   const unsub = store.subscribe(w => { if (w === 'elements') render(); });
-  page('내 선행', body, { onClose: unsub });
+  page('내 마음', body, { onClose: unsub });
 }
 
 // 넓은 화면(패드·펼친 폴더블)에서 옆에 늘 보이는 달력+최근 목록
 export function recordsAside() {
   const now = new Date();
   const state = { sort: 'recent', y: home.year, m: home.year < now.getFullYear() ? 11 : now.getMonth(), sel: null };
-  return h('div', { class: 'aside-inner' }, h('h2', { class: 'aside-title' }, '이번 달'), calendarView(state), h('h2', { class: 'aside-title' }, '최근 담은 선행'), listView(state));
+  return h('div', { class: 'aside-inner' }, h('h2', { class: 'aside-title' }, '이번 달'), calendarView(state), h('h2', { class: 'aside-title' }, '최근 담은 마음'), listView(state));
 }

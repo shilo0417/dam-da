@@ -85,8 +85,8 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     ownPast ? h('span') : h('button', { class: 'fab fab-chat', 'aria-label': m.nick + '에게 메시지', onclick: () => openChat(m) }, icon('chat')),
     h('button', { class: 'bar-btn', onclick: () => closeAllLayers() }, icon('home'), h('span', {}, '내 공간')));
   const note = ownPast ? h('div', { class: 'visit-note' }, `${year}년 공간 · 보기만 할 수 있어요`)
-    : m.privacy === 'shape' ? h('div', { class: 'visit-note' }, '요소만 공개된 공간이에요. 내용은 잠겨 있어요')
-      : m.privacy === 'jar' ? h('div', { class: 'visit-note' }, '병만 공개된 공간이에요') : null;
+    : m.privacy === 'shape' ? h('div', { class: 'visit-note' }, '마음만 공개된 공간이에요. 내용은 잠겨 있어요')
+      : m.privacy === 'jar' ? h('div', { class: 'visit-note' }, m.space.mode === 'board' ? '보드판만 공개된 공간이에요' : '병만 공개된 공간이에요') : null;
   const body = h('div', { class: 'visit' }, stage, note, bar);
   let scene;
   const layer = page(ownPast ? `${year}년 내 공간` : `${m.nick}의 공간`, body, { actions, cls: 'visit-page', onClose: () => scene && scene.destroy() });
@@ -109,7 +109,7 @@ function openYears(onPick) {
   for (const y of store.years()) {
     body.append(h('button', { class: 'year-card', onclick: () => { yl.close(); setTimeout(() => onPick(y), 250); } },
       h('b', {}, `${y}년`), h('small', {}, y === YEAR() ? '올해 · 꾸밀 수 있어요' : '보기만 할 수 있어요'),
-      h('span', { class: 'muted small' }, `선행 ${store.elementsOf(y).filter(e => !e.empty).length}개`)));
+      h('span', { class: 'muted small' }, `마음 ${store.elementsOf(y).filter(e => !e.empty).length}개`)));
   }
   yl = page('연도 선택', body);
 }
