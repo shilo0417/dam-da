@@ -21,7 +21,7 @@ export const ACH = {
   sound: { name: '들리시나요?', text: '이제 구슬이 부딪히면 짤랑 소리가 나요.' },
   lying: { name: '누워서 보는 사람', text: '기울기 반응을 껐어요. 이제 편하게 누워서 보세요.' },
   visit: { name: '첫 방문', text: '다른 사람의 공간에 처음 놀러 갔어요. 실례합니다~' },
-  textures: { name: '질감 탐험가', text: '매끈·수채·마커·손그림 선을 모두 입혀 봤어요.' },
+  textures: { name: '질감 탐험가', text: '질감 스킨을 하나씩 모두 입혀 봤어요.' },
   candy: { name: '포장 뜯는 소리', text: '사탕 포장을 처음 벗겼어요. 바스락.' },
   fullJar: { name: '가득 찬 첫 병', text: '유리병을 처음으로 가득 채웠어요. 반짝반짝 꽉 찼네요!', open: true, unlock: '내 방 꾸미기 · 크기 조절 · 확대/축소' },
   fullBoard: { name: '가득 찬 첫 보드판', text: '보드판을 처음으로 빈틈없이 채웠어요. 빼곡해요!', open: true, unlock: '내 방 꾸미기 · 크기 조절 · 확대/축소' },
