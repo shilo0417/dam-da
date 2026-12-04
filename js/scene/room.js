@@ -139,8 +139,15 @@ export class RoomScene {
     this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
     this.cv.style.width = r.width + 'px'; this.cv.style.height = r.height + 'px';
     // 세로를 방 높이에 맞추고, 1단 방이 가로에 다 들어오도록
+    const prev = this.scale;
     this.scale = Math.min(r.height / (ROOM_H - 30), r.width / (ROOM_W1 + 10));
-    this.clampPan(); this.bgCache = null; this.cache.clear();
+    this.clampPan();
+    // 편집 창을 끄는 동안엔 크기가 매 프레임 바뀜: 그림 캐시는 끝난 뒤 한 번만 새로 (매번 비우면 다시 그리느라 깜빡임)
+    const reset = () => { this.bgCache = null; this.cache.clear(); this.dirty = true; };
+    if (!prev || Math.abs(this.scale - prev) / prev > 0.25) reset();
+    clearTimeout(this._rt); this._rt = setTimeout(reset, 180);
+    // 캔버스 크기를 정하면 그림이 지워지므로 바로 다시 그림
+    try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ }
   }
   clampPan() {
     const vw = this.w / this.scale, RW = this.RW;

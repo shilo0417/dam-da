@@ -78,6 +78,6 @@ export function openNoticeForm(n, after) {
   layer = sheet(h('div', { class: 'form' },
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목'), title),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용'), text),
-    h('p', { class: 'muted small' }, '체험 버전에서는 이 폰에서만 보여요. 서버를 연결하면 청년회 모두에게 보내져요.'),
+    h('p', { class: 'muted small' }, '체험 버전에서는 이 폰에서만 보여요. 정식 버전에서는 모임 모두에게 보내져요.'),
     h('div', { class: 'form-foot' }, h('button', { class: 'btn primary wide', onclick: save }, n ? '고치기' : '올리기'))), { title: n ? '공지 고치기' : '전체 공지 쓰기', cls: 'form-sheet' });
 }

@@ -1,4 +1,4 @@
-// 처음 들어왔을 때: 서버(청년회) 고르기 → 이름 → 표시 이름
+// 처음 들어왔을 때: 모임(서버) 고르기 → 이름 → 표시 이름
 import { h, givenName } from '../util.js';
 import { store, setMe } from '../store.js';
 import { SpaceScene } from '../scene/space.js';
@@ -8,8 +8,19 @@ import { uid } from '../util.js';
 export function showOnboarding(root) {
   return new Promise(resolve => {
     const st = store.state;
-    const wrap = h('section', { class: 'onboard' });
+    let wrap = h('section', { class: 'onboard' });
     root.append(wrap);
+    // 다음 화면으로: 새 화면을 위에 얹고 (터치한 곳에서 동그랗게 퍼지기 / 카드 쌓이듯), 끝나면 이전 화면 치움
+    const go = (how, ev) => {
+      const old = wrap;
+      wrap = h('section', { class: 'onboard ' + how });
+      if (how === 'reveal' && ev) { wrap.style.setProperty('--rx', ev.clientX + 'px'); wrap.style.setProperty('--ry', ev.clientY + 'px'); }
+      if (how === 'stack-in') old.classList.add('stack-out');
+      root.append(wrap);
+      const fin = () => { old.remove(); wrap.classList.remove(how); };
+      wrap.addEventListener('animationend', e => { if (e.target === wrap) fin(); }, { once: true });
+      setTimeout(() => { if (old.isConnected) fin(); }, 900);
+    };
     let scene = null;
     const endScene = () => { if (scene) { scene.destroy(); scene = null; } tilt.force = false; };
     const step1 = () => {
@@ -22,8 +33,8 @@ export function showOnboarding(root) {
           h('div', { class: 'onboard-hero' }, c),
           h('div', { class: 'logo onboard-logo', role: 'img', 'aria-label': 'dam·da' }, h('img', { class: 'logo-light', src: 'brand/damda-wordmark.svg', alt: '' }), h('img', { class: 'logo-dark', src: 'brand/damda-wordmark-dark-t.svg', alt: '' }))),
         h('div', { class: 'onboard-btns' },
-          h('button', { class: 'btn kakao wide', disabled: true, title: '서버 연결 후 사용할 수 있어요' }, '카카오로 시작하기 (준비 중)'),
-          h('button', { class: 'btn primary wide', onclick: step2 }, '체험으로 시작하기')));
+          h('button', { class: 'btn kakao wide', disabled: true, title: '정식 버전에서 쓸 수 있어요' }, '카카오로 시작하기 (준비 중)'),
+          h('button', { class: 'btn primary wide', onclick: e => step2(e) }, '체험으로 시작하기')));
       const demo = demoJar();
       requestAnimationFrame(() => {
         scene = new SpaceScene(c, { owner: false, bleed: wrap, onTap: (el, info, done) => done && done() }); // 그림은 첫 화면 전체에 (칸 밖으로 나가도 잘리지 않게)
@@ -36,19 +47,19 @@ export function showOnboarding(root) {
         wrap.addEventListener('pointerup', once);
       }
     };
-    const step2 = () => {
+    const step2 = ev => {
       endScene();
-      if (!store.state.settings.tilt) { /* 설정에서 기울기를 꺼 둔 경우엔 첫 화면이 끝나면 다시 멈춤 */ }
-      wrap.innerHTML = '';
+      go('reveal', ev);
       const code = h('input', { class: 'field', placeholder: '초대 코드 (체험 버전은 비워도 돼요)', 'aria-label': '초대 코드', value: (location.hash.match(/join=([\w-]+)/) || [])[1] || '' });
       wrap.append(
-        h('h2', { class: 'onboard-h2' }, '어느 청년회에 들어갈까요?'),
-        h('button', { class: 'server-card on' }, h('b', {}, st.server.name), h('small', {}, '체험용 서버')),
+        h('h2', { class: 'onboard-h2' }, '어느 모임에 들어갈까요?'),
+        h('button', { class: 'server-card on' }, h('b', {}, st.server.name), h('small', {}, '체험용 모임')),
         h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '초대 코드'), code),
         h('button', { class: 'btn primary wide', onclick: step3 }, '다음'));
+      // 동그랗게 퍼지는 동안 옛 화면의 병이 멈춰 보이지 않게, 퍼지는 화면 안은 처음부터 완성된 상태
     };
     const step3 = () => {
-      wrap.innerHTML = '';
+      go('stack-in');
       const name = h('input', { class: 'field', placeholder: '예: 김하늘', 'aria-label': '이름', autocomplete: 'name' });
       const nick = h('input', { class: 'field', placeholder: '다른 사람에게 보이는 이름', 'aria-label': '표시 이름', maxlength: 10 });
       let touched = false;
@@ -68,7 +79,7 @@ export function showOnboarding(root) {
           wrap.classList.add('leaving');
           setTimeout(() => { wrap.remove(); resolve(); }, 250);
         } }, '시작하기'));
-      setTimeout(() => name.focus(), 100);
+      setTimeout(() => name.focus(), 450);
     };
     step1();
   });

@@ -34,5 +34,8 @@ export function initMotion() {
     if (!(t instanceof HTMLInputElement) || t.type !== 'checkbox' || reduce()) return;
     const knob = t.parentElement && t.parentElement.querySelector('.switch-knob');
     if (knob) knob.animate([{ scale: '1' }, { scale: '1.4 0.78', offset: 0.35 }, { scale: '0.92 1.08', offset: 0.7 }, { scale: '1' }], { duration: 460, easing: 'ease-out' });
+    // 짧게 톡 눌러도 몽글: 스위치 전체가 눌렸다 튀어 오름 (길게 누를 때와 같은 느낌)
+    const track = t.parentElement && t.parentElement.querySelector('.switch-track');
+    if (track) track.animate([{ scale: '1' }, { scale: '0.9 0.94', offset: 0.18 }, { scale: '1.07 0.95', offset: 0.45 }, { scale: '0.98 1.03', offset: 0.72 }, { scale: '1' }], { duration: 520, easing: 'ease-out' });
   });
 }

@@ -66,10 +66,10 @@ export function openSettings() {
       section('내 정보',
         item('people', '이름', h('span', { class: 'muted small' }, st.me ? st.me.name : ''), () => openProfile()),
         item('people', '표시 이름(닉네임)', h('span', { class: 'muted small' }, st.me ? st.me.nick : ''), () => openProfile())),
-      section('청년회',
+      section('모임',
         item('invite', '초대하기', null, () => openInvite()),
         item('info', '공지사항', null, () => openNotices()),
-        isAdmin ? item('admin', '서버 관리', h('span', { class: 'muted small' }, st.me.role === 'admin' ? '앱 관리자' : '서버 관리자'), () => openAdmin()) : null),
+        isAdmin ? item('admin', '모임 관리', h('span', { class: 'muted small' }, st.me.role === 'admin' ? '앱 관리자' : '모임 관리자'), () => openAdmin()) : null),
       section('도움말',
         item('info', '사용 안내 다시 보기', null, () => { closeSelf(); restartTutorial(); }),
         item('info', '홈 화면에 추가하는 방법', null, () => openA2HS())),
@@ -162,7 +162,7 @@ function openInvite() {
   sheet(h('div', { class: 'invite' },
     h('p', {}, `${st.server.name}`),
     h('div', { class: 'code' }, st.server.code),
-    h('p', { class: 'muted small' }, '초대 코드는 누구에게나 공유할 수 있어요. 엉뚱한 사람이 들어오면 서버 관리자가 내보내고 코드를 새로 바꿀 수 있어요.'),
+    h('p', { class: 'muted small' }, '초대 코드는 누구에게나 공유할 수 있어요. 엉뚱한 사람이 들어오면 모임 관리자가 내보내고 코드를 새로 바꿀 수 있어요.'),
     h('div', { class: 'row-gap' },
       h('button', { class: 'btn primary', onclick: async () => {
         if (navigator.share) { try { await navigator.share({ title: 'dam·da 초대', text }); } catch (e) {} }
@@ -191,11 +191,11 @@ function openAdmin() {
           st.server.code = 'DAMDA-' + Math.random().toString(36).slice(2, 6).toUpperCase(); store.save(); render(); toast('초대 코드를 새로 바꿨어요');
         } }, '초대 코드 새로 바꾸기')),
       h('div', { class: 'set-sec' }, h('h2', {}, `회원 (${demoMembers().length + 1}명)`),
-        h('p', { class: 'muted small' }, isApp ? '앱 관리자는 서버 관리자를 지정하거나 해제할 수 있어요. 서버 관리자는 모두 같은 권한이에요.' : '이름을 보고 모르는 사람이 있으면 내보낼 수 있어요.'),
+        h('p', { class: 'muted small' }, isApp ? '앱 관리자는 모임 관리자를 지정하거나 해제할 수 있어요. 모임 관리자는 모두 같은 권한이에요.' : '이름을 보고 모르는 사람이 있으면 내보낼 수 있어요.'),
         ...demoMembers().map(m => {
           const adm = st.server.admins.includes(m.id);
           return h('div', { class: 'member-row' },
-            h('div', {}, h('b', {}, m.name), h('small', {}, ` ${m.nick}`), adm ? h('span', { class: 'badge' }, '서버 관리자') : null),
+            h('div', {}, h('b', {}, m.name), h('small', {}, ` ${m.nick}`), adm ? h('span', { class: 'badge' }, '모임 관리자') : null),
             h('div', { class: 'row-gap' },
               isApp ? h('button', { class: 'btn tiny', onclick: () => { if (adm) st.server.admins = st.server.admins.filter(x => x !== m.id); else st.server.admins.push(m.id); store.save(); render(); } }, adm ? '관리자 해제' : '관리자 지정') : null,
               h('button', { class: 'btn tiny danger', onclick: async () => {
@@ -206,7 +206,7 @@ function openAdmin() {
         })));
   };
   render();
-  page('서버 관리', body);
+  page('모임 관리', body);
 }
 
 export function openA2HS() {

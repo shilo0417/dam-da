@@ -117,7 +117,9 @@ export class SpaceScene {
       if (el === B) off = { l: x, t: y, w: B.clientWidth, h: B.clientHeight };
     }
     this.off = off;
-    this.canvas.width = Math.round(off.w * dpr); this.canvas.height = Math.round(off.h * dpr);
+    // 캔버스 크기를 다시 정하면 그림이 지워짐 → 크기가 실제로 바뀔 때만 (편집 창을 끌 때 칸만 바뀌고 캔버스는 그대로라 깜빡이지 않게)
+    const nw = Math.round(off.w * dpr), nh = Math.round(off.h * dpr);
+    if (this.canvas.width !== nw || this.canvas.height !== nh) { this.canvas.width = nw; this.canvas.height = nh; }
     Object.assign(this.canvas.style, { width: off.w + 'px', height: off.h + 'px', left: -off.l + 'px', top: -off.t + 'px' });
     this.canvas.classList.toggle('bleed', !!B);
     const CW = this.space && this.space.mode === 'board' ? boardContentW(this.space.board.w || 1) : W;
@@ -127,6 +129,8 @@ export class SpaceScene {
     this.base = { scale: sc, ox: this.ox, oy: this.oy };
     if (this.sim) this.sim.setBounds(this.viewRect());
     this.zoom = 1;
+    // 바로 다시 그림: 다음 프레임까지 빈 화면이 보이지 않게
+    if (this.space && !this.destroyed) { try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ } }
   }
   viewRect() {
     return { x0: -this.ox / this.scale, y0: -this.oy / this.scale, x1: (this.cw - this.ox) / this.scale, y1: (this.ch - this.oy) / this.scale };

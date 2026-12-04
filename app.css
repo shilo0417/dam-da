@@ -102,7 +102,7 @@ textarea.field { resize: vertical; min-height: 96px; }
 .switch { position: relative; display: inline-flex; }
 .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .switch-track { width: 52px; height: 30px; border-radius: 999px; border: 2px solid var(--ink); background: var(--card); display: block; position: relative; transition: background .3s ease; }
-.switch-knob { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); transition: transform .5s var(--spring-soft); }
+.switch-knob { position: absolute; top: 0; bottom: 0; margin: auto 0; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); transition: transform .5s var(--spring-soft); }
 .switch input:checked + .switch-track { background: var(--accent2); }
 .switch input:checked + .switch-track .switch-knob { transform: translateX(22px); }
 .switch input:focus-visible + .switch-track { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -232,8 +232,8 @@ html.layered .home { scale: .965; filter: brightness(.96); }
 .pick { position: absolute; transform: translate(-50%, -50%) scale(.2); opacity: 0; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .38s cubic-bezier(.2, 1.6, .4, 1) var(--d), opacity .2s var(--d); }
 .picker.shown .pick { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 .picker.leaving .pick { transform: translate(-50%, -50%) scale(.2); opacity: 0; transition-delay: 0s; }
-.pick-label { font-size: .82em; background: var(--card); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
-.pick-empty { width: 58px; height: 58px; border-radius: 50%; border: 2.5px dashed var(--ink2); display: grid; place-items: center; font-size: 26px; color: var(--ink2); background: var(--card); }
+.pick-label { font-size: .92em; background: var(--card); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.pick-empty { width: 76px; height: 76px; border-radius: 50%; border: 2.5px dashed var(--ink2); display: grid; place-items: center; font-size: 26px; color: var(--ink2); background: var(--card); }
 .fab-close { position: absolute; transform: translate(-50%, -50%); margin: 0; }
 .picker-hint { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-family: var(--font-title); font-size: 1.3em; opacity: 0; transition: opacity .3s .1s; }
 .picker.shown .picker-hint { opacity: 1; }
@@ -591,3 +591,18 @@ html.tut-on .zoom-actions { display: none; }
 .sheet { max-height: calc(88dvh - var(--tut-reserve, 0px) - var(--kb, 0px)); }
 /* 처음 안내 중 날짜 창이 열리면 '담기를 눌러요' 말풍선은 잠시 숨김 */
 html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; pointer-events: none; }
+
+/* 시트 손잡이: 잡아서 올리고 내릴 수 있다는 걸 알아보게 (네이버 지도처럼 회색 막대) */
+.sheet-grip { width: 40px; height: 5px; background: color-mix(in srgb, var(--ink) 28%, transparent); background-clip: content-box; box-sizing: content-box; }
+.sheet-grip:active, .sheet.dragging .sheet-grip { background-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+.dock-grip-bar { background: color-mix(in srgb, var(--ink) 28%, transparent); }
+/* 페이지 안 목록이 한 줄씩 살짝 떠오름 */
+@keyframes rise-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+.page.shown .page-body > * > .set-item, .page.shown .page-body > .set-sec, .page.shown .rec-item, .page.shown .notice-card, .page.shown .ach-item { animation: rise-in .42s var(--spring-soft) both; animation-delay: calc(min(var(--i, 0), 12) * 28ms + 60ms); }
+/* 첫 화면 넘김 */
+.onboard.reveal { clip-path: circle(0 at var(--rx, 50%) var(--ry, 80%)); animation: ob-reveal .75s cubic-bezier(.5, .05, .2, 1) forwards; z-index: 61; }
+@keyframes ob-reveal { to { clip-path: circle(150vmax at var(--rx, 50%) var(--ry, 80%)); } }
+.onboard.stack-in { animation: ob-stack-in .5s var(--spring-soft) both; z-index: 61; }
+@keyframes ob-stack-in { from { transform: translate(42%, 18px) rotate(2.2deg); opacity: 0; } }
+.onboard.stack-out { animation: ob-stack-out .4s ease both; }
+@keyframes ob-stack-out { to { transform: scale(.94); opacity: 0; filter: blur(1px); } }

@@ -40,6 +40,8 @@ export function page(title, body, { actions = [], onClose, cls = '' } = {}) {
       h('h1', {}, title),
       h('div', { class: 'page-actions' }, actions)),
     h('div', { class: 'page-body' }, body));
+  // 목록이 한 줄씩 떠오르도록 순서 번호 (CSS rise-in)
+  el.querySelectorAll('.set-item, .set-sec, .rec-item, .notice-card, .ach-item').forEach((n, i) => n.style.setProperty('--i', i));
   return layer;
 }
 
@@ -141,15 +143,18 @@ export function toggle(checked, onchange, label) {
 }
 
 // 단계 선택 (약함/보통/강함 + 사용자 지정)
+const reduceMotion = () => document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function segmented(options, value, onchange) {
   const wrap = h('div', { class: 'seg', role: 'radiogroup' });
-  const render = v => {
-    wrap.innerHTML = '';
-    for (const [k, label] of options) {
-      wrap.append(h('button', { class: 'seg-btn' + (k === v ? ' on' : ''), role: 'radio', 'aria-checked': String(k === v), onclick: () => { render(k); onchange(k); } }, label));
-    }
+  // 다시 그리지 않고 표시만 옮김: 색이 스르르 바뀌고 새로 고른 칸이 말랑하게 톡
+  const btns = options.map(([k, label]) => h('button', { class: 'seg-btn' + (k === value ? ' on' : ''), role: 'radio', 'aria-checked': String(k === value), onclick: () => pick(k) }, label));
+  const pick = k => {
+    options.forEach(([kk], i) => { btns[i].classList.toggle('on', kk === k); btns[i].setAttribute('aria-checked', String(kk === k)); });
+    const b = btns[options.findIndex(([kk]) => kk === k)];
+    if (b && !reduceMotion()) b.animate([{ scale: '1' }, { scale: '1.08 0.92', offset: 0.3 }, { scale: '0.97 1.03', offset: 0.65 }, { scale: '1' }], { duration: 380, easing: 'ease-out' });
+    onchange(k);
   };
-  render(value);
+  wrap.append(...btns);
   return wrap;
 }
 

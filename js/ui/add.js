@@ -34,14 +34,14 @@ export function openAdd() {
   if (empties.length) items.unshift({ k: 'empty', label: `빈자리 채우기 (${empties.length})` });
   const n = items.length;
   const cx = fab.left + fab.width / 2, cy = fab.top + fab.height / 2;
-  const R = Math.min(150, window.innerWidth * 0.36);
+  const R = Math.min(170, window.innerWidth * 0.37); // 모양 아이콘을 크게(84px) 해서 반지름도 조금 넓게
   let layer;
   items.forEach((it, i) => {
     const a = Math.PI + (Math.PI * (i + 0.5)) / n;
     const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R * 1.05;
     const colorId = sp.lastColor || 'butter';
     const btn = h('button', { class: 'pick', style: { left: x + 'px', top: y + 'px', '--d': i * 45 + 'ms' }, 'data-kind': it.k, onclick: e => { sfx.tick(); const ic = e.currentTarget.querySelector('canvas'); const from = ic ? ic.getBoundingClientRect() : null; layer.close(); setTimeout(() => (it.k === 'empty' ? pickEmpty() : openForm({ kind: it.k, from })), 60); } },
-      it.k === 'empty' ? h('span', { class: 'pick-empty' }, '◌') : kindIcon(it.k, colorId, 58),
+      it.k === 'empty' ? h('span', { class: 'pick-empty' }, '◌') : kindIcon(it.k, colorId, 84),
       h('span', { class: 'pick-label' }, it.label));
     wrap.append(btn);
   });
