@@ -154,6 +154,7 @@ export function segmented(options, value, onchange) {
 export function pickDate(value, { min, max, title = '날짜 고르기' } = {}) {
   return new Promise(res => {
     const sel = value ? parseYmd(value) : new Date();
+    let picked = value || ymd();
     let y = sel.getFullYear(), m = sel.getMonth();
     const minD = min ? parseYmd(min) : null, maxD = max ? parseYmd(max) : null;
     const head = h('div', { class: 'dp-head' });
@@ -173,13 +174,17 @@ export function pickDate(value, { min, max, title = '날짜 고르기' } = {}) {
       for (let d = 1; d <= days; d++) {
         const dt = new Date(y, m, d), v = ymd(dt);
         const off = (minD && dt < minD) || (maxD && dt > maxD);
-        grid.append(h('button', { class: 'dp-day' + (v === value ? ' on' : '') + (v === ymd() ? ' today' : '') + (dt.getDay() === 0 ? ' sun' : ''), disabled: off, 'aria-label': prettyDate(v), onclick: () => { done = true; res(v); layer.close(); } }, d));
+        // 누르면 바로 닫지 않고 고르기만 함 → '확인'으로 담음
+        grid.append(h('button', { class: 'dp-day' + (v === picked ? ' on' : '') + (v === ymd() ? ' today' : '') + (dt.getDay() === 0 ? ' sun' : ''), disabled: off, 'aria-label': prettyDate(v), 'aria-pressed': String(v === picked), onclick: () => { picked = v; draw(); } }, d));
       }
     };
     let done = false;
     draw();
+    // 아래: 왼쪽 '오늘'(오늘로 옮겨 고르기만), 오른쪽 '확인'
     const layer = sheet(h('div', { class: 'dp' }, head, grid,
-      h('div', { class: 'dp-foot' }, h('button', { class: 'btn ghost', onclick: () => { done = true; res(ymd()); layer.close(); } }, '오늘'))), { title, onClose: () => { if (!done) res(null); } });
+      h('div', { class: 'dp-foot' },
+        h('button', { class: 'btn ghost', onclick: () => { const t = new Date(); y = t.getFullYear(); m = t.getMonth(); picked = ymd(); draw(); } }, '오늘'),
+        h('button', { class: 'btn primary dp-ok', onclick: () => { done = true; res(picked); layer.close(); } }, '확인'))), { title, onClose: () => { if (!done) res(null); } });
   });
 }
 
@@ -189,26 +194,37 @@ export function dockSheet() {
   const grip = h('div', { class: 'dock-grip', role: 'button', tabindex: '0', 'aria-label': '편집 창 접기·펴기' }, h('span', { class: 'dock-grip-bar' }));
   const body = h('div', { class: 'dock-scroll' });
   const card = h('div', { class: 'edit-dock' }, grip, body);
-  let sy = null, moved = false, dy = 0, pid = null;
+  // 끄는 동안 카드 높이가 손가락을 그대로 따라가고(위 공간도 실시간으로 넓어지고 좁아짐), 놓은 높이에 그대로 머묾.
+  // 아주 낮게 내리면 손잡이만 남기고 접힘
+  const GRIP = 30, maxH = () => Math.round(innerHeight * (innerWidth >= 900 ? 0.4 : 0.46));
+  let sy = null, h0 = 0, moved = false, pid = null, want = null, raf = 0;
   const set = collapsed => {
     card.classList.toggle('collapsed', collapsed);
+    if (!collapsed && card.style.maxHeight && parseFloat(card.style.maxHeight) < GRIP + 60) card.style.maxHeight = '';
     grip.setAttribute('aria-expanded', String(!collapsed));
   };
-  grip.addEventListener('pointerdown', e => { sy = e.clientY; moved = false; dy = 0; pid = e.pointerId; grip.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
+  const apply = () => { raf = 0; if (want != null) card.style.maxHeight = want + 'px'; };
+  grip.addEventListener('pointerdown', e => {
+    sy = e.clientY; moved = false; pid = e.pointerId; grip.setPointerCapture(e.pointerId);
+    h0 = card.getBoundingClientRect().height; card.classList.add('dragging'); card.classList.remove('collapsed'); card.style.maxHeight = h0 + 'px';
+  });
   grip.addEventListener('pointermove', e => {
     if (sy == null || e.pointerId !== pid) return;
-    dy = e.clientY - sy; if (Math.abs(dy) > 5) moved = true;
-    const col = card.classList.contains('collapsed');
-    const lim = col ? [-(innerHeight * 0.4), 0] : [0, card.offsetHeight - 40];
-    card.style.transform = `translateY(${Math.max(lim[0], Math.min(lim[1], dy)) * (col ? 0.35 : 1)}px)`;
+    const dy = e.clientY - sy; if (Math.abs(dy) > 5) moved = true;
+    if (!moved) return;
+    want = Math.max(GRIP, Math.min(maxH(), h0 - dy));
+    if (!raf) raf = requestAnimationFrame(apply);
   });
   const end = e => {
     if (sy == null || e.pointerId !== pid) return;
-    sy = null; card.style.transition = ''; card.style.transform = '';
-    const col = card.classList.contains('collapsed');
-    if (!moved) set(!col); else if (!col && dy > 50) set(true); else if (col && dy < -30) set(false);
+    sy = null; card.classList.remove('dragging');
+    if (raf) { cancelAnimationFrame(raf); apply(); }
+    const cur = card.getBoundingClientRect().height;
+    if (!moved) { const col = h0 <= GRIP + 4; card.style.maxHeight = ''; set(!col); }
+    else if (cur < GRIP + 60) { card.style.maxHeight = ''; set(true); }
+    else set(false);
   };
   grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
-  grip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(!card.classList.contains('collapsed')); } });
+  grip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.style.maxHeight = ''; set(!card.classList.contains('collapsed')); } });
   return { card, body, collapse: set };
 }

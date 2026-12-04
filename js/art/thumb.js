@@ -9,19 +9,21 @@ export function packJar(g, els) {
   const pos = {};
   const R = rng('pack' + els.length);
   const solids = els.filter(e => displayKind(e.kind, 'jar') !== 'fish');
-  let y = g.floor - 20, row = 0;
+  // 바닥부터 줄줄이 쌓음. 요소 그림이 유리 밖으로 나가지 않게 위·아래·양옆 끝이 모두 병 안에 들어오는 자리만 씀
+  const r0 = solids.length ? elementRadius(solids[0]) : 30;
+  let y = g.floor - r0 * 0.95, row = 0;
   let i = 0;
   while (i < solids.length && y > g.opening.y + 10) {
-    const r = elementRadius(solids[i]) * 0.72;
-    const off = row % 2 ? r : 0;
-    let placedInRow = 0;
-    for (let x = 20 + off; x < W - 20 && i < solids.length; x += r * 2) {
-      if (pointInPoly(x - r * 0.9, y + r * 0.6, g.inner) && pointInPoly(x + r * 0.9, y + r * 0.6, g.inner) && pointInPoly(x, y - r * 0.5, g.inner)) {
-        pos[solids[i].id] = { x: x + (R() - 0.5) * 4, y: y + (R() - 0.5) * 4, a: R() * 6.28 };
-        i++; placedInRow++;
+    const r = elementRadius(solids[i]);
+    const off = row % 2 ? r * 0.85 : 0;
+    for (let x = 16 + r + off; x < W - 16 - r && i < solids.length; x += r * 1.7) {
+      const k = r * 0.86;
+      if (pointInPoly(x - k, y, g.inner) && pointInPoly(x + k, y, g.inner) && pointInPoly(x, y + k, g.inner) && pointInPoly(x - k * 0.7, y + k * 0.7, g.inner) && pointInPoly(x + k * 0.7, y + k * 0.7, g.inner)) {
+        pos[solids[i].id] = { x: x + (R() - 0.5) * 4, y: y + (R() - 0.5) * 3, a: (R() - 0.5) * 0.8 };
+        i++;
       }
     }
-    y -= r * 1.6; row++;
+    y -= r * 1.45; row++;
   }
   for (const e of els) if (displayKind(e.kind, 'jar') === 'fish') {
     for (let k = 0; k < 40; k++) {

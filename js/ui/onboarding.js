@@ -1,7 +1,8 @@
 // 처음 들어왔을 때: 서버(청년회) 고르기 → 이름 → 표시 이름
 import { h, givenName } from '../util.js';
 import { store, setMe } from '../store.js';
-import { drawThumb } from '../art/thumb.js';
+import { SpaceScene } from '../scene/space.js';
+import { tilt, startTilt, requestTilt, needsPermission } from '../tilt.js';
 import { uid } from '../util.js';
 
 export function showOnboarding(root) {
@@ -9,9 +10,12 @@ export function showOnboarding(root) {
     const st = store.state;
     const wrap = h('section', { class: 'onboard' });
     root.append(wrap);
+    let scene = null;
+    const endScene = () => { if (scene) { scene.destroy(); scene = null; } tilt.force = false; };
     const step1 = () => {
       wrap.innerHTML = '';
-      const c = h('canvas', { class: 'onboard-jar' });
+      // 진짜 물리가 적용되는 작은 병: 별이 떨어져 쌓이고, 폰을 기울이면 같이 기울어짐 (이 화면에서는 설정과 상관없이)
+      const c = h('div', { class: 'onboard-jar' });
       // 첫 화면은 병 + 로고만 (설명 없이 미니멀하게)
       wrap.append(
         h('div', { class: 'onboard-main' },
@@ -21,9 +25,20 @@ export function showOnboarding(root) {
           h('button', { class: 'btn kakao wide', disabled: true, title: '서버 연결 후 사용할 수 있어요' }, '카카오로 시작하기 (준비 중)'),
           h('button', { class: 'btn primary wide', onclick: step2 }, '체험으로 시작하기')));
       const demo = demoJar();
-      requestAnimationFrame(() => drawThumb(c, demo.space, demo.els));
+      requestAnimationFrame(() => {
+        scene = new SpaceScene(c, { owner: false, onTap: (el, info, done) => done && done() });
+        scene.setData(demo.space, demo.els);
+      });
+      tilt.force = true;
+      if (!needsPermission()) startTilt();
+      else { // 아이폰: 화면을 한 번 만지면 기울기 허용을 물어봄
+        const once = () => { wrap.removeEventListener('pointerup', once); if (scene) requestTilt(); };
+        wrap.addEventListener('pointerup', once);
+      }
     };
     const step2 = () => {
+      endScene();
+      if (!store.state.settings.tilt) { /* 설정에서 기울기를 꺼 둔 경우엔 첫 화면이 끝나면 다시 멈춤 */ }
       wrap.innerHTML = '';
       const code = h('input', { class: 'field', placeholder: '초대 코드 (체험 버전은 비워도 돼요)', 'aria-label': '초대 코드', value: (location.hash.match(/join=([\w-]+)/) || [])[1] || '' });
       wrap.append(
@@ -61,6 +76,8 @@ export function showOnboarding(root) {
 
 function demoJar() {
   const colors = ['butter', 'pink', 'sky', 'mint', 'lilac', 'peach', 'coral', 'leaf'];
-  const els = Array.from({ length: 22 }, (_, i) => ({ id: 'ob' + i, kind: 'star', color: colors[i % colors.length], size: 'm', title: '', body: '', jarId: 'ob', empty: false }));
-  return { space: { mode: 'jar', jarSkin: 'mason', texture: 'soft', face: true, jars: [{ id: 'ob', layout: {} }], activeJar: 'ob', board: { h: 1, layout: {} } }, els };
+  // 첫 화면 미리보기: 한 병 분량(FILL)의 70% 정도만 담아 숨 쉴 틈을 둠
+  // 첫 화면 병: 별 10개, 기본보다 조금 작게
+  const els = Array.from({ length: 10 }, (_, i) => ({ id: 'ob' + i, kind: 'star', color: colors[i % colors.length], size: 0.82, title: '', body: '', jarId: 'ob', empty: false, createdAt: i }));
+  return { space: { mode: 'jar', jarSkin: 'mason', texture: 'soft', face: true, bgColor: '#F7F3EF', bgImg: null, jars: [{ id: 'ob', layout: {} }], activeJar: 'ob', board: { h: 1, layout: {} } }, els };
 }

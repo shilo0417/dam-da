@@ -52,7 +52,7 @@ export function openZoom(el, info, opts = {}) {
   let closing = false, closeStart = 0, closeCb = null;
   const seed = rng(el.id + 'u');
   const spin = (seed() - 0.5) * 0.6;
-  if (kind === 'candy') setTimeout(() => sfx.peel(), 300); else sfx.rustle();
+  if (kind === 'candy') { if (opts.reduce) sfx.peel(); else sfx.candyUnwrap(380); } else sfx.rustle();
 
   function drawAt(x, y, r, a, flip, unwrapT) {
     ctx.save();

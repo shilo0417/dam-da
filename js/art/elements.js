@@ -141,46 +141,70 @@ function paintBase(ctx, kind, r, s, base, texture, paper) {
     shapePath(ctx, kind, r, s, amp);
     ctx.fillStyle = base; ctx.fill();
   } else if (texture === 'water') {
-    // 수채: 물감이 번진 얼룩 + 가장자리에 고인 진한 테 + 종이 결
-    const soft = mix(base, '#ffffff', 0.18);
-    shapePath(ctx, kind, r, s, amp);
-    ctx.fillStyle = soft; ctx.fill();
-    ctx.save(); ctx.clip();
-    for (let i = 0; i < 9; i++) {
-      const x = (s.R() - 0.5) * r * 1.6, y = (s.R() - 0.5) * r * 1.6, rr = r * (0.3 + s.R() * 0.55);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
-      const c = i % 3 === 0 ? shade(base, 0.18) : shade(base, -0.07);
-      g.addColorStop(0, c + '77'); g.addColorStop(0.7, c + '30'); g.addColorStop(1, c + '00');
-      ctx.fillStyle = g; ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
-    }
-    // 고인 테: 안쪽으로 갈수록 옅어짐
-    for (let k = 0; k < 4; k++) {
-      shapePath(ctx, kind, r, s, amp);
-      ctx.strokeStyle = shade(base, -0.24); ctx.globalAlpha = 0.3 - k * 0.065; ctx.lineWidth = 1.6 + k * 2.4; ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    grain(ctx, r, s, shade(base, -0.3), 90, 0.14);
-    ctx.restore();
-  } else if (texture === 'marker') {
-    // 크레용: 짧은 결이 겹겹이 쌓이고 가장자리가 보송보송
-    shapePath(ctx, kind, r * 0.96, s, amp);
-    ctx.fillStyle = base; ctx.fill();
+    // 수채: 붓으로 문지른 결이 그대로 보이고, 가장자리는 보송하게 번져 흐트러짐 (진한 테 없이 옅고 맑게)
+    const light = mix(base, '#ffffff', 0.3), mid = mix(base, '#ffffff', 0.12), deep = shade(base, -0.04);
+    // 바탕: 모양보다 조금 작게 옅은 물감
+    shapePath(ctx, kind, r * 0.84, s, amp); ctx.fillStyle = light; ctx.globalAlpha = 0.75; ctx.fill(); ctx.globalAlpha = 1;
+    // 붓질 자리 고르기: 모양 안쪽(가장자리는 살짝 넘어가도 됨)
+    const T = ctx.getTransform();
+    shapePath(ctx, kind, r * 1.06, s, amp);
+    const inside = (x, y) => { const q = T.transformPoint({ x, y }); return ctx.isPointInPath(q.x, q.y); };
+    const ang = -0.65 + (s.R() - 0.5) * 0.3; // 한 방향으로 문지른 느낌
     ctx.lineCap = 'round';
-    const cols = [shade(base, -0.08), shade(base, 0.14), base];
-    // 안쪽: 짧은 결로 얼룩덜룩
-    ctx.save(); shapePath(ctx, kind, r, s, amp); ctx.clip();
-    for (let i = 0; i < 220; i++) {
-      const x = (s.R() - 0.5) * r * 2.2, y = (s.R() - 0.5) * r * 2.2, l = 1 + s.R() * 2, t = s.R() * 6.28;
-      ctx.strokeStyle = cols[i % 3]; ctx.globalAlpha = 0.18 + s.R() * 0.25; ctx.lineWidth = 0.7 + s.R() * 0.7;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(t) * l, y + Math.sin(t) * l); ctx.stroke();
+    let n = 0;
+    for (let i = 0; i < 420 && n < 170; i++) {
+      const x = (s.R() - 0.5) * r * 2.3, y = (s.R() - 0.5) * r * 2.3;
+      if (!inside(x, y)) continue;
+      n++;
+      const edge = Math.hypot(x, y) > r * 0.7; // 가장자리 붓질은 짧고 옅게 → 보송하게 흐트러짐
+      const L = r * (edge ? 0.12 + s.R() * 0.18 : 0.22 + s.R() * 0.3), a = ang + (s.R() - 0.5) * 0.8;
+      ctx.strokeStyle = n % 4 === 0 ? deep : n % 3 === 0 ? light : mid;
+      ctx.globalAlpha = edge ? 0.14 + s.R() * 0.16 : 0.2 + s.R() * 0.22; ctx.lineWidth = r * (edge ? 0.07 + s.R() * 0.08 : 0.1 + s.R() * 0.12);
+      ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * L / 2, y - Math.sin(a) * L / 2); ctx.lineTo(x + Math.cos(a) * L / 2, y + Math.sin(a) * L / 2); ctx.stroke();
+    }
+    // 붓털 자국: 같은 방향 가는 결
+    ctx.save(); shapePath(ctx, kind, r * 0.95, s, amp); ctx.clip();
+    ctx.strokeStyle = deep;
+    for (let i = 0; i < 26; i++) {
+      const x = (s.R() - 0.5) * r * 1.9, y = (s.R() - 0.5) * r * 1.9, L = r * (0.25 + s.R() * 0.45), a = ang + (s.R() - 0.5) * 0.25;
+      ctx.globalAlpha = 0.08 + s.R() * 0.1; ctx.lineWidth = Math.max(0.5, r * 0.022);
+      ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * L / 2, y - Math.sin(a) * L / 2); ctx.lineTo(x + Math.cos(a) * L / 2, y + Math.sin(a) * L / 2); ctx.stroke();
     }
     ctx.restore();
-    // 가장자리: 모양을 따라 끊긴 짧은 결을 여러 번 겹쳐 보송하게
-    for (let k = 0; k < 4; k++) {
-      ctx.save(); ctx.translate((s.R() - 0.5) * 1.6, (s.R() - 0.5) * 1.6);
-      shapePath(ctx, kind, r * (0.97 + k * 0.012), s, amp);
-      ctx.setLineDash([0.6 + s.R() * 1.4, 1 + s.R() * 2.2]); ctx.lineDashOffset = s.R() * 10;
-      ctx.strokeStyle = cols[k % 3]; ctx.globalAlpha = 0.5 - k * 0.08; ctx.lineWidth = 1.6 + k * 0.5; ctx.stroke();
+    // 마른 붓 자국: 결 사이로 종이가 살짝 비침
+    ctx.save(); shapePath(ctx, kind, r * 1.05, s, amp); ctx.clip();
+    ctx.strokeStyle = '#ffffff';
+    for (let i = 0; i < 16; i++) {
+      const x = (s.R() - 0.5) * r * 1.8, y = (s.R() - 0.5) * r * 1.8, L = r * (0.3 + s.R() * 0.4);
+      ctx.globalAlpha = 0.12 + s.R() * 0.14; ctx.lineWidth = Math.max(0.6, r * 0.03);
+      ctx.beginPath(); ctx.moveTo(x - Math.cos(ang) * L / 2, y - Math.sin(ang) * L / 2); ctx.lineTo(x + Math.cos(ang) * L / 2, y + Math.sin(ang) * L / 2); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.save(); shapePath(ctx, kind, r * 1.05, s, amp); ctx.clip(); grain(ctx, r, s, shade(base, -0.2), 50, 0.08); ctx.restore();
+  } else if (texture === 'marker') {
+    // 크레용: 한 방향으로 촘촘히 칠한 결 + 종이 요철에 걸리지 않아 하얗게 남은 점들 + 거칠고 진한 가장자리
+    const wax = mix(base, '#ffffff', 0.1), dark = shade(base, -0.12);
+    shapePath(ctx, kind, r * 0.97, s, amp); ctx.fillStyle = wax; ctx.fill();
+    ctx.save(); shapePath(ctx, kind, r * 0.98, s, amp); ctx.clip();
+    const ang = -0.95 + (s.R() - 0.5) * 0.2, ca = Math.cos(ang), sa = Math.sin(ang);
+    ctx.lineCap = 'round';
+    for (let d = -r * 1.3; d < r * 1.3; d += Math.max(0.9, r * 0.045)) {
+      // 결 하나하나: 조금씩 흔들리고 진하기가 다름
+      const ox = -sa * d, oy = ca * d, L = r * 1.4;
+      ctx.strokeStyle = s.R() < 0.3 ? dark : base; ctx.globalAlpha = 0.35 + s.R() * 0.35; ctx.lineWidth = Math.max(0.7, r * (0.03 + s.R() * 0.025));
+      ctx.beginPath(); ctx.moveTo(ox - ca * L + (s.R() - 0.5), oy - sa * L); ctx.lineTo(ox + ca * L, oy + sa * L + (s.R() - 0.5)); ctx.stroke();
+    }
+    // 종이 요철: 하얀 점들
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 140; i++) { const x = (s.R() - 0.5) * r * 2, y = (s.R() - 0.5) * r * 2; ctx.globalAlpha = 0.25 + s.R() * 0.4; ctx.fillRect(x, y, 0.6 + s.R() * 0.9, 0.5 + s.R() * 0.6); }
+    ctx.restore();
+    // 가장자리: 진하고 거칠게 두세 번 덧칠
+    for (let k = 0; k < 3; k++) {
+      ctx.save(); ctx.translate((s.R() - 0.5) * 1.2, (s.R() - 0.5) * 1.2);
+      shapePath(ctx, kind, r * (0.965 + k * 0.012), s, amp);
+      ctx.setLineDash([1.5 + s.R() * 3, 0.6 + s.R() * 1.4]); ctx.lineDashOffset = s.R() * 10;
+      ctx.strokeStyle = dark; ctx.globalAlpha = 0.55 - k * 0.15; ctx.lineWidth = Math.max(1, r * 0.05) - k * 0.2; ctx.stroke();
       ctx.restore();
     }
     ctx.setLineDash([]);

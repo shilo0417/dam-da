@@ -33,11 +33,11 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 
 /* 종이 질감 (화면 전체) */
-:root { --paper-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .36 0 0 0 0 .3 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .012' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .47 0 0 0 0 .38 0 0 0 .16 -.04'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"); }
+:root { --paper-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .36 0 0 0 0 .3 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .012' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .47 0 0 0 0 .38 0 0 0 .3 -.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .32' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .43 0 0 0 0 .35 0 0 0 .55 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"); }
 .grid-paper, .page, .home, .onboard {
   background-color: var(--space-bg, var(--bg));
   background-image: var(--paper-tex);
-  background-size: 260px 260px, 520px 520px;
+  background-size: 260px 260px, 520px 520px, 400px 400px;
   transition: background-color .3s;
 }
 :root[data-theme=dark] .page, :root[data-theme=dark] .home, :root[data-theme=dark] .onboard { background-blend-mode: soft-light; }
@@ -119,6 +119,8 @@ textarea.field { resize: vertical; min-height: 96px; }
 .stage { flex: 1; min-height: 0; position: relative; border-radius: 24px; margin: 6px 10px 0; }
 .scene-host { position: absolute; inset: 0; }
 .scene-canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.scene-canvas.bleed { position: absolute; pointer-events: none; z-index: 0; }
+.scene-host { touch-action: none; user-select: none; -webkit-user-select: none; }
 .home-aside { display: none; }
 .home-main { position: relative; }
 /* 공지는 위에 떠 있어서 병 크기 계산에 영향을 주지 않음 */
@@ -156,7 +158,8 @@ body.editing .home-head, body.editing .bottom-bar, body.editing .local-chip, bod
 .dock-grip::before { content: ''; position: absolute; left: 0; right: 0; top: -18px; bottom: -6px; }
 .dock-grip-bar { width: 40px; height: 5px; border-radius: 3px; background: var(--line); transition: width .3s var(--spring); }
 .dock-grip:active .dock-grip-bar { width: 52px; background: var(--ink2); }
-.edit-dock.collapsed { max-height: calc(30px + var(--safe-b)); }
+.edit-dock.collapsed { max-height: calc(30px + var(--safe-b)) !important; }
+.edit-dock.dragging { transition: none; }
 .edit-dock.collapsed .dock-scroll { visibility: hidden; }
 .dock-inner { display: flex; flex-direction: column; gap: 12px; }
 .dock-head { display: flex; align-items: center; gap: 10px; }
@@ -241,7 +244,7 @@ html.layered .home { scale: .965; filter: brightness(.96); }
 .zoom-back { position: absolute; inset: 0; background: rgba(247, 243, 239, .78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); opacity: 0; }
 :root[data-theme=dark] .zoom-back { background: rgba(31, 29, 36, .8); }
 .zoom-canvas { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-.zoom-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88vw, 380px); background-color: var(--paper); background-image: var(--paper-tex); background-size: 260px 260px, 520px 520px; border: 2px solid var(--ink); border-radius: 6px; padding: 18px 20px 18px; opacity: 0; box-shadow: var(--shadow); max-height: 86dvh; overflow-y: auto; }
+.zoom-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88vw, 380px); background-color: var(--paper); background-image: var(--paper-tex); background-size: 260px 260px, 520px 520px, 400px 400px; border: 2px solid var(--ink); border-radius: 6px; padding: 18px 20px 18px; opacity: 0; box-shadow: var(--shadow); max-height: 86dvh; overflow-y: auto; }
 .zoom-space { height: 190px; }
 .zoom-date { display: flex; align-items: baseline; gap: 8px; position: absolute; top: 16px; left: 18px; }
 .zoom-day { font-family: var(--font-title); font-size: 2em; line-height: 1; border-bottom: 2px solid var(--ink); padding: 0 6px; }
@@ -368,13 +371,14 @@ html.layered .home { scale: .965; filter: brightness(.96); }
 /* ---------- 시작 화면 ---------- */
 .onboard { position: fixed; inset: 0; z-index: 30; overflow-y: auto; padding: calc(30px + var(--safe-t)) 24px calc(30px + var(--safe-b)); display: flex; flex-direction: column; gap: 14px; max-width: 520px; margin: 0 auto; }
 .onboard.leaving { opacity: 0; transition: opacity .25s; }
-.onboard-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; min-height: 0; }
-.logo.onboard-logo img { height: 44px; width: auto; }
+.onboard-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 26px; min-height: 0; padding-bottom: 6vh; }
+.logo.onboard-logo img { height: 64px; width: auto; }
 .onboard-hero { display: grid; place-items: center; }
-.onboard-jar { width: 200px; height: 278px; }
+.onboard-jar { position: relative; width: 210px; height: 350px; margin: -120px 0 -14px; } /* 병 그림 위쪽은 비어 있는 하늘이라 겹쳐 올림 */
 .onboard-title { font-family: var(--font-title); font-weight: 400; font-size: 2em; line-height: 1.35; margin: 0; text-align: center; }
 .onboard-desc { text-align: center; white-space: pre-line; color: var(--ink2); margin: 0; }
-.onboard-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.onboard-btns { display: flex; flex-direction: column; gap: 12px; margin: 0 0 9vh; }
+.onboard-btns .btn { min-height: 60px; font-size: 1.05em; }
 .onboard-h2 { font-family: var(--font-title); font-weight: 400; font-size: 1.5em; margin: 30px 0 4px; }
 .server-card { border: 2px solid var(--ink); border-radius: 18px; background: var(--card); padding: 14px 16px; text-align: left; display: flex; flex-direction: column; }
 .server-card small { color: var(--ink2); }
@@ -483,7 +487,8 @@ html.tut-on .fab-close { opacity: 0; pointer-events: none; }
 .dp-day.today { box-shadow: inset 0 0 0 1.5px var(--line); }
 .dp-day.on { background: var(--primary); color: var(--on-primary); }
 .dp-day:disabled { opacity: .28; }
-.dp-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+.dp-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; }
+.dp-foot .dp-ok { flex: 1; max-width: 220px; min-height: 50px; }
 @supports (corner-shape: squircle) { .dp-day { corner-shape: squircle; border-radius: 20px; } }
 .tut-tip p { white-space: pre-line; }
 
@@ -493,7 +498,8 @@ html.tut-on .fab-close { opacity: 0; pointer-events: none; }
 .fab-chat svg { width: 26px; height: 26px; }
 
 /* ---------- 공간 화면: 배경 이미지는 화면 전체, 배경 밝기에 따라 화면 색이 바뀜 ---------- */
-.home, .visit-page { position: relative; isolation: isolate; }
+.home { position: relative; isolation: isolate; }
+.visit-page { isolation: isolate; } /* .page는 fixed 그대로 (relative로 덮으면 화면 아래로 밀려 안 보임) */
 .space-bgimg { position: absolute; inset: 0; z-index: -1; background-size: cover; background-position: center; opacity: 0; transition: opacity .4s; pointer-events: none; }
 .home.ui-dark, .visit-page.ui-dark {
   --bg: #1F1D24; --paper: #2A2830; --card: #2C2A33; --ink: #F1ECE6; --ink2: #A9A2AE; --line: #3A3741;

@@ -1,7 +1,7 @@
 // 기울기 반응: 폰을 기울인 방향으로 중력. 끄면 항상 화면 아래 방향.
 import { store } from './store.js';
 
-export const tilt = { gx: 0, gy: 1, active: false, permission: 'unknown', shake: 0 };
+export const tilt = { gx: 0, gy: 1, active: false, permission: 'unknown', shake: 0, force: false }; // force: 설정과 상관없이 기울기 반응 (첫 화면)
 let listening = false;
 let lastA = null;
 
@@ -69,6 +69,6 @@ export function stopTilt() {
 
 // 지금 적용할 중력
 export function gravity() {
-  if (!store.state.settings.tilt || !tilt.active) return { x: 0, y: 1 };
+  if ((!store.state.settings.tilt && !tilt.force) || !tilt.active) return { x: 0, y: 1 };
   return { x: tilt.gx, y: tilt.gy };
 }

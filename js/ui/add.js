@@ -40,7 +40,7 @@ export function openAdd() {
     const a = Math.PI + (Math.PI * (i + 0.5)) / n;
     const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R * 1.05;
     const colorId = sp.lastColor || 'butter';
-    const btn = h('button', { class: 'pick', style: { left: x + 'px', top: y + 'px', '--d': i * 45 + 'ms' }, 'data-kind': it.k, onclick: () => { sfx.tick(); layer.close(); setTimeout(() => (it.k === 'empty' ? pickEmpty() : openForm({ kind: it.k })), 60); } },
+    const btn = h('button', { class: 'pick', style: { left: x + 'px', top: y + 'px', '--d': i * 45 + 'ms' }, 'data-kind': it.k, onclick: e => { sfx.tick(); const ic = e.currentTarget.querySelector('canvas'); const from = ic ? ic.getBoundingClientRect() : null; layer.close(); setTimeout(() => (it.k === 'empty' ? pickEmpty() : openForm({ kind: it.k, from })), 60); } },
       it.k === 'empty' ? h('span', { class: 'pick-empty' }, '◌') : kindIcon(it.k, colorId, 58),
       h('span', { class: 'pick-label' }, it.label));
     wrap.append(btn);
@@ -71,6 +71,25 @@ export async function deleteRecord(el) {
   const ok = await confirmBox('이 선행을 지울까요? 지우면 되돌릴 수 없어요.', { ok: '지우기', danger: true });
   if (!ok) return;
   deleteElement(el.id); toast('지웠어요');
+}
+
+// 고른 모양이 올라오는 시트를 따라 미리보기 자리로 날아가 앉음 (시트와 같은 박자로)
+function flyIn(from, preview) {
+  const c = preview.querySelector('canvas'); if (!c || store.state.settings.reduceMotion) return;
+  const g = document.createElement('canvas'); g.width = c.width; g.height = c.height; g.getContext('2d').drawImage(c, 0, 0);
+  Object.assign(g.style, { position: 'fixed', zIndex: 60, pointerEvents: 'none', left: 0, top: 0, width: '110px', height: '110px', willChange: 'transform' });
+  document.body.append(g); c.style.opacity = '0';
+  const fx = from.left + from.width / 2, fy = from.top + from.height / 2, fs = from.width / 110 * 1.6; // 아이콘 그림은 캔버스의 약 60%
+  const t0 = performance.now(), dur = 560, ease = t => 1 - Math.pow(1 - t, 3);
+  const step = now => {
+    const p = Math.min(1, (now - t0) / dur), k = ease(p);
+    const cur = preview.querySelector('canvas') || c, r = cur.getBoundingClientRect();
+    const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+    const x = fx + (tx - fx) * k, y = fy + (ty - fy) * k - Math.sin(Math.PI * p) * 40, sc = fs + (1 - fs) * k;
+    g.style.transform = `translate(${x - 55}px, ${y - 55}px) scale(${sc})`;
+    if (p < 1) requestAnimationFrame(step); else { g.remove(); cur.style.opacity = ''; c.style.opacity = ''; }
+  };
+  requestAnimationFrame(step);
 }
 
 // 제목·내용 쓰기
@@ -132,6 +151,7 @@ export function openForm(o) {
   drawColors(); upd();
   const layer = sheet(body, { title: isEdit ? '선행 고치기' : isFill ? '빈 요소 채우기' : KINDS[o.kind].name + '에 담기', cls: 'form-sheet' });
   tutorialEvent('form');
+  if (o.from) flyIn(o.from, preview);
 
   function doSave() {
     upd();

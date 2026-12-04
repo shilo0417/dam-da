@@ -47,7 +47,7 @@ export function mountHome(root) {
   home.el = el;
 
   const scene = new SpaceScene($('#sceneHost', el), {
-    owner: true,
+    owner: true, bleed: el,
     onTap: (rec, info, done) => onTap(rec, info, done),
     onAchieve: key => unlock(key),
     onHint: msg => toast(msg),
@@ -92,12 +92,12 @@ function fabAdd() {
 function onTap(rec, info, done) {
   const sp = store.space(home.year);
   if (rec.empty && !isEditing()) { done(); openFill(rec); return; }
-  tutorialEvent('opened');
   if (info.kind === 'candy') unlock('candy');
   openZoom(rec, info, {
     texture: sp.texture, face: sp.face, locked: false,
     reduce: store.state.settings.reduceMotion,
-    onClose: done,
+    // 안내는 열어 본 요소를 닫은 뒤에 다음 단계로 (열린 카드와 겹치지 않게)
+    onClose: () => { done && done(); tutorialEvent('opened'); },
     actions: store.isReadOnlyYear(home.year) ? [] : [
       { label: '수정', fn: () => openEditRecord(rec) },
       { label: '삭제', cls: 'danger-text', fn: () => deleteRecord(rec) },

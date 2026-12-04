@@ -167,7 +167,7 @@ async function playUnlockInner() {
 
 const ROOM_TOUR = [
   { sel: '#roomHost', text: '가득 채운 병이 책상 위에 놓였어요.\n병을 톡 누르면 병 안으로 들어가요.\n창문을 누르면 바깥 계절이 살짝 들어와요.', next: true },
-  { sel: '#btnEdit', text: '편집에서 가구·소품을 놓고\n벽지와 바닥을 바꿔요.', next: true },
+  { sel: '#btnEdit > *', all: true, text: '편집에서 가구·소품을 놓고\n벽지와 바닥을 바꿔요.', next: true },
   { sel: '#fab', text: '+를 누르면 지금 채우는 병으로\n들어가서 선행을 담아요.', next: true },
   { sel: '#homeSub', text: '병을 더 채우면 새 가구가 열리고\n방도 점점 넓어져요.', next: true },
 ];

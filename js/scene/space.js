@@ -31,7 +31,7 @@ export class SpaceScene {
     this.pointers = new Map();
     this.running = true;
     this.resize = this.resize.bind(this);
-    this.ro = new ResizeObserver(this.resize); this.ro.observe(host);
+    this.ro = new ResizeObserver(this.resize); this.ro.observe(host); if (opts.bleed) this.ro.observe(opts.bleed);
     this.bindInput();
     this.resize();
     this.frame = this.frame.bind(this);
@@ -107,8 +107,19 @@ export class SpaceScene {
     if (!r.width || !r.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.dpr = dpr; this.cw = r.width; this.ch = r.height;
-    this.canvas.width = Math.round(r.width * dpr); this.canvas.height = Math.round(r.height * dpr);
-    this.canvas.style.width = r.width + 'px'; this.canvas.style.height = r.height + 'px';
+    // bleed: 그림은 화면(바깥 요소) 전체에 그리고, 요소가 움직일 수 있는 범위만 이 칸 안으로.
+    // 그래서 칸 가장자리에서 그림이 잘리지 않고, 눈도 화면 맨 위부터 내림
+    let off = { l: 0, t: 0, w: r.width, h: r.height };
+    const B = this.opts.bleed;
+    if (B && B.clientWidth) {
+      let x = 0, y = 0, el = this.host;
+      while (el && el !== B) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; }
+      if (el === B) off = { l: x, t: y, w: B.clientWidth, h: B.clientHeight };
+    }
+    this.off = off;
+    this.canvas.width = Math.round(off.w * dpr); this.canvas.height = Math.round(off.h * dpr);
+    Object.assign(this.canvas.style, { width: off.w + 'px', height: off.h + 'px', left: -off.l + 'px', top: -off.t + 'px' });
+    this.canvas.classList.toggle('bleed', !!B);
     const CW = this.space && this.space.mode === 'board' ? boardContentW(this.space.board.w || 1) : W;
     const sc = Math.min(r.width / CW, r.height / H);
     this.scale = sc;
@@ -120,18 +131,24 @@ export class SpaceScene {
   viewRect() {
     return { x0: -this.ox / this.scale, y0: -this.oy / this.scale, x1: (this.cw - this.ox) / this.scale, y1: (this.ch - this.oy) / this.scale };
   }
+  // 화면 좌표 ↔ 월드 좌표는 언제나 이 칸(host) 기준 (그림 캔버스가 더 커도)
+  hostRect() { return this.host.getBoundingClientRect(); }
+  fullRect() { // 그림이 그려지는 전체 영역 (월드 좌표)
+    const o = this.off || { l: 0, t: 0, w: this.cw, h: this.ch };
+    return { x0: (-o.l - this.ox) / this.scale, y0: (-o.t - this.oy) / this.scale, x1: (o.w - o.l - this.ox) / this.scale, y1: (o.h - o.t - this.oy) / this.scale };
+  }
   toWorld(cx, cy) {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.hostRect();
     return { x: (cx - r.left - this.ox) / this.scale, y: (cy - r.top - this.oy) / this.scale + (this.mode === 'board' ? this.board.scroll : 0) };
   }
   toScreen(x, y) {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.hostRect();
     return { x: r.left + this.ox + x * this.scale, y: r.top + this.oy + (y - (this.mode === 'board' ? this.board.scroll : 0)) * this.scale };
   }
 
   // ---------- 입력 ----------
   bindInput() {
-    const c = this.canvas;
+    const c = this.host; // 입력은 칸에서 받음 (큰 캔버스는 위아래 버튼을 가리지 않게 눌림을 통과시킴)
     c.addEventListener('pointerdown', e => this.down(e));
     c.addEventListener('pointermove', e => this.move(e));
     c.addEventListener('pointerup', e => this.up(e));
@@ -150,7 +167,7 @@ export class SpaceScene {
   down(e) {
     if (!this.space) return;
     sfx.unlockAudio();
-    this.canvas.setPointerCapture(e.pointerId);
+    this.host.setPointerCapture(e.pointerId);
     const p = this.toWorld(e.clientX, e.clientY);
     const info = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), x: p.x, y: p.y, moved: false, target: null };
     this.pointers.set(e.pointerId, info);
@@ -289,7 +306,7 @@ export class SpaceScene {
   pinchMove() {
     const [a, b] = [...this.pointers.values()];
     const ax = a.cx ?? a.sx, ay = a.cy ?? a.sy, bx = b.cx ?? b.sx, by = b.cy ?? b.sy;
-    const pz = this.pinch, r = this.canvas.getBoundingClientRect();
+    const pz = this.pinch, r = this.hostRect();
     const d = Math.hypot(bx - ax, by - ay) || 1;
     const sMin = this.base.scale, sMax = this.base.scale * 2.6;
     const sc = clamp(pz.s0 * d / pz.d0, sMin * 0.92, sMax);
@@ -436,7 +453,7 @@ export class SpaceScene {
     return out;
   }
   stepSeason(dt) {
-    const v = this.viewRect();
+    const v = this.fullRect();
     if (this.mode === 'board') { v.y0 += this.board.scroll; v.y1 += this.board.scroll; }
     let jar = null;
     if (this.mode === 'jar') {
@@ -462,7 +479,8 @@ export class SpaceScene {
     const ctx = this.ctx, dpr = this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, dpr * this.ox, dpr * this.oy);
+    const O = this.off || { l: 0, t: 0 };
+    ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, dpr * (this.ox + O.l), dpr * (this.oy + O.t));
     const sp = this.space;
     const px = this.scale * dpr;
     const boil = sp.texture === 'line' ? Math.floor(now / 170) % 3 : 0;

@@ -79,7 +79,9 @@ export function hit(kind, strength = 0.5, size = 1, glass = false) {
     tone({ f: 1100 * pitch, f2: 700 * pitch, type: 'triangle', dur: 0.05, vol: v * 0.9 });
     noise({ dur: 0.03, vol: v * 0.3, hp: 3000 });
   } else if (kind === 'star') {
-    scratch({ dur: 0.06 + strength * 0.06, vol: v * 0.6, center: 3600 * pitch });
+    // 종이별끼리 닿는 소리: 낮고 부드러운 '톡'에 아주 짧은 사각임 (긁는 소리만 나면 거슬려서)
+    noise({ dur: 0.035, vol: v * 0.55, hp: 300, lp: 1600 * pitch });
+    scratch({ dur: 0.04, vol: v * 0.25, center: 3200 * pitch });
   } else if (kind === 'lid') {
     tone({ f: 500, f2: 380, type: 'triangle', dur: 0.08, vol: v });
   }
@@ -95,6 +97,19 @@ export function bubble() {
 }
 export function stick() { tone({ f: 300, f2: 180, type: 'triangle', dur: 0.06, vol: 0.22 }); noise({ dur: 0.03, vol: 0.12, hp: 1500 }); }
 export function peel() { noise({ dur: 0.22, vol: 0.18, hp: 2500, lp: 9000 }); }
+// 사탕 포장 벗기기: 화면 애니메이션과 같은 박자로 (start ms 뒤 비틀기 시작, 비틀기 330ms → 찢어짐 → 반쪽이 떨어지며 바스락)
+export function candyUnwrap(start = 380) {
+  const s0 = start / 1000;
+  // 비틀며 꼬는 동안: 잘게 바스락 세 번
+  scratch({ dur: 0.09, vol: 0.12, center: 5200, delay: s0 });
+  scratch({ dur: 0.08, vol: 0.13, center: 4600, delay: s0 + 0.12 });
+  scratch({ dur: 0.08, vol: 0.14, center: 5000, delay: s0 + 0.23 });
+  // 찢어지는 순간: 밝고 짧은 '찍'
+  noise({ dur: 0.07, vol: 0.24, hp: 3200, lp: 11000, delay: s0 + 0.33 });
+  scratch({ dur: 0.14, vol: 0.16, center: 3800, delay: s0 + 0.36 });
+  // 반쪽들이 구겨지며 떨어짐
+  scratch({ dur: 0.18, vol: 0.10, center: 3000, delay: s0 + 0.6 });
+}
 export function rustle() { scratch({ dur: 0.26, vol: 0.16 }); }
 // 종이 요소를 손으로 집을 때
 export function grab() { if (!store.state.settings.sound || !budget()) return; scratch({ dur: 0.1, vol: 0.12, center: 4800 }); }

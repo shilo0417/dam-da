@@ -92,7 +92,7 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
   const layer = page(ownPast ? `${year}년 내 공간` : `${m.nick}의 공간`, body, { actions, cls: 'visit-page', onClose: () => scene && scene.destroy() });
   requestAnimationFrame(() => {
     scene = new SpaceScene(host, {
-      owner: false, privacy: ownPast ? 'all' : m.privacy,
+      owner: false, privacy: ownPast ? 'all' : m.privacy, bleed: layer.el,
       onAchieve: key => unlock(key),
       onTap: (el, info, done) => openZoom(el, info, { texture: m.space.texture, face: m.space.face, locked: !ownPast && m.privacy === 'shape', onClose: done, reduce: st.settings.reduceMotion }),
     });
