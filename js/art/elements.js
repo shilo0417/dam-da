@@ -359,11 +359,14 @@ function candyWrapStripes(ctx, r, s, base, texture) {
   ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-r * 0.25, -r * 0.3, r * 0.14, r * 0.08, -0.6, 0, 6.28); ctx.fill();
   ctx.restore();
 }
-function fishDetail(ctx, r, s, base, texture, t) {
+// 보드판에 붙은 물고기: 눈이 X (어항이 그리워서)
+function xEye(ctx, x, y, k, col) { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = k * 0.55; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke(); ctx.restore(); }
+function fishDetail(ctx, r, s, base, texture, t, xeyes) {
   if (texture === 'soft') {
     ctx.fillStyle = shade(base, -0.08);
     ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.46); ctx.quadraticCurveTo(r * 0.02, -r * 0.84, r * 0.28, -r * 0.4); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.ellipse(-r * 0.56, -r * 0.1, r * 0.075, r * 0.1, -0.15, 0, 6.28); ctx.fill();
+    if (xeyes) xEye(ctx, -r * 0.56, -r * 0.1, r * 0.1, inkOn(base));
+    else { ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.ellipse(-r * 0.56, -r * 0.1, r * 0.075, r * 0.1, -0.15, 0, 6.28); ctx.fill(); }
     return;
   }
   // 지느러미
@@ -375,7 +378,8 @@ function fishDetail(ctx, r, s, base, texture, t) {
   ctx.beginPath(); ctx.arc(-r * 0.62, 0, r * 0.32, -0.9, 0.9); ctx.stroke(); ctx.globalAlpha = 1;
   // 눈
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-r * 0.62, -r * 0.12, r * 0.13, 0, 6.28); ctx.fill();
-  ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.12, r * 0.07, 0, 6.28); ctx.fill();
+  if (xeyes) xEye(ctx, -r * 0.62, -r * 0.12, r * 0.08, inkOn(base));
+  else { ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.12, r * 0.07, 0, 6.28); ctx.fill(); }
 }
 function postitDetail(ctx, r, s, base, texture) {
   const w = r * 1.9, hh = r * 1.9;
@@ -504,7 +508,7 @@ export function drawElement(ctx, el, kind, r, opt) {
   if (kind === 'star') starFacets(ctx, r, s, base, texture);
   if (kind === 'marble') marbleDetail(ctx, r, s, base, texture);
   if (kind === 'candy' && !opt.unwrapped) candyWrapStripes(ctx, r, s, base, texture);
-  if (kind === 'fish') fishDetail(ctx, r, s, base, texture, opt.t || 0);
+  if (kind === 'fish') fishDetail(ctx, r, s, base, texture, opt.t || 0, opt.xeyes);
   if (kind === 'postit') postitDetail(ctx, r, s, base, texture);
   if (!candyCore) imageIn(ctx, kind, r, s, opt.img, opt.imgOp ?? 0.6, texture);
   inkOutline(ctx, kind, r, s, opt.variant || 0, texture);

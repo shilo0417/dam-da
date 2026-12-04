@@ -1,6 +1,8 @@
 // 내 방: 병을 가득 채우면 열리는 공간. 병·보드판과 가구를 놓고 꾸밈
 import { h, $ } from '../util.js';
-import { store, fullCount, fullCounts, ROOM_TIERS, capacityOf, YEAR } from '../store.js';
+import { store, fullCount, fullCounts, ROOM_TIERS, capacityOf, YEAR, selectContainer } from '../store.js';
+import { TEXTURES } from '../palette.js';
+import { trackTexture } from './edit.js';
 import { RoomScene, refKey, containersAll } from '../scene/room.js';
 import { FURNITURE, CATS, WALLS, FLOORS, drawFurniture, itemBox, wallIsDark, FLOOR_Y } from '../art/furniture.js';
 import { icon, toast, confirmBox, segmented, dockSheet, dockIn, dockOut, homeBars, barsBack } from './kit.js';
@@ -59,7 +61,7 @@ export function setView(v, { it = null, animate = true } = {}) {
     if (it && it.ref) {
       if (it.ref.year !== home.year) { home.year = it.ref.year; }
       const sp = store.space(it.ref.year);
-      if (it.ref.jarId) sp.activeJar = it.ref.jarId;
+      if (it.ref.jarId) selectContainer(sp, it.ref.jarId);
       refreshHome('space');
     }
     home.scene.paused = false;
@@ -74,7 +76,7 @@ export function setView(v, { it = null, animate = true } = {}) {
   } else {
     if (home.year !== YEAR()) { home.year = YEAR(); refreshHome('space'); }
     const sp = store.space(home.year);
-    const cur = sp.mode === 'board' ? sc.itemFor({ year: home.year, board: true }) : sc.itemFor({ year: home.year, jarId: sp.activeJar });
+    const cur = sc.itemFor({ year: home.year, jarId: sp.activeJar });
     rh.classList.remove('off'); sc.resize(); sc.start();
     if (cur && sc.w) { const vw = sc.w / sc.scale; if (cur.x < sc.panX + 30 || cur.x > sc.panX + vw - 30) sc.centerOn(cur); }
     if (animate && !reduce && cur) {
@@ -120,15 +122,15 @@ async function playUnlockInner() {
   if (!R().items.some(i => i.type === 'desk')) {
     const desk = { id: uid(), type: 'desk', preset: 0, size: 1, x: 190, y: FLOOR_Y, seed: 3 };
     R().items.push(desk);
-    if (sp.mode === 'board') {
+    // 가득 찬 칸(가득 찬 게 여럿이면 가장 먼저 찬 것): 보드판이면 벽에, 병이면 책상 위에
+    const cur = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
+    const full = sp.jars.find(j => store.elementsOf(YEAR()).filter(e => e.jarId === j.id && !e.empty).length >= capacityOf(sp)) || cur;
+    if (full.kind === 'board') {
       R().items.push({ id: uid(), type: 'window', preset: 0, size: 1, x: 296, y: 250, seed: 4 });
-      R().items.push({ id: uid(), type: 'board', ref: { year: YEAR(), board: true }, s: 1, x: 130, y: 236, seed: 5 });
+      R().items.push({ id: uid(), type: 'board', ref: { year: YEAR(), jarId: full.id }, s: 1, x: 130, y: 236, seed: 5 });
     } else {
       R().items.push({ id: uid(), type: 'window', preset: 0, size: 1, x: 236, y: 250, seed: 4 });
-      const cur = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
-      // 가득 찬 병을 책상 위에 (가득 찬 병이 여럿이면 가장 먼저 찬 병)
-      const full = sp.jars.find(j => store.elementsOf(YEAR()).filter(e => e.jarId === j.id && !e.empty).length >= capacityOf(sp)) || cur;
-      if (full) R().items.push({ id: uid(), type: 'jar', ref: { year: YEAR(), jarId: full.id }, s: 1, x: 154, y: FLOOR_Y - 96, parent: desk.id, dx: -36, seed: 5 });
+      R().items.push({ id: uid(), type: 'jar', ref: { year: YEAR(), jarId: full.id }, s: 1, x: 154, y: FLOOR_Y - 96, parent: desk.id, dx: -36, seed: 5 });
     }
   }
   const sc = mountRoom();
@@ -184,7 +186,10 @@ let bar = null, dock = null, dockCard = null, tab = 'furn', backup = null, roomB
 // 방 꾸미기 실행 취소/다시 실행: 손을 뗀 뒤 방 상태(가구 자리·크기·모양, 벽지, 바닥)가 바뀌었으면 한 단계로 기록.
 // 저장하거나 취소할 때까지 유지 (병 꾸미기와 같은 방식)
 const hist = { stack: [], i: -1, t: 0 };
-const snap = () => JSON.stringify({ items: room.scene.items, wall: R().wall, floor: R().floor }, (k, v) => typeof v === 'number' ? Math.round(v * 2) / 2 : v);
+// 질감은 내 공간 전체(모든 해)에 같이
+const texMap = () => Object.fromEntries(store.years().map(y => [y, store.space(y).texture]));
+const setTexAll = v => { for (const y of store.years()) store.space(y).texture = typeof v === 'string' ? v : (v[y] || store.space(y).texture); };
+const snap = () => JSON.stringify({ items: room.scene.items, wall: R().wall, floor: R().floor, tex: texMap() }, (k, v) => typeof v === 'number' ? Math.round(v * 2) / 2 : v);
 function histReset() { hist.stack = [snap()]; hist.i = 0; updHist(); }
 function histCheck() {
   clearTimeout(hist.t);
@@ -201,7 +206,7 @@ function histGo(d) {
   const j = hist.i + d; if (j < 0 || j >= hist.stack.length) return;
   clearTimeout(hist.t);
   hist.i = j; const st = JSON.parse(hist.stack[j]), sc = room.scene;
-  R().wall = st.wall; R().floor = st.floor;
+  R().wall = st.wall; R().floor = st.floor; if (st.tex) { setTexAll(st.tex); sc.invalidate(); }
   sc.sel = null; sc.setItems(st.items); sc.bgCache = null; tone(); renderDock(null);
   // 되돌린 상태가 자리 잡으며 숫자가 조금 달라져도 새 단계로 치지 않게
   setTimeout(() => { if (room.editing && hist.i === j) hist.stack[j] = snap(); }, 700);
@@ -219,7 +224,7 @@ export function enterRoomEdit() {
   if (room.editing || room.unlocking || document.body.classList.contains('editing')) return;
   room.editing = true;
   const sc = room.scene;
-  backup = JSON.stringify({ items: R().items, wall: R().wall, floor: R().floor });
+  backup = JSON.stringify({ items: R().items, wall: R().wall, floor: R().floor, tex: texMap() });
   sc.setItems(JSON.parse(JSON.stringify(R().items)));
   sc.editing = true; sc.sel = null;
   roomBars = homeBars(home.el);
@@ -244,7 +249,8 @@ function exitRoomEdit(save) {
   document.removeEventListener('pointerup', onEditInput, true); document.removeEventListener('change', onEditInput, true);
   clearTimeout(hist.t); hist.stack = []; hist.i = -1;
   if (save) { R().items = sc.items; toast('방을 저장했어요'); }
-  else { const b = JSON.parse(backup); R().wall = b.wall; R().floor = b.floor; }
+  else { const b = JSON.parse(backup); R().wall = b.wall; R().floor = b.floor; if (b.tex) { setTexAll(b.tex); sc.invalidate(); } }
+  store.emit('space'); // 질감이 바뀌었을 수 있어 병 그림도 새로
   sc.editing = false; sc.sel = null; sc.bgCache = null;
   sc.setItems(R().items);
   store.save();
@@ -294,9 +300,15 @@ function renderDock(sel) {
         h('button', { class: 'act', onclick: () => { sc.removeItem(sel); renderDock(null); } }, icon('box'), sel.ref ? '보관함으로' : '치우기'))));
     return;
   }
-  const tabs = [...CATS, ['jars', '내 병'], ['bg', '벽지, 바닥']];
+  const tabs = [...CATS, ['jars', '내 병'], ['bg', '벽지, 바닥'], ['tex', '질감']];
   const body = h('div', { class: 'cat-grid' });
-  if (tab === 'bg') {
+  if (tab === 'tex') {
+    // 질감: 방이 열리면 여기서 (내 공간의 모든 병, 보드판, 방에 같이)
+    body.className = 'bg-pick';
+    body.append(h('div', { class: 'dock-sub' }, '질감'), segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), store.space(YEAR()).texture, v => {
+      trackTexture(v); setTexAll(v); sc.invalidate(); sc.bgCache = null; store.save();
+    }));
+  } else if (tab === 'bg') {
     body.className = 'bg-pick';
     body.append(h('div', { class: 'dock-sub' }, '벽지'), h('div', { class: 'swatch-row' }, ...WALLS.map(w => {
       const open = isOpen(w.need);
@@ -322,7 +334,7 @@ function renderDock(sel) {
   }
   dock.append(h('div', { class: 'dock-inner' },
     h('div', { class: 'room-tabs', role: 'tablist' }, ...tabs.map(([k, n]) => h('button', { class: 'chip' + (tab === k ? ' on' : ''), role: 'tab', onclick: () => { tab = k; renderDock(null); } }, n))),
-    h('p', { class: 'muted small' }, tab === 'bg' ? '벽지와 바닥은 저장을 눌러야 그대로 남아요.' : '눌러서 방에 놓고, 끌어서 옮겨요. 병, 소품은 놓은 곳 아래 가구 위에 얹혀요.' + tierHint()),
+    h('p', { class: 'muted small' }, tab === 'tex' ? '병, 보드판, 마음에 입히는 그림 느낌이에요. 내 공간 전체에 같이 바뀌고, 저장을 눌러야 그대로 남아요.' : tab === 'bg' ? '벽지와 바닥은 저장을 눌러야 그대로 남아요.' : '눌러서 방에 놓고, 끌어서 옮겨요. 병, 소품은 놓은 곳 아래 가구 위에 얹혀요.' + tierHint()),
     body));
 }
 function tierHint() {

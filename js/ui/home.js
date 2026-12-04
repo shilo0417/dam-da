@@ -16,7 +16,7 @@ import { drawThumb } from '../art/thumb.js';
 import { tutorialEvent } from './tutorial.js';
 import { noticePopup } from './notice.js';
 import { room, mountRoom, setView, playUnlock, onTier, enterRoomEdit, updateHead } from './room.js';
-import { checkRoom, fillProgress } from '../store.js';
+import { checkRoom, fillProgress, selectContainer } from '../store.js';
 
 export const home = { scene: null, el: null, year: YEAR() };
 
@@ -85,7 +85,7 @@ export function mountHome(root) {
 function fabAdd() {
   if (room.view === 'room' && room.scene) {
     const sp = store.space(YEAR());
-    const it = room.scene.itemFor(sp.mode === 'board' ? { year: YEAR(), board: true } : { year: YEAR(), jarId: sp.jars[sp.jars.length - 1].id });
+    const it = room.scene.itemFor({ year: YEAR(), jarId: sp.activeJar });
     setView('jar', { it });
     setTimeout(() => openAdd(), 380);
     return;
@@ -131,12 +131,12 @@ function renderShelf() {
   const shelf = $('#shelf'); if (!shelf) return;
   const sp = store.space(home.year);
   shelf.innerHTML = '';
-  if (sp.mode !== 'jar' || sp.jars.length < 2) { shelf.hidden = true; return; }
+  if (sp.jars.length < 2) { shelf.hidden = true; return; }
   shelf.hidden = false;
   const els = store.elementsOf(home.year);
   sp.jars.forEach((j, i) => {
     const c = h('canvas', { class: 'shelf-jar' });
-    const b = h('button', { class: 'shelf-btn' + (j.id === sp.activeJar ? ' on' : ''), 'aria-label': `${i + 1}번째 병`, onclick: () => { sp.activeJar = j.id; store.save(); refreshHome('space'); } }, c, h('span', {}, i + 1));
+    const b = h('button', { class: 'shelf-btn' + (j.id === sp.activeJar ? ' on' : ''), 'aria-label': `${i + 1}번째 ${j.kind === 'board' ? '보드판' : '병'}`, onclick: () => { if (isEditing()) beforeChange(); selectContainer(sp, j.id); store.save(); refreshHome('space'); if (isEditing()) onSelect(null); } }, c, h('span', {}, i + 1));
     shelf.append(b);
     requestAnimationFrame(() => drawThumb(c, sp, els.filter(e => e.jarId === j.id), { jarId: j.id, dark: store.state.settings.theme === 'dark' }));
   });

@@ -1,6 +1,6 @@
 // 편집 모드: 배치·꾸미기, 실행 취소/다시 실행, 복사·붙여넣기·잘라내기·복제. 저장해야 반영됨.
 import { h, $, uid, clamp } from '../util.js';
-import { store, history, YEAR, touch, fillProgress } from '../store.js';
+import { store, history, YEAR, touch, fillProgress, newContainer, selectContainer, jarReal, FILL } from '../store.js';
 import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind } from '../palette.js';
 import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut, homeBars, barsBack } from './kit.js';
 import { home, refreshHome } from './home.js';
@@ -116,6 +116,8 @@ function change(fn, { rebuildScene = false } = {}) {
 
 function renderDock() {
   if (!dock) return;
+  // 위 막대 이름도 지금 칸에 맞춰 (병 ↔ 보드판을 바꾸면 같이)
+  const lbl = bar && bar.querySelector('.edit-label'); if (lbl) lbl.textContent = store.space(home.year).mode === 'board' ? '보드판 꾸미기' : '병 꾸미기';
   dock.innerHTML = '';
   const id = home.scene.selected;
   const el = id && store.state.elements[id];
@@ -205,12 +207,44 @@ function duplicate(el, n) {
   toast(`빈자리 ${n}개를 만들었어요. 마음을 담을 때 채울 수 있어요`);
 }
 
+// ---------- 칸(병, 보드판) 만들기, 치우기 ----------
+const kindWord = k => k === 'board' ? '보드판' : '병';
+function addContainer(kind) {
+  change(() => {
+    const s2 = store.space(home.year);
+    // 같은 종류로 마지막에 쓰던 모양을 이어서 (처음이면 메이슨 자, 코르크 보드)
+    const like = [...s2.jars].reverse().find(j => j.kind === kind) || { kind, skin: kind === 'board' ? 'cork' : 'mason', board: { w: 1 } };
+    const j = newContainer(s2, like);
+    selectContainer(s2, j.id);
+  }, { rebuildScene: true });
+  toast(`새 ${kindWord(kind)}을 놓았어요. 이제 마음이 여기에 담겨요`);
+}
+// 마음이 하나도 없는 칸만 치움 (실행 취소로 되돌릴 수 있음)
+function removeEmpty() {
+  const w = kindWord(store.space(home.year).mode);
+  change(() => {
+    const s2 = store.space(home.year), id = s2.activeJar;
+    s2.jars = s2.jars.filter(j => j.id !== id);
+    selectContainer(s2, s2.jars[s2.jars.length - 1].id);
+    const room = store.state.room; if (room && room.items) room.items = room.items.filter(i => !(i.ref && i.ref.year === home.year && i.ref.jarId === id));
+  }, { rebuildScene: true });
+  toast(`빈 ${w}을 치웠어요`);
+}
+// 질감 탐험가: 질감 다섯 가지를 하나씩 모두 눌러 봐야 (몇 번 바꿨는지가 아니라). 앱을 껐다 켜도 이어서 셈
+export function trackTexture(v) {
+  const st = store.state, seen = st.stats.textures || (st.stats.textures = []);
+  if (!seen.includes(v)) { seen.push(v); store.save(); }
+  if (Object.keys(TEXTURES).every(t => seen.includes(t))) unlock('textures');
+}
 // ---------- 공간 꾸미기 (선택 없음) ----------
 function spacePanel() {
   const sp = store.space(home.year);
   const setSp = (patch, rebuildScene = true) => change(() => Object.assign(store.space(home.year), patch), { rebuildScene });
   const kinds = KIND_ORDER.filter(k => KINDS[k].modes.includes(sp.mode));
-  const els = store.elementsOf(home.year);
+  // 칸마다 따로 꾸밈: '모든 마음 한꺼번에'도 지금 보고 있는 병(보드판)의 마음만
+  const els = store.elementsOf(home.year).filter(e => e.jarId === sp.activeJar);
+  const word = sp.mode === 'board' ? '보드판' : '병';
+  const roomOpen = !!store.state.room.unlocked;
   const boardSkins = Object.entries(BOARD_SKINS).filter(([k, v]) => !v.locked || has(v.locked));
   const bgImgCtl = h('div', { class: 'stack' },
     h('div', { class: 'img-pick' },
@@ -233,21 +267,28 @@ function spacePanel() {
   const boardW = sp.mode === 'board' ? h('input', { type: 'range', min: 0.6, max: 2, step: 0.05, value: sp.board.w || 1, class: 'range', 'aria-label': '보드판 너비' }) : null;
   if (boardW) boardW.addEventListener('change', () => setSp({ board: { ...sp.board, w: +boardW.value } }));
   const pasteHere = clip && clip.cut ? h('div', { class: 'clip-note' }, '잘라 낸 마음이 있어요.',
-    h('button', { class: 'btn small primary', onclick: () => change(() => { const e = store.state.elements[clip.cut]; if (e) { const old = sp.jars.find(j => j.id === e.jarId); if (old) delete old.layout[e.id]; e.jarId = sp.activeJar; } clip = null; }, { rebuildScene: true }) }, '이 병에 붙여넣기'),
+    h('button', { class: 'btn small primary', onclick: () => change(() => { const e = store.state.elements[clip.cut]; if (e) { const old = sp.jars.find(j => j.id === e.jarId); if (old) { delete old.layout[e.id]; if (old.board) delete old.board.layout[e.id]; } e.jarId = sp.activeJar; } clip = null; }, { rebuildScene: true }) }, sp.mode === 'board' ? '이 보드판에 붙여넣기' : '이 병에 붙여넣기'),
     h('button', { class: 'btn small ghost', onclick: () => { clip = null; renderDock(); } }, '취소')) : null;
   return h('div', { class: 'dock-inner' },
     h('div', { class: 'dock-head' }, h('div', { class: 'dock-title' }, sp.mode === 'board' ? '보드판 꾸미기' : '병 꾸미기'), h('span', { class: 'muted small' }, '마음을 누르면 하나씩 꾸밀 수 있어요')),
     pasteHere,
-    row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => setSp({ mode: v }))),
-    sp.mode === 'jar' ? row('병', segmented(Object.entries(JAR_SKINS).map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; s2.jars.forEach(j => { j.layout = {}; }); }, { rebuildScene: true })))
-      : row('보드판', segmented(boardSkins.map(([k, v]) => [k, v.name]), sp.boardSkin, v => setSp({ boardSkin: v }))),
-    row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => {
-      // 질감 탐험가: 질감 다섯 가지를 하나씩 모두 눌러 봐야 (몇 번 바꿨는지가 아니라). 앱을 껐다 켜도 이어서 셈
-      const st = store.state, seen = st.stats.textures || (st.stats.textures = []);
-      if (!seen.includes(v)) { seen.push(v); store.save(); }
-      if (Object.keys(TEXTURES).every(t => seen.includes(t))) unlock('textures');
-      setSp({ texture: v });
+    // 새 칸 만들기: 지금 칸이 무엇이든 병, 보드판 중 골라서. 치우기: 마음이 남아 있으면 한 번 더 확인하고 다른 칸으로 옮김
+    row('칸', h('div', { class: 'btn-row' },
+      h('button', { class: 'btn small', onclick: () => addContainer('jar') }, '새 병'),
+      h('button', { class: 'btn small', onclick: () => addContainer('board') }, '새 보드판'),
+      sp.jars.length > 1 && !store.elementsOf(home.year).some(e => e.jarId === sp.activeJar) ? h('button', { class: 'btn small ghost', onclick: () => removeEmpty() }, `빈 ${word} 치우기`) : null)),
+    // 병과 보드판 사이를 오갈 때는 한 번 물어봄 (병끼리, 보드판끼리는 그냥 바뀜)
+    row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => {
+      if (v === sp.mode) return;
+      const msg = v === 'board'
+        ? ['보드판으로 바꿀까요?', '보드판은 압정으로 꽂는 곳이라 구슬, 사탕, 물고기한테는 조금 낯선 동네예요. 사탕은 봉지 끝을 꽂아서 매달리고, 물고기는... 숨을 참고 버텨 볼 거예요. 영 어색하면 마음을 별이나 포스트잇으로 바꿔 주세요.', '그래도 바꿀래요', '병에 둘래요']
+        : ['병으로 바꿀까요?', '보드판에 하나하나 예쁘게 붙여 둔 마음들이 병 속으로 와르르 쏟아져요. 병에서는 다들 제멋대로 굴러다닐 거예요. 붙여 둔 자리는 다시 보드판으로 돌아오면 볼 수 있어요.', '와르르 넣을래요', '보드판에 둘래요'];
+      confirmBox(msg[1], { title: msg[0], ok: msg[2], cancel: msg[3] }).then(ok => { if (ok) setSp({ mode: v }); else renderDock(); });
     })),
+    sp.mode === 'jar' ? row('병', segmented(Object.entries(JAR_SKINS).map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; const a = s2.jars.find(j => j.id === s2.activeJar); if (a) a.layout = {}; }, { rebuildScene: true })))
+      : row('보드판', segmented(boardSkins.map(([k, v]) => [k, v.name]), sp.boardSkin, v => setSp({ boardSkin: v }))),
+    // 질감은 내 공간 전체 설정: 방이 열리면 방 꾸미기에서 (여기선 뺌)
+    roomOpen ? null : row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => { trackTexture(v); setSp({ texture: v }); })),
     row('표정', toggle(sp.face, v => setSp({ face: v }), '표정')),
     // 바탕색은 앱 설정으로 옮김 (설정 > 배경 색). 편집은 남에게 보여 주는 꾸밈만
     // 배경 이미지는 '내 방'이 생기면서 메뉴에서 뺌 (내 사진은 액자에). 저장된 값은 지우지 않음

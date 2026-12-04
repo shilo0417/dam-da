@@ -2,11 +2,11 @@
 import { W, H, jarGeom, drawJarBack, drawJarFront, drawJarShadow, drawLid, drawBoard, drawPin, drawTape, boardRect, boardContentW, pointInPoly } from '../art/containers.js';
 import { getSprite, paperColor } from '../art/sprites.js';
 import { elementRadius } from '../art/elements.js';
-import { displayKind } from '../palette.js';
+import { displayKind, boardStick } from '../palette.js';
 import { JarSim } from './jarsim.js';
 import { Season } from './season.js';
 import { getImage } from '../images.js';
-import { store } from '../store.js';
+import { store, normSpace, selectContainer } from '../store.js';
 import { FILL } from '../config.js';
 import { clamp, vibrate } from '../util.js';
 import * as sfx from '../audio.js';
@@ -47,10 +47,13 @@ export class SpaceScene {
   setData(space, els, { dropAll = false } = {}) {
     this.space = space;
     this.allEls = els;
+    normSpace(space);
     this.els = this.owner ? els : els.filter(e => !e.empty);
     if (this.privacy === 'jar') this.els = [];
     const mode = space.mode;
-    const jarKey = mode === 'jar' ? space.jarSkin + ':' + space.activeJar : 'board';
+    // 보드판도 칸마다 따로: 지금 칸에 담긴 마음만
+    if (mode === 'board') this.els = this.els.filter(e => e.jarId === space.activeJar);
+    const jarKey = mode === 'jar' ? space.jarSkin + ':' + space.activeJar : 'board:' + space.activeJar;
     if (mode !== this.mode || this.jarKey !== jarKey) {
       if (this.sim) { this.sim.destroy(); this.sim = null; }
       this.mode = mode; this.jarKey = jarKey;
@@ -98,7 +101,7 @@ export class SpaceScene {
     if (this.owner) store.save();
   }
 
-  setJar(id) { if (!this.space) return; this.space.activeJar = id; this.setData(this.space, this.allEls || this.els); }
+  setJar(id) { if (!this.space) return; selectContainer(this.space, id); this.setData(this.space, this.allEls || this.els); }
 
   // ---------- 화면 크기 ----------
   resize() {
@@ -392,10 +395,10 @@ export class SpaceScene {
       if (it.body) { x = it.body.position.x; y = it.body.position.y; a = it.body.angle; } else { x = it.x; y = it.y; a = 0; }
       kind = it.kind;
     } else {
-      const L = this.space.board.layout[el.id]; x = L.x; y = L.y; a = L.a || 0; kind = displayKind(el.kind, 'board');
+      const L = this.space.board.layout[el.id]; x = L.x; y = L.y; kind = displayKind(el.kind, 'board'); a = (L.a || 0) + (boardStick(kind).rot || 0);
     }
     const s = this.toScreen(x, y);
-    const fishFlip = kind === 'fish' ? (this.sim.fish.get(el.id).dir > 0 ? -1 : 1) : 1;
+    const fishFlip = kind === 'fish' && this.mode === 'jar' ? (this.sim.fish.get(el.id).dir > 0 ? -1 : 1) : 1;
     return { x: s.x, y: s.y, r: elementRadius(el) * this.scale, a, kind, flip: fishFlip };
   }
   openTap(el) {
@@ -553,9 +556,9 @@ export class SpaceScene {
       const lay = sp.board.layout;
       for (const e of this.els) {
         const L = lay[e.id]; if (!L) continue;
-        const kind = displayKind(e.kind, 'board');
+        const kind = displayKind(e.kind, 'board'), st = boardStick(kind);
         const o = this.board.offsets.get(e.id);
-        const pinY = L.y - elementRadius(e) * (kind === 'postit' ? 0.85 : 0.55);
+        const pinY = L.y - elementRadius(e) * st.pin;
         ctx.save();
         // 압정을 축으로 흔들림
         ctx.translate(L.x + (o ? o.dx * 0.3 : 0), pinY + (o ? o.dy * 0.3 : 0));
@@ -564,9 +567,9 @@ export class SpaceScene {
         if (e.id !== this.hidden) {
           ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.10)'; ctx.translate(2, 3);
           ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(0, 0, elementRadius(e) * 0.8, 0, 6.28); ctx.fill(); ctx.restore();
-          this.drawItem(ctx, e, kind, 0, 0, 0, px, boil, 0);
+          this.drawItem(ctx, e, kind, 0, 0, st.rot || 0, px, boil, 0, st.xeyes);
           ctx.translate(0, -(L.y - pinY));
-          if (kind === 'postit') drawTape(ctx, elementRadius(e) * 1.1); else drawPin(ctx, sp.boardSkin, '#F7848E', sp.texture);
+          if (st.tape) drawTape(ctx, elementRadius(e) * (kind === 'postit' ? 1.1 : 0.9)); else drawPin(ctx, sp.boardSkin, '#F7848E', sp.texture);
         }
         ctx.restore();
         if (this.edit && this.selected === e.id) this.drawSelect(ctx, L.x, L.y, elementRadius(e) * 1.15, now);
@@ -587,9 +590,9 @@ export class SpaceScene {
     ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 6.28); ctx.stroke(); ctx.restore();
   }
 
-  drawItem(ctx, el, kind, x, y, a, px, boil, dim) {
+  drawItem(ctx, el, kind, x, y, a, px, boil, dim, xeyes) {
     if (el.id === this.hidden) return;
-    const spr = getSprite(el, kind, px, this.spriteOpts({ variant: boil, dim }));
+    const spr = getSprite(el, kind, px, this.spriteOpts({ variant: boil, dim, xeyes }));
     ctx.save(); ctx.translate(x, y); ctx.rotate(a);
     if (el.empty) ctx.globalAlpha = 0.42;
     const s = spr.ext * 2;

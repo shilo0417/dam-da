@@ -2,8 +2,9 @@
 import { W, H, jarGeom, jarBounds, drawJarBack, drawJarFront, drawLid, drawBoard, drawPin, drawTape, boardRect, pointInPoly } from './containers.js';
 import { getSprite } from './sprites.js';
 import { elementRadius } from './elements.js';
-import { displayKind } from '../palette.js';
+import { displayKind, boardStick } from '../palette.js';
 import { rng } from '../util.js';
+import { containerSpace } from '../store.js';
 
 export function packJar(g, els) {
   const pos = {};
@@ -50,6 +51,8 @@ export function drawThumb(canvas, space, els, { privacy = 'all', dark = false, j
   const w = canvas.clientWidth || 100, hgt = canvas.clientHeight || 140;
   canvas.width = w * dpr; canvas.height = hgt * dpr;
   const ctx = canvas.getContext('2d');
+  // 칸마다 종류가 달라서, 보여 줄 칸을 먼저 고르고 그 칸의 모양으로 그림
+  if (space.jars) { const j = pickJar(space, els, jarId); space = containerSpace(space, j); jarId = j.id; }
   const view = containerView(space);
   const sc = Math.min(w / view.w, hgt / view.h);
   ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ((w - view.w * sc) / 2 - view.x * sc), dpr * ((hgt - view.h * sc) / 2 - view.y * sc));
@@ -58,7 +61,7 @@ export function drawThumb(canvas, space, els, { privacy = 'all', dark = false, j
 
 // 월드 좌표(360×600)로 병·보드판과 내용물을 그림. px = 월드 1당 실제 픽셀
 export function paintContainer(ctx, space, els, px, { privacy = 'all', dark = false, jarId = null } = {}) {
-  const show = privacy === 'jar' || privacy === 'private' ? [] : els.filter(e => !e.empty);
+  let show = privacy === 'jar' || privacy === 'private' ? [] : els.filter(e => !e.empty);
   const o = { texture: space.texture, face: space.face, locked: privacy === 'shape', noText: true };
   if (space.mode === 'jar') {
     const g = jarGeom(space.jarSkin);
@@ -80,17 +83,19 @@ export function paintContainer(ctx, space, els, px, { privacy = 'all', dark = fa
     const rect = boardRect(space.board.h || 1, space.board.w || 1);
     drawBoard(ctx, space.boardSkin, rect, space.texture, {});
     const lay = { ...space.board.layout };
+    const bj = jarId || space.activeJar;
+    if (bj) show = show.filter(e => e.jarId === bj);
     const missing = show.filter(e => !lay[e.id]);
     const cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(missing.length))));
     missing.forEach((e, i) => { lay[e.id] = { x: W / 2 - (cols * 70) / 2 + 35 + (i % cols) * 70, y: rect.y + 46 + Math.floor(i / cols) * 70, a: ((i % 5) - 2) * 0.05 }; });
     for (const e of show) {
       const L = lay[e.id]; if (!L) continue;
-      const kind = displayKind(e.kind, 'board');
-      const spr = getSprite(e, kind, px, o);
+      const kind = displayKind(e.kind, 'board'), st = boardStick(kind);
+      const spr = getSprite(e, kind, px, { ...o, xeyes: st.xeyes });
       ctx.save(); ctx.translate(L.x, L.y); ctx.rotate(L.a || 0);
-      ctx.drawImage(spr, -spr.ext, -spr.ext, spr.ext * 2, spr.ext * 2);
-      ctx.translate(0, -elementRadius(e) * (kind === 'postit' ? 0.85 : 0.55));
-      if (kind === 'postit') drawTape(ctx, 24); else drawPin(ctx, space.boardSkin);
+      ctx.save(); ctx.rotate(st.rot || 0); ctx.drawImage(spr, -spr.ext, -spr.ext, spr.ext * 2, spr.ext * 2); ctx.restore();
+      ctx.translate(0, -elementRadius(e) * st.pin);
+      if (st.tape) drawTape(ctx, kind === 'postit' ? 24 : 18); else drawPin(ctx, space.boardSkin);
       ctx.restore();
     }
   }

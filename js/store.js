@@ -9,14 +9,57 @@ const listeners = new Set();
 export const YEAR = () => new Date().getFullYear();
 
 function newSpace() {
-  const jarId = uid();
+  const jarId = uid(), board = { h: 1, layout: {} };
   return {
     mode: 'jar', jarSkin: 'mason', boardSkin: 'cork', texture: 'soft', face: true,
     bgColor: '#F7F3EF', bgImg: null,
-    jars: [{ id: jarId, layout: {} }], activeJar: jarId,
-    board: { h: 1, layout: {} },
+    jars: [{ id: jarId, layout: {}, kind: 'jar', skin: 'mason', board }], activeJar: jarId,
+    board,
     updatedAt: Date.now(),
   };
+}
+
+// ---------- 칸(병, 보드판) ----------
+// 한 해 공간에는 칸이 여러 개(jars). 칸마다 따로: kind 'jar' | 'board', skin(메이슨 자/코르크/어항, 코르크/화이트/칠판), 병 속 자리(layout), 보드판(board)
+// 위쪽 값(mode, jarSkin, boardSkin, board)은 '지금 보고 있는 칸'의 값을 그대로 비춘 것 (예전 코드가 그대로 쓰도록)
+export function normSpace(sp) {
+  if (!sp || !sp.jars || !sp.jars.length) return sp;
+  if (!sp.board) sp.board = { h: 1, layout: {} };
+  for (const j of sp.jars) {
+    if (!j.layout) j.layout = {};
+    if (!j.kind) { j.kind = sp.mode === 'board' ? 'board' : 'jar'; j.skin = j.kind === 'board' ? sp.boardSkin : sp.jarSkin; }
+    if (!j.skin) j.skin = j.kind === 'board' ? (sp.boardSkin || 'cork') : (sp.jarSkin || 'mason');
+    if (!j.board) j.board = j.id === sp.activeJar ? sp.board : JSON.parse(JSON.stringify(sp.board));
+  }
+  let a = sp.jars.find(j => j.id === sp.activeJar);
+  if (!a) { a = sp.jars[sp.jars.length - 1]; sp.activeJar = a.id; }
+  // 위쪽 값이 기준: 편집에서 바꾼 것을 지금 칸에 써 넣고, 보드판은 같은 것을 가리키게
+  a.kind = sp.mode === 'board' ? 'board' : 'jar';
+  a.skin = a.kind === 'board' ? sp.boardSkin : sp.jarSkin;
+  a.board = sp.board;
+  return sp;
+}
+// 보고 있는 칸 바꾸기
+export function selectContainer(sp, id) {
+  normSpace(sp);
+  const a = sp.jars.find(j => j.id === id); if (!a) return;
+  sp.activeJar = id; sp.mode = a.kind;
+  if (a.kind === 'board') sp.boardSkin = a.skin; else sp.jarSkin = a.skin;
+  sp.board = a.board;
+}
+// 칸 하나만 그릴 때 쓰는 공간 모양 (방, 선반, 전체 목록 미리보기)
+export function containerSpace(sp, j) {
+  normSpace(sp);
+  if (!j) return sp;
+  return { ...sp, mode: j.kind, jarSkin: j.kind === 'jar' ? j.skin : sp.jarSkin, boardSkin: j.kind === 'board' ? j.skin : sp.boardSkin, board: j.board, activeJar: j.id };
+}
+// 새 칸: 지금 칸과 같은 종류로 (편집의 '새 병/보드판'이나, 지금 칸이 가득 찼을 때)
+export function newContainer(sp, like) {
+  normSpace(sp);
+  const base = like || sp.jars.find(j => j.id === sp.activeJar);
+  const j = { id: uid(), layout: {}, kind: base.kind, skin: base.skin, board: { h: 1, w: base.board && base.board.w, layout: {} } };
+  sp.jars.push(j);
+  return j;
 }
 
 // 내 방: 해가 바뀌어도 이어지는 공간 (병·보드판을 처음 가득 채우면 열림)
@@ -77,7 +120,7 @@ export const store = {
       st.years[year] = sp;
     }
   },
-  space(year = YEAR()) { this.ensureYear(year); return this.state.years[year]; },
+  space(year = YEAR()) { this.ensureYear(year); return normSpace(this.state.years[year]); },
   elementsOf(year = YEAR()) { return Object.values(this.state.elements).filter(e => e.year === year); },
   years() { return Object.keys(this.state.years).map(Number).sort((a, b) => b - a); },
   isReadOnlyYear(year) { return year < YEAR(); },
@@ -124,10 +167,9 @@ export function jarReal(jarId, year = YEAR()) { return store.elementsOf(year).fi
 // 병과 보드판은 똑같이 셈 (둘을 합친 수로 방이 열리고 넓어짐). 도전과제만 따로
 export function fullCounts() {
   let jar = 0, board = 0;
-  for (const [y, sp] of Object.entries(store.state.years)) {
-    const year = +y, cap = capacityOf(sp);
-    if (sp.mode === 'board') board += Math.floor(store.elementsOf(year).filter(e => !e.empty).length / cap);
-    else for (const j of sp.jars) if (jarReal(j.id, year) >= cap) jar++;
+  for (const y of Object.keys(store.state.years)) {
+    const year = +y, sp = store.space(year), cap = FILL;
+    for (const j of sp.jars) if (jarReal(j.id, year) >= cap) { if (j.kind === 'board') board++; else jar++; }
   }
   return { jar, board };
 }
@@ -149,18 +191,18 @@ export function checkRoom() {
 // 지금 병이 얼마나 찼는지 (힌트용)
 export function fillProgress(year = YEAR()) {
   const sp = store.space(year), cap = capacityOf(sp);
-  if (sp.mode === 'board') { const n = store.elementsOf(year).filter(e => !e.empty).length; return { n: n % cap, cap }; }
   const jar = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
   return { n: jarReal(jar.id, year), cap };
 }
 
 // 병이 가득 차면 선반에 새 병
+// 새 마음은 지금 보고 있는 칸에. 그 칸이 가득 찼으면 같은 종류의 새 칸을 만들어서
 export function jarForNew(year = YEAR()) {
   const sp = store.space(year);
-  let jar = sp.jars[sp.jars.length - 1];
-  if (jarLoad(jar.id, year) >= (JAR_CAPACITY[sp.jarSkin] || 40)) {
-    jar = { id: uid(), layout: {} };
-    sp.jars.push(jar);
+  let jar = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
+  if (jarLoad(jar.id, year) >= FILL) {
+    jar = newContainer(sp, jar);
+    selectContainer(sp, jar.id);
     store.emit('newjar');
   }
   return jar;
@@ -175,7 +217,7 @@ export function addElement(data, year = YEAR()) {
   };
   if (data.faceType && data.faceType !== 'auto') el.faceType = data.faceType;
   store.state.elements[el.id] = el;
-  store.space(year).activeJar = jar.id;
+  selectContainer(store.space(year), jar.id);
   touch(year); store.emit('elements');
   if (!el.empty) checkRoom();
   return el;
@@ -201,7 +243,7 @@ export function deleteElement(id) {
   if (!el) return;
   delete store.state.elements[id];
   const sp = store.space(el.year);
-  sp.jars.forEach(j => delete j.layout[id]);
+  sp.jars.forEach(j => { delete j.layout[id]; if (j.board) delete j.board.layout[id]; });
   delete sp.board.layout[id];
   touch(el.year); store.emit('elements');
 }

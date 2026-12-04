@@ -2,7 +2,7 @@
 import { FURNITURE, ROOM_H, FLOOR_Y, ROOM_W1, drawFurniture, drawRoomBg, itemBox, itemSurfaces, itemW, wallIsDark } from '../art/furniture.js';
 import { paintContainer, containerView } from '../art/thumb.js';
 import { boardRect } from '../art/containers.js';
-import { store, ROOM_TIERS } from '../store.js';
+import { store, ROOM_TIERS, containerSpace } from '../store.js';
 import { tilt } from '../tilt.js';
 import { uid, clamp } from '../util.js';
 import * as sfx from '../audio.js';
@@ -26,12 +26,12 @@ export function containersAll(src = MY_ROOM_SRC) {
   const out = [];
   for (const y of src.years().slice().reverse()) {
     const sp = src.space(y);
-    if (sp.mode === 'board') out.push({ key: `${y}:board`, year: y, board: true });
-    else sp.jars.forEach((j, i) => out.push({ key: `${y}:${j.id}`, year: y, jarId: j.id, n: i + 1 }));
+    // 칸마다 병이거나 보드판
+    sp.jars.forEach((j, i) => out.push({ key: `${y}:${j.id}`, year: y, jarId: j.id, n: i + 1, board: j.kind === 'board' }));
   }
   return out;
 }
-export const refKey = r => r.board ? `${r.year}:board` : `${r.year}:${r.jarId}`;
+export const refKey = r => `${r.year}:${r.jarId || 'board'}`;
 
 export class RoomScene {
   constructor(host, opts = {}) {
@@ -56,7 +56,29 @@ export class RoomScene {
   get room() { return this.src.room; }
   get RW() { return roomWidth(this.room.tier); }
 
-  setItems(items) { this.items = items; this.settleAll(true); this.ensureContainers(); this.settleAll(true); this.bgCache = null; }
+  // 칸 하나의 모양(병 종류, 보드판)
+  cspace(ref) { const sp = this.src.space(ref.year); return containerSpace(sp, sp.jars.find(j => j.id === ref.jarId)); }
+  // 예전 방 데이터(그해 보드판 하나 = board: true)를 칸 id로 바꾸고, 칸 종류가 바뀌었으면(병 ↔ 보드판) 방의 물건도 맞춰 바꿈
+  fixRefs() {
+    for (const it of this.items) {
+      if (!it.ref) continue;
+      if (!it.ref.jarId && this.src.hasYear(it.ref.year)) {
+        const sp = this.src.space(it.ref.year), j = sp.jars.find(x => x.kind === 'board') || sp.jars[sp.jars.length - 1];
+        it.ref = { year: it.ref.year, jarId: j.id };
+      }
+      delete it.ref.board;
+      const sp = this.src.hasYear(it.ref.year) ? this.src.space(it.ref.year) : null;
+      const j = sp && sp.jars.find(x => x.id === it.ref.jarId);
+      if (!j) continue;
+      const want = j.kind === 'board' ? 'board' : 'jar';
+      if (it.type !== want) {
+        it.type = want; delete it.parent; delete it.dx;
+        if (want === 'board') { it.x = this.freeWallX(); it.y = 150; }
+        else { const spot = this.freeSpot(it); if (spot) { it.x = spot.x; it.y = spot.y; } else { it.hidden = true; it.x = this.RW / 2; it.y = FLOOR_Y; } }
+      }
+    }
+  }
+  setItems(items) { this.items = items; this.fixRefs(); this.settleAll(true); this.ensureContainers(); this.settleAll(true); this.bgCache = null; }
   invalidate(key) { if (key) { for (const k of this.cache.keys()) if (k.startsWith(key)) this.cache.delete(k); } else this.cache.clear(); }
 
   // 방에 아직 없는 병은 빈 자리에 놓음
@@ -64,7 +86,7 @@ export class RoomScene {
     const have = new Set(this.items.filter(i => i.ref).map(i => refKey(i.ref)));
     for (const c of containersAll(this.src)) {
       if (have.has(c.key)) continue;
-      const ref = c.board ? { year: c.year, board: true } : { year: c.year, jarId: c.jarId };
+      const ref = { year: c.year, jarId: c.jarId };
       const it = { id: uid(), type: c.board ? 'board' : 'jar', ref, s: 1, seed: Math.floor(Math.random() * 999) };
       if (c.board) { it.x = this.freeWallX(); it.y = 150; }
       else {
@@ -103,11 +125,11 @@ export class RoomScene {
   // 아이템 원점 기준 상자
   boxOf(it) {
     const s = it.s || 1;
-    if (it.type === 'jar') { const v = containerView({ mode: 'jar', jarSkin: this.src.space(it.ref.year).jarSkin }), k = JAR_H * s / 540, h = v.h * k, w = v.w * k; return { x: -w / 2, y: -h, w, h }; }
+    if (it.type === 'jar') { const v = containerView({ mode: 'jar', jarSkin: this.cspace(it.ref).jarSkin }), k = JAR_H * s / 540, h = v.h * k, w = v.w * k; return { x: -w / 2, y: -h, w, h }; }
     if (it.type === 'board') { const v = this.boardView(it); const w = BOARD_W * s, h = w * v.h / v.w; return { x: -w / 2, y: 10, w, h: h }; }
     return itemBox(it);
   }
-  boardView(it) { const sp = this.src.space(it.ref.year); const r = boardRect(sp.board.h || 1, sp.board.w || 1); return { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 }; }
+  boardView(it) { const sp = this.cspace(it.ref); const r = boardRect(sp.board.h || 1, sp.board.w || 1); return { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 }; }
 
   surfaces(exclude) {
     const out = [{ y: FLOOR_Y, x0: -1e4, x1: 1e4, owner: null }];
@@ -410,10 +432,11 @@ export class RoomScene {
 
   // 병·보드판 그림 (크기마다 새로 그려서 늘어난 느낌이 없게)
   containerSprite(it) {
-    const sp = this.src.space(it.ref.year);
+    const sp = this.cspace(it.ref);
     const b = this.boxOf(it), px = Math.pow(2, Math.ceil(Math.log2(this.scale * this.dpr) * 4) / 4); // 확대 중 매 프레임 새로 그리지 않게 단계로 (올림: 뿌예지지 않게)
     const els = this.src.elementsOf(it.ref.year);
-    const sig = els.length + ':' + els.reduce((a, e) => a + (e.createdAt || 0) % 9973, 0);
+    const lay = sp.mode === 'board' ? sp.board.layout : {};
+    const sig = els.length + ':' + els.reduce((a, e) => a + (e.createdAt || 0) % 9973, 0) + ':' + sp.mode + ':' + Object.values(lay).reduce((a, L) => a + Math.round(L.x * 3 + L.y * 7 + (L.a || 0) * 100), 0) + ':' + (sp.board.h || 1) + (sp.board.w || 1) + els.map(e => e.kind[0] + e.color[0]).join('');
     const key = refKey(it.ref) + '|' + Math.round(b.w * px) + '|' + sp.texture + sp.jarSkin + sp.boardSkin + sp.face + '|' + sig;
     let c = this.cache.get(key);
     if (c) return c;
@@ -424,7 +447,7 @@ export class RoomScene {
     const x = c.getContext('2d'), sc = c.width / view.w;
     x.setTransform(sc, 0, 0, sc, -view.x * sc, -view.y * sc);
     const space = it.type === 'board' ? { ...sp, mode: 'board' } : { ...sp, mode: 'jar' };
-    paintContainer(x, space, it.type === 'board' ? els : els.filter(e => e.jarId === it.ref.jarId), sc, { jarId: it.ref.jarId, dark: false });
+    paintContainer(x, space, els.filter(e => e.jarId === it.ref.jarId), sc, { jarId: it.ref.jarId, dark: false });
     this.cache.set(key, c);
     return c;
   }
@@ -520,7 +543,7 @@ export class RoomScene {
   }
   refAlive(ref) {
     if (!this.src.hasYear(ref.year)) return false; const sp = this.src.space(ref.year);
-    return ref.board ? sp.mode === 'board' : sp.mode === 'jar' && sp.jars.some(j => j.id === ref.jarId);
+    return sp.jars.some(j => j.id === ref.jarId);
   }
 
   hitTest(x, y) {

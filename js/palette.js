@@ -26,7 +26,18 @@ export const KIND_ORDER = ['star', 'marble', 'candy', 'fish', 'postit'];
 
 // 지금 배경 방식에서 보여줄 모양 (허용 안 되는 모양은 종이 별로 보여줌)
 export function displayKind(kind, mode) {
+  // 병에서 보드판으로 옮긴 구슬·사탕·물고기는 그 모양 그대로 어떻게든 붙어 있음 (boardStick). 새로 담을 땐 보드판엔 별·포스트잇만
+  if (mode === 'board' && STUCK.includes(kind)) return kind;
   return KINDS[kind] && KINDS[kind].modes.includes(mode) ? kind : 'star';
+}
+export const STUCK = ['marble', 'candy', 'fish'];
+// 보드판에 붙는 방법: 사탕은 봉지 한쪽 끝을 압정으로, 물고기는 X 눈을 하고 압정에, 구슬은 테이프로
+export function boardStick(kind) {
+  if (kind === 'candy') return { rot: Math.PI / 2, pin: 1.22 };
+  if (kind === 'fish') return { rot: -0.12, pin: 0.42, xeyes: true };
+  if (kind === 'marble') return { tape: true, pin: 0.7 };
+  if (kind === 'postit') return { tape: true, pin: 0.85 };
+  return { pin: 0.55 };
 }
 
 export const JAR_SKINS = {
