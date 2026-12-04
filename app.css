@@ -389,7 +389,7 @@ html.layered .home { scale: .965; filter: brightness(.96); }
 .tut-block { position: fixed; pointer-events: auto; }
 /* 안내 중에 뜬 도전과제는 안내 말풍선과 겹치지 않게 아래쪽에, 안내보다 위에 */
 html.tut-on .ach-pop { z-index: 120; } /* 안내 말풍선은 도전과제 알림 아래로 비켜 앉음 (tutorial.js) */
-.tut-hole { position: absolute; border-radius: 20px; box-shadow: 0 0 0 9999px rgba(30, 25, 35, .45); transition: all .25s; border: 2.5px dashed #fff; }
+.tut-hole { position: absolute; border-radius: 20px; box-shadow: 0 0 0 9999px rgba(30, 25, 35, .45); transition: opacity .25s; will-change: left, top, width, height; border: 2.5px dashed #fff; }
 .tut-tip { position: absolute; left: 16px; right: 16px; max-width: 420px; margin: 0 auto; background: var(--card); border: 2px solid var(--ink); border-radius: 18px; padding: 12px 14px; pointer-events: auto; box-shadow: var(--shadow); }
 .tut-tip p { margin: 0 0 8px; }
 .tut-btns { display: flex; justify-content: space-between; align-items: center; }
