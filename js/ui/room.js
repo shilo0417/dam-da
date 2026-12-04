@@ -3,7 +3,7 @@ import { h, $ } from '../util.js';
 import { store, fullCount, fullCounts, ROOM_TIERS, capacityOf, YEAR } from '../store.js';
 import { RoomScene, refKey, containersAll } from '../scene/room.js';
 import { FURNITURE, CATS, WALLS, FLOORS, drawFurniture, itemBox, wallIsDark, FLOOR_Y } from '../art/furniture.js';
-import { icon, toast, confirmBox, segmented, dockSheet, dockIn, dockOut } from './kit.js';
+import { icon, toast, confirmBox, segmented, dockSheet, dockIn, dockOut, homeBars, barsBack } from './kit.js';
 import { unlock } from '../ach.js';
 import { home, refreshHome } from './home.js';
 import { startTour } from './tutorial.js';
@@ -180,7 +180,7 @@ export function onTier(tier) {
 }
 
 // ── 방 꾸미기 ─────────────────────────────────────────────
-let bar = null, dock = null, dockCard = null, tab = 'furn', backup = null;
+let bar = null, dock = null, dockCard = null, tab = 'furn', backup = null, roomBars = {};
 // 방 꾸미기 실행 취소/다시 실행: 손을 뗀 뒤 방 상태(가구 자리·크기·모양, 벽지, 바닥)가 바뀌었으면 한 단계로 기록.
 // 저장하거나 취소할 때까지 유지 (병 꾸미기와 같은 방식)
 const hist = { stack: [], i: -1, t: 0 };
@@ -222,6 +222,7 @@ export function enterRoomEdit() {
   backup = JSON.stringify({ items: R().items, wall: R().wall, floor: R().floor });
   sc.setItems(JSON.parse(JSON.stringify(R().items)));
   sc.editing = true; sc.sel = null;
+  roomBars = homeBars(home.el);
   document.body.classList.add('editing', 'room-editing');
   bar = h('div', { class: 'edit-bar' },
     h('button', { class: 'btn ghost small', onclick: () => exitRoomEdit(false) }, '취소'),
@@ -233,7 +234,7 @@ export function enterRoomEdit() {
   const ds = dockSheet(); dock = ds.body; dockCard = ds.card; dockCard.classList.add('room-dock');
   home.el.append(bar, dockCard);
   renderDock(null);
-  dockIn(dockCard, bar);
+  dockIn(dockCard, bar, roomBars);
   histReset(); setTimeout(() => { if (room.editing && hist.stack.length === 1) hist.stack[0] = snap(); }, 700); // 처음 상태 (소품이 자리 잡은 뒤로 다듬음)
   document.addEventListener('pointerup', onEditInput, true); document.addEventListener('change', onEditInput, true);
 }
@@ -247,8 +248,8 @@ function exitRoomEdit(save) {
   sc.editing = false; sc.sel = null; sc.bgCache = null;
   sc.setItems(R().items);
   store.save();
-  dockOut(dockCard, bar); bar = dock = dockCard = null; room.editing = false;
-  document.body.classList.remove('editing', 'room-editing');
+  dockOut(dockCard, bar, () => { if (!room.editing) { document.body.classList.remove('editing', 'room-editing'); barsBack(home.el); } }, roomBars);
+  bar = dock = dockCard = null; room.editing = false;
   tone();
 }
 

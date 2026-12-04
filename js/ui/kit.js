@@ -245,22 +245,60 @@ export function dockSheet() {
   };
   grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
   grip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.style.maxHeight = ''; set(!card.classList.contains('collapsed')); } });
+  // 안의 내용이 바뀌어(가구 고르기 ↔ 고른 가구 설정 등) 카드 높이가 달라지면, 툭 바뀌지 않고 위아래로 스르르 이어지게
+  let lastH = 0, anim = null, first = true;
+  const ro = new ResizeObserver(() => { if (!anim) lastH = card.offsetHeight; });
+  ro.observe(card);
+  new MutationObserver(() => {
+    if (first) { first = false; lastH = card.offsetHeight; return; }
+    if (!card.isConnected || reduceMotion() || wide() || card.classList.contains('dragging') || card.classList.contains('collapsed')) { lastH = card.offsetHeight; return; }
+    const from = lastH, to = card.offsetHeight;
+    if (!from || Math.abs(from - to) < 2) { lastH = to; return; } // 같은 화면을 값만 바꿔 다시 그린 경우는 그대로
+    // 다른 내용으로 바뀜: 새 내용은 살짝 떠오르며 나타남
+    for (const c of body.children) c.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    if (anim) anim.cancel();
+    anim = card.animate([{ height: from + 'px', maxHeight: 'none' }, { height: to + 'px', maxHeight: 'none' }], { duration: 340, easing: 'cubic-bezier(.25,.9,.3,1.02)' });
+    anim.onfinish = anim.oncancel = () => { anim = null; lastH = card.offsetHeight; };
+    lastH = to;
+  }).observe(body, { childList: true });
   return { card, body, collapse: set };
 }
 // 편집 창 열고 닫기: 아래에서 카드가 올라오고(병·방이 같이 부드럽게 작아짐), 닫을 땐 내려감. 위 막대는 위에서 내려옴
 const wide = () => innerWidth >= 900;
-export function dockIn(card, bar) {
+// 편집 들어가기 전에 재 둠: 홈의 위 줄(이름)과 아래 버튼 줄 높이. 편집 창이 이 높이에서 시작하고 이 높이로 돌아오면
+// 가운데 병·방 칸 크기가 툭 바뀌지 않고 이어짐
+export function homeBars(root) {
+  const hd = root.querySelector('.home-head'), bb = root.querySelector('.bottom-bar');
+  return { head: hd ? hd.offsetHeight : 0, base: bb ? bb.offsetHeight : 0 };
+}
+export function dockIn(card, bar, from = {}) {
   if (reduceMotion()) return;
   const H = card.offsetHeight;
   if (wide()) card.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.05)' });
-  else card.animate([{ maxHeight: '0px', transform: 'translateY(24px)' }, { maxHeight: H + 'px', transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
-  if (bar) bar.animate([{ transform: 'translateY(-100%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,.9,.3,1)' });
+  else {
+    card.animate([{ height: (from.base || 0) + 'px', maxHeight: 'none' }, { height: H + 'px', maxHeight: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
+    for (const c of card.children) c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], { duration: 460 });
+  }
+  if (bar) {
+    const BH = bar.offsetHeight;
+    bar.animate([{ height: (from.head || BH) + 'px', opacity: 0 }, { height: BH + 'px', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1)' });
+  }
 }
-export function dockOut(card, bar, done) {
+// 닫기: 카드가 아래 버튼 줄 높이까지 내려가고(위 막대는 이름 줄 높이로) 그 순간 홈 화면으로 바뀜 → 칸 크기가 그대로 이어짐
+// 홈의 이름 줄·아래 버튼 줄이 다시 나타날 때 살짝 서서히
+export function barsBack(root) {
+  if (reduceMotion()) return;
+  for (const el of root.querySelectorAll('.home-head, .bottom-bar')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+}
+export function dockOut(card, bar, done, to = {}) {
   if (reduceMotion() || !card || !card.isConnected) { if (bar) bar.remove(); if (card) card.remove(); done && done(); return; }
-  const H = card.offsetHeight;
-  const a = wide() ? card.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 260, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' })
-    : card.animate([{ maxHeight: H + 'px' }, { maxHeight: '0px', transform: 'translateY(16px)' }], { duration: 280, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' });
-  if (bar) bar.animate([{ opacity: 1 }, { transform: 'translateY(-100%)', opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  const H = card.offsetHeight, dur = 300;
+  let a;
+  if (wide()) a = card.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 260, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' });
+  else {
+    a = card.animate([{ height: H + 'px', maxHeight: 'none' }, { height: (to.base || 0) + 'px', maxHeight: 'none' }], { duration: dur, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' });
+    for (const c of card.children) c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * 0.6, fill: 'forwards' });
+  }
+  if (bar) { const BH = bar.offsetHeight; bar.animate([{ height: BH + 'px', opacity: 1 }, { height: (to.head || BH) + 'px', opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }); }
   a.onfinish = () => { if (bar) bar.remove(); card.remove(); done && done(); };
 }

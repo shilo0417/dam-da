@@ -123,6 +123,8 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     }
     scene = new SpaceScene(host, {
       owner: false, privacy: ownPast ? 'all' : m.privacy, bleed: layer.el,
+      // 방을 보고 있는 동안(병 칸이 숨어 있을 때)은 병을 멈춰 둠: 안 보이는 병에서 떨어지는 소리·기울기 소리가 나지 않게
+      covered: () => host.classList.contains('off'),
       onAchieve: key => unlock(key),
       onTap: (el, info, done) => openZoom(el, info, { texture: m.space.texture, face: m.space.face, locked: !ownPast && m.privacy === 'shape', onClose: done, reduce: st.settings.reduceMotion }),
     });

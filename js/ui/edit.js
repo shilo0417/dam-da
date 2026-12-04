@@ -2,7 +2,7 @@
 import { h, $, uid, clamp } from '../util.js';
 import { store, history, YEAR, touch, fillProgress } from '../store.js';
 import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind } from '../palette.js';
-import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut } from './kit.js';
+import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut, homeBars, barsBack } from './kit.js';
 import { home, refreshHome } from './home.js';
 import { kindIcon, openEditRecord, deleteRecord } from './add.js';
 import { pickImage } from './images.js';
@@ -22,6 +22,7 @@ function roomGate(make) {
 }
 let clip = null; // {style} | {cut: id}
 
+let bars = {};
 export const isEditing = () => editing;
 
 export function enterEdit() {
@@ -31,6 +32,7 @@ export function enterEdit() {
   tutorialEvent('edit');
   history.begin(home.year);
   home.scene.edit = true; home.scene.selected = null;
+  bars = homeBars(home.el); // 편집 창이 아래 버튼 줄 높이에서 시작해 거기로 돌아오게
   document.body.classList.add('editing');
   bar = h('div', { class: 'edit-bar' },
     h('button', { class: 'btn ghost small', onclick: () => cancelEdit() }, '취소'),
@@ -44,7 +46,7 @@ export function enterEdit() {
   home.el.append(bar, dockCard);
   renderDock();
   updHist();
-  dockIn(dockCard, bar);
+  dockIn(dockCard, bar, bars);
 }
 
 export function beforeChange() {
@@ -96,8 +98,9 @@ export async function cancelEdit() {
 function exit() {
   editing = false; clip = null;
   home.scene.edit = false; home.scene.selected = null;
-  document.body.classList.remove('editing');
-  dockOut(dockCard, bar); bar = dock = dockCard = null;
+  // 카드가 아래 버튼 줄 높이까지 내려간 뒤에 홈 화면으로 (병 칸 크기가 툭 바뀌지 않게)
+  dockOut(dockCard, bar, () => { if (!editing) { document.body.classList.remove('editing'); barsBack(home.el); } }, bars);
+  bar = dock = dockCard = null;
   refreshHome('space');
 }
 
