@@ -15,8 +15,8 @@ const STEPS = [
   { sel: '#btnRecords', text: '목록과 달력으로\n지금까지 담은 선행을 모아 봐요.', next: true, delay: 350 },
   { sel: '#btnInbox', text: '다른 사람이 보낸 응원 메시지는\n여기 메시지함으로 와요.', next: true },
   { sel: '#btnSettings', text: '화면 모드·글씨체·소리 같은 설정은\n여기에서 바꿔요.', next: true },
-  { sel: '#btnCommunity > *', all: true, text: '전체 목록에서\n다른 사람의 공간에 놀러 갈 수 있어요.', next: true },
-  { sel: '#btnEdit > *', all: true, text: '편집에서는 모양·색·크기·이미지를 꾸미고,\n끌어서 자리를 바꿀 수 있어요.', next: true },
+  { sel: '#btnCommunity > *', all: true, square: true, text: '전체 목록에서\n다른 사람의 공간에 놀러 갈 수 있어요.', next: true },
+  { sel: '#btnEdit > *', all: true, square: true, text: '편집에서는 모양·색·크기·이미지를 꾸미고,\n끌어서 자리를 바꿀 수 있어요.', next: true },
   { special: 'a2hs' },
   { special: 'tilt' },
 ];
@@ -51,6 +51,11 @@ function next() {
 function show(s) {
   ov = h('div', { class: 'tut' });
   const hole = h('div', { class: 'tut-hole' });
+  // 안내 중에는 다른 곳을 누를 수 없게 막음. '다음'으로 넘기는 단계는 강조한 곳도 보기만(누르면 엉뚱한 화면이 열리니까),
+  // 직접 해 보는 단계(+ 누르기, 모양 고르기 등)는 강조한 곳만 눌림
+  const blocks = [0, 1, 2, 3].map(() => h('div', { class: 'tut-block' }));
+  const blockAll = !!s.next;
+  ov.append(...blocks);
   const tip = h('div', { class: 'tut-tip' }, h('p', {}, s.text),
     h('div', { class: 'tut-btns' },
       h('button', { class: 'btn tiny ghost', onclick: () => { cur = steps.length; cleanup(); finish(); } }, '건너뛰기'),
@@ -63,7 +68,9 @@ function show(s) {
     const tipH = tip.offsetHeight || 90;
     const below = r && s.place !== 'top' && r.bottom + tipH + 32 < vh;
     const above = r && s.place !== 'top' && r.top > tipH + 32;
-    tip.style.top = below ? r.bottom + 16 + 'px' : above ? '' : 'calc(12px + var(--safe-t))';
+    // 위에 도전과제 알림이 떠 있으면 그 아래로 비켜 앉음 (겹치지 않게)
+    const ach = document.querySelector('.ach-pop.on'), achB = ach ? ach.getBoundingClientRect().bottom + 8 : 0;
+    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t))');
     tip.style.bottom = !below && above ? vh - r.top + 16 + 'px' : '';
     const reserve = !below && !above ? tip.getBoundingClientRect().bottom + 10 : 0;
     document.documentElement.style.setProperty('--tut-reserve', reserve + 'px');
@@ -74,6 +81,10 @@ function show(s) {
     if (!els.length) { hole.style.opacity = 0; placeTip(null); raf = requestAnimationFrame(place); return; }
     const rs = els.map(e => e.getBoundingClientRect());
     const r = { left: Math.min(...rs.map(x => x.left)), top: Math.min(...rs.map(x => x.top)), right: Math.max(...rs.map(x => x.right)), bottom: Math.max(...rs.map(x => x.bottom)) };
+    if (s.square) { // 아이콘+글자 버튼은 정사각형으로 (전체 목록·편집이 같은 모양)
+      const w = r.right - r.left, hh = r.bottom - r.top, d = Math.max(w, hh), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      r.left = cx - d / 2; r.right = cx + d / 2; r.top = cy - d / 2; r.bottom = cy + d / 2;
+    }
     const pad = 8;
     // 동심 곡률: 구멍의 모서리 = 대상의 모서리 + 여백 (곡선이 나란히 이어지게)
     // 가변 곡률(squircle)은 그대로 더하면 1~4px 어긋나서 여백 × 1.8을 더함 (계산상 오차 0.5px 이하)
@@ -83,6 +94,10 @@ function show(s) {
     }));
     const hw = r.right - r.left + pad * 2, hh = r.bottom - r.top + pad * 2;
     const shape = els.length === 1 ? getComputedStyle(els[0]).getPropertyValue('corner-shape') : '';
+    // 막는 판 네 장: 구멍 둘레 (모두 막는 단계는 한 장이 화면 전체)
+    const L = r.left - pad, T = r.top - pad, Rr = L + hw, Bt = T + hh, VW = innerWidth, VH = innerHeight;
+    const rects = blockAll ? [[0, 0, VW, VH], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] : [[0, 0, VW, Math.max(0, T)], [0, Bt, VW, Math.max(0, VH - Bt)], [0, T, Math.max(0, L), hh], [Rr, T, Math.max(0, VW - Rr), hh]];
+    rects.forEach(([x, y, w, ht], i) => Object.assign(blocks[i].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: ht + 'px' }));
     Object.assign(hole.style, { opacity: 1, left: r.left - pad + 'px', top: r.top - pad + 'px', width: hw + 'px', height: hh + 'px', borderRadius: Math.min(radius + pad * (shape.trim() === 'squircle' ? 1.8 : 1), hw / 2, hh / 2) + 'px' });
     if (shape) hole.style.setProperty('corner-shape', shape);
     placeTip(r);

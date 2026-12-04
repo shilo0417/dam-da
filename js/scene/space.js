@@ -428,7 +428,8 @@ export class SpaceScene {
   checkSpill() {
     if (this.space.jarSkin !== 'bowl' && !(this.sim.lid && this.sim.lid.state !== 'on')) return;
     const { n, total } = this.sim.outsideCount();
-    if (total >= 3 && n === total && !this.spilled) { this.spilled = true; this.opts.onAchieve && this.opts.onAchieve('spill'); }
+    // 어항을 쏟으면 '대참사', 뚜껑을 딴 병에서 모두 꺼내면 '파괴신'
+    if (total >= 3 && n === total && !this.spilled) { this.spilled = true; this.opts.onAchieve && this.opts.onAchieve(this.space.jarSkin === 'bowl' ? 'spill' : 'destroyer'); }
   }
 
   stepBoard(dt) {

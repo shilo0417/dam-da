@@ -10,7 +10,7 @@ import { startTilt, needsPermission, tilt } from './tilt.js';
 import { currentSeason } from './scene/season.js';
 import { unlock } from './ach.js';
 import { invalidateSprites } from './art/sprites.js';
-import { setInkDark } from './art/elements.js';
+import { setInkDark, loadTextures } from './art/elements.js';
 import { setContainerInk } from './art/containers.js';
 import { VERSION } from './version.js';
 
@@ -44,6 +44,7 @@ import { syncTheme, watchTheme } from './theme.js';
 async function boot() {
   loadFontCss('gowun'); loadFontCss('jua');
   initMotion();
+  loadTextures(() => invalidateSprites());
   await store.load();
   if (!store.state.settings.themeMode) store.state.settings.themeMode = store.state.settings.theme || 'light';
   syncTheme();

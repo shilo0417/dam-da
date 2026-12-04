@@ -1,6 +1,7 @@
 // 로그인 연결 전 체험용 데모 회원. 서버 연결 후에는 실제 회원 목록으로 바뀝니다.
 import { rng, ymd, givenName } from './util.js';
-import { PALETTE } from './palette.js';
+import { PALETTE, KINDS } from './palette.js';
+import { FILL } from './config.js';
 import { store, YEAR } from './store.js';
 
 const NAMES = ['김하늘', '이서준', '박지민', '최유나', '정다은', '강민호', '윤소희', '장예린', '임도윤', '한지우', '오세린', '남궁선', '신아영', '권태양'];
@@ -50,7 +51,8 @@ export function demoMembers() {
   cache = NAMES.map((name, i) => {
     const R = rng('member' + i);
     const style = SPACE_STYLES[i % SPACE_STYLES.length];
-    const count = i === 9 ? 0 : 3 + Math.floor(R() * (i % 3 === 0 ? 34 : 18));
+    // 데모 회원도 한 병 분량(FILL)을 넘지 않게
+    const count = i === 9 ? 0 : Math.min(FILL, 3 + Math.floor(R() * (i % 3 === 0 ? 34 : 18)));
     const jarId = 'j' + i;
     const els = [];
     for (let k = 0; k < count; k++) {
@@ -60,7 +62,8 @@ export function demoMembers() {
       const kind = style.kinds[Math.floor(R() * style.kinds.length)];
       els.push({
         id: `m${i}e${k}`, kind, color: PALETTE[Math.floor(R() * 11)].id, size: R() > 0.85 ? 'l' : R() > 0.8 ? 's' : 'm',
-        img: null, title: d[0], body: d[1], date: ymd(date), createdAt: date.getTime(), year, jarId, empty: false,
+        // 제목은 모양마다 정해진 글자 수까지만 (사용자와 같은 규칙)
+        img: null, title: [...d[0]].slice(0, (KINDS[kind] || KINDS.star).titleLen).join(''), body: d[1], date: ymd(date), createdAt: date.getTime(), year, jarId, empty: false,
       });
     }
     const space = {

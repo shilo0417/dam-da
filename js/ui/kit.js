@@ -52,7 +52,10 @@ export function sheet(content, { onClose, cls = '', title } = {}) {
   back.addEventListener('click', () => layer.close());
   // 아래로 끌어서 닫기
   let sy = null;
-  panel.querySelector('.sheet-grip').addEventListener('pointerdown', e => { sy = e.clientY; panel.setPointerCapture(e.pointerId); });
+  // 끌어내려 닫기: 손잡이뿐 아니라 제목 줄까지 잡을 수 있게 (좁으면 잘못 눌리기 쉬움)
+  const startDrag = e => { if (e.target.closest('button, input, textarea, a')) return; sy = e.clientY; panel.setPointerCapture(e.pointerId); };
+  panel.querySelector('.sheet-grip').addEventListener('pointerdown', startDrag);
+  const ttl = panel.querySelector('.sheet-title'); if (ttl) { ttl.style.touchAction = 'none'; ttl.addEventListener('pointerdown', startDrag); }
   panel.addEventListener('pointermove', e => { if (sy == null) return; const d = Math.max(0, e.clientY - sy); panel.style.transform = `translateY(${d}px)`; });
   panel.addEventListener('pointerup', e => { if (sy == null) return; const d = e.clientY - sy; sy = null; panel.style.transform = ''; if (d > 90) layer.close(); });
   return layer;

@@ -116,6 +116,62 @@ export function shapePath(ctx, kind, r, s, amp) {
 }
 
 // ---------- 질감 ----------
+// 수채: 실제 물감 얼룩 이미지(흑백 → 투명도) 12장을 요소 모양 안에 입혀 진짜 번진 느낌을 냄. 불러오기 전에는 코드로 흉내
+// 크레파스도 실제 문지른 덩어리 6장. 둘 다 흰색+투명도만 담은 작은 이미지(합쳐서 약 210KB)
+const WATER_TEX = [], CRAYON_TEX = [];
+export function loadTextures(onReady) {
+  const sets = [[WATER_TEX, 'water', 12], [CRAYON_TEX, 'crayon', 6]];
+  let left = 18;
+  for (const [arr, dir, n] of sets) for (let i = 0; i < n; i++) {
+    const im = new Image();
+    im.onload = () => { arr[i] = im; if (--left === 0) onReady && onReady(); };
+    im.onerror = () => { if (--left === 0) onReady && onReady(); };
+    im.src = `tex/${dir}/${i}.png`;
+  }
+}
+const tintCache = new Map();
+function tinted(i, color, set = WATER_TEX) {
+  const key = (set === WATER_TEX ? 'w' : 'c') + i + color; let c = tintCache.get(key);
+  if (c) return c;
+  const im = set[i]; c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+  if (tintCache.size > 120) tintCache.clear();
+  tintCache.set(key, c); return c;
+}
+function crayonTex(ctx, kind, r, s, base, amp) {
+  if (CRAYON_TEX.filter(Boolean).length < 6) return false;
+  const i = Math.floor(s.R() * 6), a = (s.R() - 0.5) * 0.6, dark = shade(base, -0.1);
+  // 바탕: 밝게 한 겹 (크레파스가 덜 묻은 틈으로 비침)
+  ctx.save(); shapePath(ctx, kind, r * 0.97, s, amp); ctx.clip();
+  ctx.fillStyle = mix(base, '#ffffff', 0.38); ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
+  ctx.rotate(a); ctx.drawImage(tinted(i, base, CRAYON_TEX), -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+  ctx.rotate(0.5); ctx.globalAlpha = 0.45; ctx.drawImage(tinted((i + 3) % 6, dark, CRAYON_TEX), -r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
+  ctx.restore();
+  // 가장자리: 살짝 넘치게 거칠게
+  ctx.save(); shapePath(ctx, kind, r * 1.05, s, amp); ctx.clip();
+  shapePath(ctx, kind, r * 0.93, s, amp); ctx.rect(r * 3, -r * 3, -r * 6, r * 6); ctx.clip('evenodd');
+  ctx.globalAlpha = 0.7; ctx.rotate(a); ctx.drawImage(tinted(i, dark, CRAYON_TEX), -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+  ctx.restore(); ctx.globalAlpha = 1;
+  return true;
+}
+function waterTex(ctx, kind, r, s, base, amp) {
+  const ready = WATER_TEX.filter(Boolean); if (ready.length < 12) return false;
+  const i = Math.floor(s.R() * 12), j = (i + 1 + Math.floor(s.R() * 11)) % 12, a1 = s.R() * 6.28, a2 = s.R() * 6.28;
+  const light = mix(base, '#ffffff', 0.35);
+  // 가장자리 번짐: 모양보다 살짝 넓은 범위에 옅게
+  ctx.save(); shapePath(ctx, kind, r * 1.13, s, amp); ctx.clip();
+  ctx.globalAlpha = 0.45; ctx.rotate(a1); ctx.drawImage(tinted(i, base), -r * 1.35, -r * 1.35, r * 2.7, r * 2.7);
+  ctx.restore();
+  // 몸통: 옅은 바탕 + 얼룩 두 장 겹침
+  ctx.save(); shapePath(ctx, kind, r, s, amp); ctx.clip();
+  ctx.fillStyle = light; ctx.globalAlpha = 0.8; ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
+  ctx.globalAlpha = 0.9; ctx.rotate(a1); ctx.drawImage(tinted(i, base), -r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
+  ctx.rotate(a2 - a1); ctx.globalAlpha = 0.35; ctx.drawImage(tinted(j, shade(base, -0.06)), -r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  return true;
+}
+
 function grain(ctx, r, s, color, n, alpha) {
   ctx.fillStyle = color;
   for (let i = 0; i < n; i++) {
@@ -140,6 +196,18 @@ function paintBase(ctx, kind, r, s, base, texture, paper) {
     // 매끈: 한 가지 색으로 납작하게 (볼터치는 표정에서 같은 색 진하게)
     shapePath(ctx, kind, r, s, amp);
     ctx.fillStyle = base; ctx.fill();
+  } else if (texture === 'water' && kind === 'postit') {
+    // 포스트잇은 네모난 종이라 물감이 밖으로 번지지 않게 모양 안에서만
+    ctx.save(); shapePath(ctx, kind, r, s, amp); ctx.clip();
+    paintBase(ctx, 'marble', r * 1.25, s, base, 'water', paper);
+    ctx.restore();
+  } else if (texture === 'marker' && kind === 'postit') {
+    ctx.save(); shapePath(ctx, kind, r, s, amp); ctx.clip();
+    ctx.fillStyle = mix(base, '#ffffff', 0.1); ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
+    paintBase(ctx, 'marble', r * 1.25, s, base, 'marker', paper);
+    ctx.restore();
+  } else if (texture === 'water' && waterTex(ctx, kind, r, s, base, amp)) {
+    // (진짜 물감 얼룩 이미지로 칠함)
   } else if (texture === 'water') {
     // 수채: 붓으로 문지른 결이 그대로 보이고, 가장자리는 보송하게 번져 흐트러짐 (진한 테 없이 옅고 맑게)
     const light = mix(base, '#ffffff', 0.3), mid = mix(base, '#ffffff', 0.12), deep = shade(base, -0.04);
@@ -182,6 +250,8 @@ function paintBase(ctx, kind, r, s, base, texture, paper) {
     ctx.restore();
     ctx.globalAlpha = 1;
     ctx.save(); shapePath(ctx, kind, r * 1.05, s, amp); ctx.clip(); grain(ctx, r, s, shade(base, -0.2), 50, 0.08); ctx.restore();
+  } else if (texture === 'marker' && kind !== 'postit' && crayonTex(ctx, kind, r, s, base, amp)) {
+    // (실제 크레파스 덩어리 이미지로 칠함)
   } else if (texture === 'marker') {
     // 크레용: 한 방향으로 촘촘히 칠한 결 + 종이 요철에 걸리지 않아 하얗게 남은 점들 + 거칠고 진한 가장자리
     const wax = mix(base, '#ffffff', 0.1), dark = shade(base, -0.12);

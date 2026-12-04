@@ -231,6 +231,19 @@ export class JarSim {
     }
     const steps = dt > 17 ? 2 : 1;
     for (let i = 0; i < steps; i++) Engine.update(this.engine, Math.min(dt / steps, 16.66));
+    // 화면 밖으로 튕겨 나가지 않게: 아주 세게 부딪혀 바깥 벽을 뚫은 요소·뚜껑은 화면 안쪽 가장자리로 되돌림
+    const v = this.view;
+    if (v) {
+      const { Body } = M();
+      const keep = (b, r) => {
+        const p = b.position; let x = p.x, y = p.y, out = false;
+        if (x < v.x0 + r) { x = v.x0 + r; out = true; } else if (x > v.x1 - r) { x = v.x1 - r; out = true; }
+        if (y < v.y0 + r) { y = v.y0 + r; out = true; } else if (y > Math.max(v.y1, this.g.floor + 30) - r) { y = Math.max(v.y1, this.g.floor + 30) - r; out = true; }
+        if (out) { Body.setPosition(b, { x, y }); Body.setVelocity(b, { x: b.velocity.x * -0.3, y: b.velocity.y * -0.3 }); }
+      };
+      for (const it of this.items.values()) if (it.body) keep(it.body, it.r * 0.6);
+      if (this.lid && this.lid.body) keep(this.lid.body, Math.min(this.lid.w, this.lid.h) * 0.5);
+    }
     this.stepFish(dt);
   }
 

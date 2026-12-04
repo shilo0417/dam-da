@@ -26,7 +26,7 @@ export function showOnboarding(root) {
           h('button', { class: 'btn primary wide', onclick: step2 }, '체험으로 시작하기')));
       const demo = demoJar();
       requestAnimationFrame(() => {
-        scene = new SpaceScene(c, { owner: false, onTap: (el, info, done) => done && done() });
+        scene = new SpaceScene(c, { owner: false, bleed: wrap, onTap: (el, info, done) => done && done() }); // 그림은 첫 화면 전체에 (칸 밖으로 나가도 잘리지 않게)
         scene.setData(demo.space, demo.els);
       });
       tilt.force = true;
