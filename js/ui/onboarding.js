@@ -4,6 +4,7 @@ import { store, setMe } from '../store.js';
 import { SpaceScene } from '../scene/space.js';
 import { tilt, startTilt, requestTilt, needsPermission } from '../tilt.js';
 import { uid } from '../util.js';
+import { icon, backGuard } from './kit.js';
 
 export function showOnboarding(root) {
   return new Promise(resolve => {
@@ -21,6 +22,11 @@ export function showOnboarding(root) {
       wrap.addEventListener('animationend', e => { if (e.target === wrap) fin(); }, { once: true });
       setTimeout(() => { if (old.isConnected) fin(); }, 900);
     };
+    // 뒤로: 화면 왼쪽 위 ‹, 안드로이드 뒤로가기도 같게 (모임 → 첫 화면, 이름 → 모임)
+    const guards = [];
+    const pushBack = fn => guards.push(backGuard(() => { guards.pop(); fn(); }));
+    const popBack = () => { const g = guards.pop(); if (g && g.active) g.release(); };
+    const backBtn = fn => h('button', { class: 'icon-btn onboard-back', 'aria-label': '뒤로', onclick: () => { popBack(); fn(); } }, icon('back'));
     let scene = null;
     const endScene = () => { if (scene) { scene.destroy(); scene = null; } tilt.force = false; };
     const step1 = () => {
@@ -47,11 +53,14 @@ export function showOnboarding(root) {
         wrap.addEventListener('pointerup', once);
       }
     };
-    const step2 = ev => {
+    const toStep1 = () => { go('back-in'); step1(); };
+    const toStep2 = () => { go('back-in'); step2(null, true); };
+    const step2 = (ev, back) => {
       endScene();
-      go('reveal', ev);
+      if (!back) { go('reveal', ev); pushBack(toStep1); } // 이름에서 돌아온 거면 첫 화면으로 가는 뒤로는 이미 걸려 있음
       const code = h('input', { class: 'field', placeholder: '초대 코드 (체험 버전은 비워도 돼요)', 'aria-label': '초대 코드', value: (location.hash.match(/join=([\w-]+)/) || [])[1] || '' });
       wrap.append(
+        backBtn(toStep1),
         h('h2', { class: 'onboard-h2' }, '어느 모임에 들어갈까요?'),
         h('button', { class: 'server-card on' }, h('b', {}, st.server.name), h('small', {}, '체험용 모임')),
         h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '초대 코드'), code),
@@ -59,7 +68,7 @@ export function showOnboarding(root) {
       // 동그랗게 퍼지는 동안 옛 화면의 병이 멈춰 보이지 않게, 퍼지는 화면 안은 처음부터 완성된 상태
     };
     const step3 = () => {
-      go('stack-in');
+      go('stack-in'); pushBack(toStep2);
       const name = h('input', { class: 'field', placeholder: '예: 김하늘', 'aria-label': '이름', autocomplete: 'name' });
       const nick = h('input', { class: 'field', placeholder: '다른 사람에게 보이는 이름', 'aria-label': '표시 이름', maxlength: 10 });
       let touched = false;
@@ -67,6 +76,7 @@ export function showOnboarding(root) {
       nick.addEventListener('input', () => { touched = true; });
       const err = h('p', { class: 'form-err', role: 'alert' });
       wrap.append(
+        backBtn(toStep2),
         h('h2', { class: 'onboard-h2' }, '이름을 알려 주세요'),
         h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '이름'), name),
         h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '표시 이름'), nick),
@@ -76,6 +86,7 @@ export function showOnboarding(root) {
           if (!name.value.trim()) { err.textContent = '이름을 써 주세요.'; name.focus(); return; }
           setMe(name.value.trim(), nick.value.trim() || givenName(name.value));
           store.saveNow();
+          while (guards.length) popBack();
           wrap.classList.add('leaving');
           setTimeout(() => { wrap.remove(); resolve(); }, 250);
         } }, '시작하기'));

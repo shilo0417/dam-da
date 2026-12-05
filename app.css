@@ -396,6 +396,7 @@ html.tut-on .ach-pop { z-index: 120; } /* 안내 말풍선은 도전과제 알�
 .tut-tip p { margin: 0 0 8px; }
 .tut-btns { display: flex; justify-content: space-between; align-items: center; }
 .tut-step { font-size: .8em; color: var(--ink2); }
+.tut-right { display: flex; align-items: center; gap: 10px; }
 
 /* ---------- 넓은 화면 (패드·펼친 폴더블) ---------- */
 
@@ -683,6 +684,52 @@ html.tut-on .home .notice { visibility: hidden; }
 /* 칸 목록 안의 빈 안내: 목록 칸 하나가 아니라 가로 전체, 글자는 가운데 */
 .cat-grid > .wide-note { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; text-align: center; min-height: calc(120px * var(--sp)); margin: 0; padding: calc(18px * var(--sp)) calc(16px * var(--sp)); line-height: 1.6; }
 .nowrap { white-space: nowrap; }
+
+/* 담기 창: 오류는 '담기' 버튼 바로 위, 제목 글자 수 넘침 안내 */
+.form-foot .form-err { text-align: center; }
+.form-foot .form-err:empty { display: none; }
+.form-foot .form-err:not(:empty) { margin-bottom: 8px; }
+.form-note { margin: 4px 2px 0; font-size: .82em; color: var(--danger); max-height: 0; opacity: 0; overflow: hidden; transition: max-height .25s, opacity .25s; }
+.form-note.on { max-height: 3em; opacity: 1; }
+.counter.over { color: var(--danger); font-weight: 600; }
+@keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.shake { animation: shake .36s ease; }
+
+/* 시트 닫기 버튼 (오른쪽 위) */
+.sheet-x { position: absolute; top: calc(10px * var(--sp)); right: calc(12px * var(--sp)); z-index: 3; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--ink2); display: grid; place-items: center; padding: 0; }
+.sheet-x .ico { width: 22px; height: 22px; }
+.sheet-x::before { content: ''; position: absolute; inset: -4px; }
+html.tut-on .sheet-x { display: none; }
+
+/* 첫 화면 다음 두 화면(모임, 이름)의 뒤로 */
+.onboard-back { position: absolute; left: max(8px, calc((100vw - 472px) / 2 - 44px)); top: calc(10px + var(--safe-t)); z-index: 2; }
+.onboard.back-in { animation: ob-back-in .35s ease both; z-index: 61; }
+@keyframes ob-back-in { from { opacity: 0; transform: translateX(-24px); } }
+
+/* 목록에 줄지어 있는 위험한 버튼(회원 내보내기)은 테두리만. 확인 창의 버튼은 그대로 빨간 바탕 */
+.btn.danger-line { background: transparent; border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); }
+
+/* 작은 버튼도 손가락으로 누르는 영역은 44px 안팎 (겉모양은 그대로) */
+.btn.tiny, .notice-btns .btn { position: relative; }
+.btn.tiny::before, .notice-btns .btn::before { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+.notice-btns { gap: 10px; }
+
+/* 담기 창: 처음 열었을 때 '내용' 칸까지 보이게 (폰은 색을 한 줄로 옆으로 밀기, 낮은 화면은 미리보기 작게) */
+@media (max-width: 559px) {
+  .form-sheet .palette { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44px; overflow-x: auto; scrollbar-width: none; padding: 3px 2px; margin: -3px -2px; overscroll-behavior: contain; }
+  .form-sheet .palette::-webkit-scrollbar { display: none; }
+}
+@media (max-height: 860px) {
+  .form-sheet .form-preview { min-height: 78px; }
+  .form-sheet .form-preview canvas { width: 78px !important; height: 78px !important; }
+}
+
+/* 패드: 모임/이름 화면은 세로 가운데에 조금 크게, 홈 아래 버튼 줄은 병 칸(옆 패널 뺀 영역) 가운데에 */
+.dev-pad .onboard:not(:has(.onboard-main)) { justify-content: center; font-size: calc(18px * var(--fs)); padding-left: max(24px, calc((100vw - 540px) / 2)); padding-right: max(24px, calc((100vw - 540px) / 2)); }
+.dev-pad .onboard:not(:has(.onboard-main)) .onboard-h2 { margin-top: 0; }
+@media (min-width: 900px) {
+  .bottom-bar { max-width: none; margin: 0; --bb: max(18px, calc((100vw - var(--aside-w) - 520px) / 2)); padding-left: var(--bb); padding-right: calc(var(--aside-w) + var(--bb)); }
+}
 
 /* ---------- 가변 곡률: 모서리가 직선에서 곡선으로 서서히 이어지는 둥근 네모 ----------
    알약(999px), 동그라미(50%)만 빼고 둥근 네모는 모두 여기. 같은 반지름이면 더 각져 보여서 반지름을 1.5배로.

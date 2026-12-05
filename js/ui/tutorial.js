@@ -29,8 +29,17 @@ let cur = -1, ov = null, raf = 0, waitTimer = 0, steps = STEPS, active = null; /
 export function startTutorial() {
   const t = store.state.tutorial;
   if (t.done) return;
-  steps = STEPS; cur = -1; next();
+  steps = STEPS;
+  // 중간에 앱을 닫았다 열면 하던 단계부터 (처음부터 다시 하지 않게). 담기 흐름(+ → 모양 → 쓰기) 도중이었으면
+  // 그 흐름의 처음(+)부터, 이미 마음을 담았으면 담기 단계는 건너뜀
+  const has = Object.values(store.state.elements || {}).some(e => !e.empty);
+  let from = Math.max(0, Math.min(t.step || 0, STEPS.length - 1));
+  if (from > 0 && from < 3) from = 0;
+  if (has && from < 3) from = 3;
+  resumed = from > 0;
+  cur = from - 1; next();
 }
+let resumed = false;
 // 다른 안내(내 방 등)도 같은 방식으로
 export function startTour(list) { cleanup(); steps = list; cur = -1; next(); }
 export function restartTutorial() { store.state.tutorial = { done: false, step: 0 }; store.save(); startTutorial(); }
@@ -50,7 +59,11 @@ function next() {
   cur++;
   cleanup();
   if (cur >= steps.length) return finish();
-  const s = steps[cur];
+  let s = steps[cur];
+  if (steps === STEPS) { store.state.tutorial = { done: false, step: cur }; store.save(); }
+  // 다시 열어서 이어 하는 '열어 보기' 단계는 '방금 담은'이 아니라서 말을 바꿈
+  if (resumed && steps === STEPS && cur === 3) s = { ...s, text: '병 속 마음을 톡 눌러 보고,\n다 보면 닫아 주세요.', delay: 600 };
+  resumed = false;
   active = s;
   // 보기만 하는 단계로 넘어갈 때, 안내 도중에 열린 창(마음 고치기 등)이 남아 있으면 닫음
   if (s.next || s.special) document.querySelectorAll('.sheet-wrap .sheet-back').forEach(b => b.click());
@@ -77,7 +90,8 @@ function show(s) {
   const tip = h('div', { class: 'tut-tip' }, h('p', {}, s.text),
     h('div', { class: 'tut-btns' },
       h('button', { class: 'btn tiny ghost', onclick: () => { cur = steps.length; cleanup(); finish(); } }, '건너뛰기'),
-      s.next ? h('button', { class: 'btn tiny primary', onclick: next }, '다음') : h('span', { class: 'tut-step' }, `${cur + 1}/${steps.length}`)));
+      // 단계 숫자는 모든 단계에 ('다음' 단계는 버튼 옆에)
+      h('span', { class: 'tut-right' }, h('span', { class: 'tut-step' }, `${cur + 1}/${steps.length}`), s.next ? h('button', { class: 'btn tiny primary', onclick: next }, '다음') : null)));
   ov.append(hole, tip);
   document.body.append(ov);
   // 말풍선 자리: 대상 아래 → 위 → 화면 맨 위. 맨 위에 둘 때는 시트·편집창이 그만큼 내려가도록 자리를 비워 둠
@@ -159,7 +173,9 @@ function tiltStep() {
   layer = sheet(h('div', { class: 'a2hs' },
     h('p', {}, '폰을 기울이면 병 속 구슬과 별도 함께 기울어져요. 숨겨진 재미도 있어요.'),
     h('p', { class: 'muted small' }, '누워서 볼 때 불편하면 설정에서 "기울기 반응"을 끌 수 있어요.'),
-    h('button', { class: 'btn primary wide', onclick: go }, needsPermission() ? '기울기 허용하기' : '좋아요')), { title: '기울여 보세요', onClose: () => setTimeout(next, 200) });
+    h('button', { class: 'btn primary wide', onclick: go }, needsPermission() ? '기울기 허용하기' : '좋아요'),
+    // 허용하고 싶지 않은 사람도 빠져나갈 길 (나중에 설정에서 켤 수 있음)
+    needsPermission() ? h('button', { class: 'btn ghost wide', onclick: () => layer.close() }, '나중에') : null), { title: '기울여 보세요', onClose: () => setTimeout(next, 200) });
 }
 
 function finish() {

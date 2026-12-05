@@ -200,6 +200,19 @@ export class RoomScene {
   // 아이템이 화면에서 차지하는 사각형 (확대 전환용)
   screenRect(it) { const b = this.boxOf(it), a = this.toScreen(it.x + b.x, it.y + b.y), c = this.toScreen(it.x + b.x + b.w, it.y + b.y + b.h); return { left: a.x, top: a.y, width: c.x - a.x, height: c.y - a.y }; }
   itemFor(ref) { return this.items.find(i => i.ref && refKey(i.ref) === refKey(ref) && !i.hidden); }
+  // 방이 화면보다 넓으면 옆으로 살짝 밀렸다 돌아와서 '옆으로 더 있다'는 걸 알려 줌 (손대면 바로 멈춤)
+  nudge() {
+    const vw = this.w / this.scale, room = this.RW - vw;
+    if (!this.w || room < 24) return;
+    const d = Math.min(70, room), p0 = this.panX, T = 1400, t0 = performance.now();
+    const step = now => {
+      if (this.drag || this.pinch) return;
+      const t = Math.min(1, (now - t0) / T), k = Math.sin(t * Math.PI) * (1 - t * 0.15);
+      this.panX = p0 + d * Math.max(0, k); this.clampPan();
+      if (t < 1) requestAnimationFrame(step); else this.panX = p0;
+    };
+    setTimeout(() => requestAnimationFrame(step), 500);
+  }
   centerOn(it) { if (!it) return; const vw = this.w / this.scale; this.panX = it.x - vw / 2; this.clampPan(); }
 
   start() { if (this.running) return; this.running = true; this.last = performance.now(); const loop = t => { if (!this.running) return; this.step(Math.min(0.05, (t - this.last) / 1000)); this.last = t; this.draw(t); this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); }

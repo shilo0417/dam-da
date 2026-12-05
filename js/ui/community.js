@@ -97,7 +97,7 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     roomHost = h('div', { class: 'room-host visit-room' });
     host.classList.add('off');
     roomBtn = h('button', { class: 'visit-room-back off', onclick: () => showRoom() }, icon('back'), h('span', {}, '방'));
-    stage.append(roomHost, roomBtn);
+    stage.append(roomHost); // 병을 보는 동안 '방으로'는 위쪽 ‹ 하나가 맡음 (뒤로 버튼이 두 개로 보이지 않게)
   }
   let jarG = null; // 남의 병을 보는 동안 뒤로가기 = 왼쪽 위 '방'
   const showRoom = () => {
@@ -113,7 +113,9 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     if (scene) { if (it.ref.jarId) scene.setJar(it.ref.jarId); scene.resize(); }
     host.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
   };
+  const layerEl = () => layer.el;
   const layer = page(ownPast ? `${year}년 내 공간` : `${m.nick}의 공간`, body, { actions, cls: 'visit-page', onClose: () => { scene && scene.destroy(); roomSc && roomSc.destroy(); } });
+  if (hasRoom) layerEl().__onBack = () => { if (jarG) showRoom(); else layer.close(); };
   requestAnimationFrame(() => {
     if (hasRoom) {
       // 남의 방: 그 사람의 방·병으로 그림. 공개 범위가 '병만'이면 병 속 마음은 안 보임
@@ -123,6 +125,7 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
       roomSc.setItems(JSON.parse(JSON.stringify(m.room.items)));
       roomHost.__scene = roomSc; // 점검용
       roomSc.resize(); roomSc.start();
+      if (!openVisit.nudged) { openVisit.nudged = true; roomSc.nudge(); } // 처음 한 번만
     }
     scene = new SpaceScene(host, {
       owner: false, privacy: ownPast ? 'all' : m.privacy, bleed: layer.el,
@@ -150,7 +153,8 @@ function openYears(onPick) {
 }
 
 // ---------- 1:1 메시지 (앱 안에서만 표시, 폰 알림 없음) ----------
-const REPLIES = ['오 좋다! 나도 해 봐야지 😊', '고마워~ 다음 주에 같이 하자!', '헐 그거 나도 봤는데 ㅋㅋ', '좋은 생각이다. 그것도 담아 볼게!', '👍'];
+// 체험용 자동 답장: 어떤 말을 보내도 어색하지 않은 말만
+const REPLIES = ['고마워! 😊', '앗 반가워~', '메시지 잘 받았어!', '헤헤 고마워, 이번 주도 힘내자!', '👍'];
 let openChatId = null;
 
 export function openChat(m) {

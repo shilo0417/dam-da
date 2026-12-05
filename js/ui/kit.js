@@ -35,6 +35,14 @@ function onTouch() {
   stack.forEach(l => { if (!l.pushed) { l.pushed = true; history.pushState({ layer: 1 }, ''); } });
 }
 ['pointerup', 'touchend', 'keydown', 'click'].forEach(t => addEventListener(t, onTouch, true));
+// Esc(패드/PC 키보드): 맨 위 화면 하나 닫기 = 뒤로가기와 같음. 처음 안내 중이거나 홈 화면이면 아무것도 안 함
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.documentElement.classList.contains('tut-on')) return;
+  const top = stack[stack.length - 1];
+  if (!top || top.exit) return;
+  e.preventDefault();
+  if (top.pushed) history.back(); else top.close(true);
+});
 window.addEventListener('popstate', () => {
   if (ignorePop > 0) { ignorePop--; return; }
   const top = stack[stack.length - 1];
@@ -88,7 +96,7 @@ export function page(title, body, { actions = [], onClose, cls = '' } = {}) {
   const layer = pushLayer(el, { onClose });
   el.append(
     h('header', { class: 'page-head' },
-      h('button', { class: 'icon-btn', 'aria-label': '뒤로', onclick: () => layer.close() }, icon('back')),
+      h('button', { class: 'icon-btn', 'aria-label': '뒤로', onclick: () => (el.__onBack ? el.__onBack() : layer.close()) }, icon('back')),
       h('h1', {}, title),
       h('div', { class: 'page-actions' }, actions)),
     h('div', { class: 'page-body' }, body));
@@ -106,6 +114,8 @@ export function sheet(content, { onClose, cls = '', title } = {}) {
   el.append(back, panel);
   const layer = pushLayer(el, { onClose, kind: 'sheet' });
   back.addEventListener('click', () => layer.close());
+  // 닫기 버튼 (끌어내리기, 바깥 누르기를 모르는 사람도 닫을 수 있게). 처음 안내 중에는 숨김
+  panel.prepend(h('button', { class: 'sheet-x', 'aria-label': '닫기', onclick: () => layer.close() }, icon('x')));
   // 아래로 끌기: 손잡이·제목을 잡고 끌거나, 내용을 맨 위까지 올린 상태에서 더 끌어내리면 카드가 손가락을 따라 내려옴.
   // 충분히 내리고 놓으면 닫히고, 덜 내리면 제자리로 통 돌아옴. 처음 안내 중에는 닫히지 않고 늘 제자리로
   // (예전엔 안내 중일 때만 화면 전체가 같이 밀려 내려가 다시 올릴 수 없었고, 평소엔 반대로 안 내려가던 차이를 하나로)

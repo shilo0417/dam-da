@@ -227,7 +227,7 @@ function openAdmin() {
             h('div', {}, h('b', {}, m.name), h('small', {}, ` ${m.nick}`), adm ? h('span', { class: 'badge' }, '모임 관리자') : null),
             h('div', { class: 'row-gap' },
               isApp ? h('button', { class: 'btn tiny', onclick: () => { if (adm) st.server.admins = st.server.admins.filter(x => x !== m.id); else st.server.admins.push(m.id); store.save(); render(); } }, adm ? '관리자 해제' : '관리자 지정') : null,
-              h('button', { class: 'btn tiny danger', onclick: async () => {
+              h('button', { class: 'btn tiny danger-line', onclick: async () => {
                 if (await confirmBox(`${m.name} 님을 정말 내보낼까요? 기록도 함께 지워져요.`, { ok: '내보내기', danger: true })) {
                   st.kicked.push(m.id); st.server.admins = st.server.admins.filter(x => x !== m.id); store.save(); render(); toast(`${m.name} 님을 내보냈어요`);
                 }

@@ -150,8 +150,21 @@ export function openForm(o) {
   dateIn.value = data.date;
   const drawDate = () => { dateIn.textContent = ''; dateIn.append(h('span', {}, prettyDate(dateIn.value || ymd())), icon('cal')); };
   const err = h('p', { class: 'form-err', role: 'alert' });
+  // 제목이 모양의 글자 수를 넘으면 말없이 자르지 않고 알려 줌 (긴 말은 내용 칸으로)
+  const titleNote = h('p', { class: 'form-note' });
+  let noteT = 0;
+  const overTitle = () => {
+    titleNote.textContent = `${KINDS[displayKind(data.kind, sp.mode)].name} 제목은 ${titleMax}자까지예요. 긴 말은 내용에 써 주세요.`;
+    titleNote.classList.add('on'); titleCount.classList.add('over');
+    titleIn.classList.remove('shake'); void titleIn.offsetWidth; titleIn.classList.add('shake');
+    clearTimeout(noteT); noteT = setTimeout(() => { titleNote.classList.remove('on'); titleCount.classList.remove('over'); }, 3200);
+  };
+  let composing = false;
+  titleIn.addEventListener('compositionstart', () => { composing = true; });
+  titleIn.addEventListener('compositionend', () => { composing = false; upd(); });
   const upd = () => {
-    if (chars(titleIn.value).length > titleMax) titleIn.value = chars(titleIn.value).slice(0, titleMax).join('');
+    // 한글을 조합하는 중에는 자르지 않음 (자르면 키보드 입력이 꼬임). 조합이 끝나면 자름
+    if (!composing && chars(titleIn.value).length > titleMax) { titleIn.value = chars(titleIn.value).slice(0, titleMax).join(''); overTitle(); }
     if (chars(bodyIn.value).length > BODY_MAX) bodyIn.value = chars(bodyIn.value).slice(0, BODY_MAX).join('');
     data.title = titleIn.value; data.body = bodyIn.value; data.date = dateIn.value || ymd(); drawDate();
     titleCount.textContent = `${chars(data.title).length}/${titleMax}`;
@@ -166,11 +179,12 @@ export function openForm(o) {
     preview,
     isFill ? null : h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '색'), colors),
     faces && !isFill ? h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '표정'), faces) : null,
-    h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목', titleCount), titleIn),
+    h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목', titleCount), titleIn, titleNote),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용', bodyCount), bodyIn),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '날짜'), dateIn),
     h('p', { class: 'muted small' }, '제목과 내용 중 하나만 써도 돼요.'),
-    err, h('div', { class: 'form-foot' }, submit));
+    // 오류 문구는 늘 보이는 아래 '담기' 버튼 바로 위에 (전에는 창 맨 아래라 화면 밖에 떠서 반응이 없어 보였음)
+    h('div', { class: 'form-foot' }, err, submit));
   drawColors(); upd();
   const layer = sheet(body, { title: isEdit ? '마음 고치기' : isFill ? '빈자리 채우기' : KINDS[o.kind].name + '에 담기', cls: 'form-sheet' });
   tutorialEvent('form');
@@ -178,7 +192,11 @@ export function openForm(o) {
 
   function doSave() {
     upd();
-    if (!data.title.trim() && !data.body.trim()) { err.textContent = '제목이나 내용 중 하나는 써 주세요.'; titleIn.focus(); return; }
+    if (!data.title.trim() && !data.body.trim()) {
+      err.textContent = '제목이나 내용 중 하나는 써 주세요.';
+      submit.classList.remove('shake'); void submit.offsetWidth; submit.classList.add('shake');
+      titleIn.scrollIntoView({ block: 'center', behavior: 'smooth' }); titleIn.focus({ preventScroll: true }); return;
+    }
     if (isEdit) { updateElement(o.editId, { title: data.title.trim(), body: data.body.trim(), date: data.date, color: data.color, faceType: data.faceType === 'auto' ? undefined : data.faceType }); toast('고쳤어요'); }
     else if (isFill) { fillElement(o.fillId, data); unlock('fill'); toast('빈자리를 채웠어요'); }
     else {
