@@ -96,8 +96,8 @@ boot().catch(e => {
   const vv = window.visualViewport; if (!vv) return;
   const root = document.documentElement;
   // --vvh: 지금 실제로 보이는 높이(키보드 위). 시트 칸을 이 높이에 맞추면 [담기]가 키보드 바로 위에 있고 위쪽도 화면 밖으로 안 나감.
-  // 아이패드 사파리는 키보드가 뜨면 화면 고정 요소를 '보이는 영역' 기준으로 그려서 위치 보정(offsetTop)은 쓰지 않음
-  // (보정하면 시트가 그만큼 아래로 밀리고 위쪽에 밝은 띠가 생겼음). --vvt는 참고용으로만 남김
+  // --vvt: 아이패드 사파리가 키보드를 띄우며 보이는 영역을 위로 굴린 만큼. 화면 고정 요소(시트 칸, 안내 말풍선)는 이만큼 내려야
+  // 보이는 영역에 맞음. (밝은 띠 문제는 뒤 어두운 판을 위아래로 넉넉히 덮어서 해결, app.css)
   const upd = () => {
     const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
     root.style.setProperty('--kb', (kb > 80 ? kb : 0) + 'px');

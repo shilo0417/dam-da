@@ -558,9 +558,11 @@ body[data-view="room"] .gather-btn, body.editing .gather-btn { display: none; }
 html.tut-on .zoom-actions { display: none; }
 
 /* 키보드가 올라오면 시트·첫 화면을 키보드 위로 (--kb: main.js) */
-.onboard { bottom: var(--kb, 0px); }
+.onboard { top: var(--vvt, 0px); bottom: var(--kb, 0px); }
 /* 시트는 '지금 보이는 영역'(키보드 위)에 맞춤: 아래는 키보드 바로 위, 위는 화면 위 가장자리를 넘지 않게 (--vvh/--vvt: main.js) */
-.sheet-wrap { top: 0; bottom: auto; height: var(--vvh, 100dvh); }
+/* 아이패드 사파리는 입력칸이 아래쪽에 있으면 키보드를 띄우며 화면(보이는 영역)을 위로 굴림(--vvt). 그만큼 시트 칸도 따라 내려야
+   키보드 바로 위에 붙음 (안 따라가면 시트가 화면 위로 올라가 [담기]만 겨우 보였음). 뒤 어두운 판은 위아래로 넉넉히 덮어서 띠가 안 생김 */
+.sheet-wrap { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh); }
 /* 뒤를 흐리게 덮는 판은 시트와 따로: 키보드가 올라와 시트 칸이 줄어도 화면 전체를 그대로 덮음 (위쪽만 밝게 드러나던 것) */
 .sheet-back { position: fixed; left: 0; right: 0; top: -50vh; bottom: -50vh; }
 .sheet { max-height: min(calc(var(--vvh, 100dvh) * .9), calc(var(--vvh, 100dvh) - var(--safe-t) - 24px), calc(var(--vvh, 100dvh) - var(--tut-reserve, 0px))); overscroll-behavior: contain; }
@@ -716,7 +718,8 @@ html.tut-on .sheet-x { display: none; }
 
 /* 담기 창: 처음 열었을 때 '내용' 칸까지 보이게 (폰은 색을 한 줄로 옆으로 밀기, 낮은 화면은 미리보기 작게) */
 @media (max-width: 559px) {
-  .form-sheet .palette { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44px; overflow-x: auto; scrollbar-width: none; padding: 3px 2px; margin: -3px -2px; overscroll-behavior: contain; }
+  .form-sheet .palette { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44px; overflow-x: auto; scrollbar-width: none; padding: 7px; margin: -7px; overscroll-behavior: contain; scroll-padding: 7px; }
+  /* 고른 색의 바깥 고리(5px)가 옆으로 미는 줄의 가장자리에서 잘리지 않게 줄 안쪽에 여유 7px */
   .form-sheet .palette::-webkit-scrollbar { display: none; }
 }
 @media (max-height: 860px) {
@@ -730,6 +733,9 @@ html.tut-on .sheet-x { display: none; }
 @media (min-width: 900px) {
   .bottom-bar { max-width: none; margin: 0; --bb: max(18px, calc((100vw - var(--aside-w) - 520px) / 2)); padding-left: var(--bb); padding-right: calc(var(--aside-w) + var(--bb)); }
 }
+
+/* 담기 버튼 줄 위로 내용이 스크롤되어 들어갈 때 칼로 자른 듯 끊기지 않게 살짝 흐려지며 사라짐 */
+.form-foot::before { content: ''; position: absolute; left: 0; right: 0; top: -18px; height: 18px; background: linear-gradient(to bottom, transparent, var(--card)); pointer-events: none; }
 
 /* ---------- 가변 곡률: 모서리가 직선에서 곡선으로 서서히 이어지는 둥근 네모 ----------
    알약(999px), 동그라미(50%)만 빼고 둥근 네모는 모두 여기. 같은 반지름이면 더 각져 보여서 반지름을 1.5배로.
@@ -770,9 +776,10 @@ html.tut-on .sheet-x { display: none; }
 .notice-card { border-radius: 27px; }
 .rotate-phone { border-radius: 21px; }
 .dp-day { border-radius: 21px; }
+.zoom-card { border-radius: 9px; }
 @supports (corner-shape: squircle) {
   .notice, .field, .stage, .act, .kind-btn, .clip-note, .sheet, .dialog, .ach-pop, .empty-cell, .rec-item, .cal-day, .empty-note, .font-sample, .ach-item, .code, .warn, .img-cell, .seat-lock, .year-card, .msg, .inbox-item, .server-card, .tut-tip, .edit-dock, .visit-stage,
-  .locked-row, .cat-item, .cat-lock, .preset, .wall-sw, .floor-sw, .notice-card, .visit-room, .room-host, .dp-day, .rotate-phone, .fs-box { corner-shape: squircle; }
+  .locked-row, .cat-item, .cat-lock, .preset, .wall-sw, .floor-sw, .notice-card, .visit-room, .room-host, .dp-day, .rotate-phone, .zoom-card { corner-shape: squircle; }
 }
 /* 사파리 대신 그리기: 원래 배경/테두리/그림자는 숨기고 SVG가 그림 (반지름 0은 SVG 모양이 잘리지 않게) */
 html.sq-poly .sq-on { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; }

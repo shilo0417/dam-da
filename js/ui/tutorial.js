@@ -34,8 +34,8 @@ export function startTutorial() {
   // 그 흐름의 처음(+)부터, 이미 마음을 담았으면 담기 단계는 건너뜀
   const has = Object.values(store.state.elements || {}).some(e => !e.empty);
   let from = Math.max(0, Math.min(t.step || 0, STEPS.length - 1));
-  if (from > 0 && from < 3) from = 0;
-  if (has && from < 3) from = 3;
+  // 이어 하기일 때만 (step > 0). '사용 안내 다시 보기'나 처음 시작은 늘 1단계부터
+  if (from > 0 && from < 3) from = has ? 3 : 0;
   resumed = from > 0;
   cur = from - 1; next();
 }
@@ -102,11 +102,13 @@ function show(s) {
     const above = r && s.place !== 'top' && r.top > tipH + 32;
     // 위에 도전과제 알림이 떠 있으면 그 아래로 비켜 앉음 (겹치지 않게)
     const ach = document.querySelector('.ach-pop.on'), achB = ach ? ach.getBoundingClientRect().bottom + 8 : 0;
-    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t))');
+    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t) + var(--vvt, 0px))'); // 아이패드에서 키보드로 화면이 굴려진 만큼 내림
     tip.style.bottom = !below && above ? vh - r.top + 16 + 'px' : '';
     // 시트를 얼마나 낮출지: 말풍선과 시트 모두 화면에 고정된 같은 좌표(CSS)로 계산 (getBoundingClientRect는 아이패드에서 키보드가 뜨면
     // 기준이 달라져 0으로 계산되어, 시트가 말풍선 위로 올라와 겹치던 원인)
-    const reserve = !below && !above ? Math.max(0, tip.offsetTop + tip.offsetHeight + 10) : 0;
+    // 시트 칸도 굴려진 만큼(--vvt) 내려가 있으니 그 위치 기준으로
+    const vvt = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vvt')) || 0;
+    const reserve = !below && !above ? Math.max(0, tip.offsetTop + tip.offsetHeight + 10 - vvt) : 0;
     document.documentElement.style.setProperty('--tut-reserve', reserve + 'px');
   };
   document.documentElement.classList.add('tut-on');
@@ -128,8 +130,9 @@ function show(s) {
       return { radii, sq };
     });
     const one = els.length === 1 && !s.square;
-    const radii = one ? info[0].radii : (s.square ? [0, 0, 0, 0].map(() => [0, 0]) : [0, 1, 2, 3].map(c => { const m = Math.max(...info.map(x => x.radii[c][0])); return [m, m]; }));
-    const n = info.every(x => x.sq) && !s.square ? 4 : 2;
+    const radii = one ? info[0].radii : (s.square ? [0, 0, 0, 0].map(() => [13, 13]) : [0, 1, 2, 3].map(c => { const m = Math.max(...info.map(x => x.radii[c][0])); return [m, m]; }));
+    // 정사각형 강조(아래 버튼)는 그 자체가 둥근 네모라 가변 곡률로
+    const n = s.square || info.every(x => x.sq) ? 4 : 2;
     const hw = r.right - r.left + pad * 2, hh = r.bottom - r.top + pad * 2;
     // 막는 판 네 장: 구멍 둘레 (모두 막는 단계는 한 장이 화면 전체)
     const L = r.left - pad, T = r.top - pad, Rr = L + hw, Bt = T + hh, VW = innerWidth, VH = innerHeight;
