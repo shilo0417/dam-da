@@ -95,15 +95,23 @@ function show(s) {
   ov.append(hole, tip);
   document.body.append(ov);
   // 말풍선 자리: 대상 아래 → 위 → 화면 맨 위. 맨 위에 둘 때는 시트·편집창이 그만큼 내려가도록 자리를 비워 둠
-  const placeTip = r => {
-    const vh = window.innerHeight;
+  // 좌표 맞추기: 아이패드 사파리는 키보드가 뜨면 getBoundingClientRect를 '지금 보이는 영역' 기준으로 알려 주는데,
+  // 안내 판(화면 고정)은 원래 화면 기준이라 둘이 굴려진 만큼 어긋남(어두운 판과 점선이 시트보다 위로 밀려 보이던 원인).
+  // 안내 판 자신의 위치를 같은 방법으로 재서 그 차이만큼 옮겨 그리면 어느 브라우저에서든 맞음.
+  // fr = { ox, oy: 재서 나온 값 → 판 안 좌표로 더할 값, top/bot: 판 안 좌표로 지금 보이는 영역 위/아래 }
+  const frame = () => {
+    const o = ov.getBoundingClientRect(), vv = window.visualViewport;
+    const oy = -o.top, visH = vv ? vv.height : innerHeight;
+    return { ox: -o.left, oy, top: oy, bot: oy + visH, W: ov.clientWidth || innerWidth, H: ov.clientHeight || innerHeight };
+  };
+  const placeTip = (r, fr) => {
     const tipH = tip.offsetHeight || 90;
-    const below = r && s.place !== 'top' && r.bottom + tipH + 32 < vh;
-    const above = r && s.place !== 'top' && r.top > tipH + 32;
+    const below = r && s.place !== 'top' && r.bottom + tipH + 32 < fr.bot;
+    const above = r && s.place !== 'top' && r.top - fr.top > tipH + 32;
     // 위에 도전과제 알림이 떠 있으면 그 아래로 비켜 앉음 (겹치지 않게)
-    const ach = document.querySelector('.ach-pop.on'), achB = ach ? ach.getBoundingClientRect().bottom + 8 : 0;
-    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t) + var(--vvt, 0px))'); // 아이패드에서 키보드로 화면이 굴려진 만큼 내림
-    tip.style.bottom = !below && above ? vh - r.top + 16 + 'px' : '';
+    const ach = document.querySelector('.ach-pop.on'), achB = ach ? ach.getBoundingClientRect().bottom + fr.oy + 8 : 0;
+    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : `calc(12px + var(--safe-t) + ${fr.top}px)`); // 지금 보이는 영역 맨 위
+    tip.style.bottom = !below && above ? fr.H - r.top + 16 + 'px' : '';
     // 시트를 얼마나 낮출지: 말풍선과 시트 모두 화면에 고정된 같은 좌표(CSS)로 계산 (getBoundingClientRect는 아이패드에서 키보드가 뜨면
     // 기준이 달라져 0으로 계산되어, 시트가 말풍선 위로 올라와 겹치던 원인)
     // 시트 칸도 굴려진 만큼(--vvt) 내려가 있으니 그 위치 기준으로
@@ -114,8 +122,9 @@ function show(s) {
   document.documentElement.classList.add('tut-on');
   const place = () => {
     const els = (s.all ? [...document.querySelectorAll(s.sel)] : [$(s.sel)].filter(Boolean)).filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
-    if (!els.length) { hole.style.opacity = 0; placeTip(null); raf = requestAnimationFrame(place); return; }
-    const rs = els.map(e => e.getBoundingClientRect());
+    const fr = frame();
+    if (!els.length) { hole.style.opacity = 0; placeTip(null, fr); raf = requestAnimationFrame(place); return; }
+    const rs = els.map(e => { const b = e.getBoundingClientRect(); return { left: b.left + fr.ox, right: b.right + fr.ox, top: b.top + fr.oy, bottom: b.bottom + fr.oy, width: b.width, height: b.height }; });
     const r = { left: Math.min(...rs.map(x => x.left)), top: Math.min(...rs.map(x => x.top)), right: Math.max(...rs.map(x => x.right)), bottom: Math.max(...rs.map(x => x.bottom)) };
     if (s.square) { // 아이콘+글자 버튼은 정사각형으로 (전체 목록·편집이 같은 모양)
       const w = r.right - r.left, hh = r.bottom - r.top, d = Math.max(w, hh), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
@@ -135,7 +144,7 @@ function show(s) {
     const n = s.square || info.every(x => x.sq) ? 4 : 2;
     const hw = r.right - r.left + pad * 2, hh = r.bottom - r.top + pad * 2;
     // 막는 판 네 장: 구멍 둘레 (모두 막는 단계는 한 장이 화면 전체)
-    const L = r.left - pad, T = r.top - pad, Rr = L + hw, Bt = T + hh, VW = innerWidth, VH = innerHeight;
+    const L = r.left - pad, T = r.top - pad, Rr = L + hw, Bt = T + hh, VW = fr.W, VH = fr.H;
     const rects = blockAll ? [[0, 0, VW, VH], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] : [[0, 0, VW, Math.max(0, T)], [0, Bt, VW, Math.max(0, VH - Bt)], [0, T, Math.max(0, L), hh], [Rr, T, Math.max(0, VW - Rr), hh]];
     rects.forEach(([x, y, w, ht], i) => Object.assign(blocks[i].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: ht + 'px' }));
     // 구멍 가장자리 = 대상 테두리에서 정확히 pad만큼 바깥 (곡선도 나란히), 점선은 그 안쪽 1.25px에 중심
@@ -144,7 +153,7 @@ function show(s) {
     const key = VW + 'x' + VH + d;
     if (key !== lastD) { lastD = key; dim.setAttribute('d', `M0 0H${VW}V${VH}H0Z` + d); dash.setAttribute('d', dd); hole.setAttribute('viewBox', `0 0 ${VW} ${VH}`); }
     hole.style.opacity = 1;
-    placeTip(r);
+    placeTip(r, fr);
     raf = requestAnimationFrame(place);
   };
   place();
