@@ -5,7 +5,7 @@ import { TEXTURES } from '../palette.js';
 import { trackTexture } from './edit.js';
 import { RoomScene, refKey, containersAll } from '../scene/room.js';
 import { FURNITURE, CATS, WALLS, FLOORS, drawFurniture, itemBox, wallIsDark, FLOOR_Y } from '../art/furniture.js';
-import { icon, toast, confirmBox, segmented, dockSheet, dockIn, dockOut, homeBars, barsBack } from './kit.js';
+import { icon, toast, confirmBox, segmented, dockSheet, dockIn, dockOut, homeBars, barsBack, backGuard } from './kit.js';
 import { unlock } from '../ach.js';
 import { home, refreshHome } from './home.js';
 import { startTour } from './tutorial.js';
@@ -88,6 +88,9 @@ export function setView(v, { it = null, animate = true } = {}) {
     } else { sh.classList.add('off'); home.scene.paused = true; }
   }
   room.view = v; R().view = v; store.save();
+  // 병 안에 들어와 있는 동안 안드로이드 뒤로가기 = 왼쪽 위 '방으로' 버튼
+  if (v === 'jar') { if (!room.backG || !room.backG.active) room.backG = backGuard(() => { room.backG = null; setView('room'); }); }
+  else if (room.backG) { const g = room.backG; room.backG = null; g.release(); }
   document.body.dataset.view = v;
   updateHead();
   if (v === 'room') tone(); else refreshHome('space');
@@ -242,9 +245,12 @@ export function enterRoomEdit() {
   dockIn(dockCard, bar, roomBars);
   histReset(); setTimeout(() => { if (room.editing && hist.stack.length === 1) hist.stack[0] = snap(); }, 700); // 처음 상태 (소품이 자리 잡은 뒤로 다듬음)
   document.addEventListener('pointerup', onEditInput, true); document.addEventListener('change', onEditInput, true);
+  roomEditG = backGuard(() => { roomEditG = null; if (room.editing) exitRoomEdit(false); }); // 뒤로가기 = 취소
 }
+let roomEditG = null;
 
 function exitRoomEdit(save) {
+  if (roomEditG) { const g = roomEditG; roomEditG = null; g.release(); }
   const sc = room.scene;
   document.removeEventListener('pointerup', onEditInput, true); document.removeEventListener('change', onEditInput, true);
   clearTimeout(hist.t); hist.stack = []; hist.i = -1;
@@ -320,7 +326,7 @@ function renderDock(sel) {
   } else if (tab === 'jars') {
     const list = containersAll();
     const hidden = list.filter(c => { const it = sc.items.find(i => i.ref && refKey(i.ref) === c.key); return it && it.hidden; });
-    if (!hidden.length) body.append(h('p', { class: 'muted small empty-note' }, '모든 병이 방에 나와 있어요. 병을 골라 "보관함으로"를 누르면 여기로 들어와요.'));
+    if (!hidden.length) body.append(h('p', { class: 'muted small empty-note wide-note' }, h('span', {}, '모든 병이 방에 나와 있어요.', h('br'), '병을 골라 ', h('span', { class: 'nowrap' }, "'보관함으로'"), '를 누르면 여기로 들어와요.')));
     for (const c of hidden) body.append(h('button', { class: 'cat-item', onclick: () => {
       const it = sc.items.find(i => i.ref && refKey(i.ref) === c.key); it.hidden = false; const vw = sc.w / sc.scale; it.x = sc.panX + vw / 2; it.y = it.type === 'board' ? 160 : 120; if (sc.mountOf(it) === 'object') sc.dropObject(it); sc.select(it);
     } }, icon(c.board ? 'board' : 'jar'), h('span', {}, c.board ? `${c.year} 보드판` : `${c.year}, ${c.n}번째 병`)));

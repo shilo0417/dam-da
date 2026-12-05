@@ -6,6 +6,7 @@ import { getImage } from '../images.js';
 import { colorHex } from '../palette.js';
 import * as sfx from '../audio.js';
 import { rng } from '../util.js';
+import { backGuard } from './kit.js';
 
 export function openZoom(el, info, opts = {}) {
   // opts: { texture, face, locked, onClose, actions: [{label, cls, fn}] }
@@ -116,8 +117,11 @@ export function openZoom(el, info, opts = {}) {
   }
   requestAnimationFrame(frame);
 
+  // 안드로이드 뒤로가기 = ✕
+  const backG = backGuard(() => close());
   function close(cb) {
     if (closing) return;
+    if (backG.active) backG.release();
     // 열리는 중에 닫으면 지금 커진 만큼에서부터 되돌아감
     const done = Math.min(1, (performance.now() - start) / T);
     closing = true; closeStart = performance.now() - (1 - done) * T2; closeCb = cb || null;

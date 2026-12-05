@@ -145,7 +145,6 @@ function renderShelf() {
     shelf.append(b);
     requestAnimationFrame(() => drawThumb(c, sp, els.filter(e => e.jarId === j.id), { jarId: j.id, dark: store.state.settings.theme === 'dark' }));
   });
-  shelf.append(h('div', { class: 'shelf-plank' }));
 }
 
 export function updateChatDot() {

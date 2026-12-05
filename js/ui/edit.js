@@ -2,7 +2,7 @@
 import { h, $, uid, clamp } from '../util.js';
 import { store, history, YEAR, touch, fillProgress, newContainer, selectContainer, jarReal, FILL } from '../store.js';
 import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind } from '../palette.js';
-import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut, homeBars, barsBack } from './kit.js';
+import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut, homeBars, barsBack, backGuard } from './kit.js';
 import { home, refreshHome } from './home.js';
 import { kindIcon, openEditRecord, deleteRecord } from './add.js';
 import { pickImage } from './images.js';
@@ -31,6 +31,7 @@ export function enterEdit() {
   if (store.isReadOnlyYear(home.year)) { toast('지난해 공간은 보기만 할 수 있어요'); return; }
   editing = true;
   tutorialEvent('edit');
+  syncLayout(); // 지금 놓인 자리를 기준으로 (아무것도 안 바꾸고 취소해도 '저장 안 한 변경' 확인이 뜨지 않게)
   history.begin(home.year);
   home.scene.edit = true; home.scene.selected = null;
   bars = homeBars(home.el); // 편집 창이 아래 버튼 줄 높이에서 시작해 거기로 돌아오게
@@ -48,7 +49,11 @@ export function enterEdit() {
   renderDock();
   updHist();
   dockIn(dockCard, bar, bars);
+  armBack();
 }
+// 편집 중 안드로이드 뒤로가기 = '취소' 버튼 (저장 안 한 변경이 있으면 묻고, 계속 편집을 고르면 다시 걸어 둠)
+let backG = null;
+function armBack() { backG = backGuard(() => { backG = null; cancelEdit(); }); }
 
 export function beforeChange() {
   if (!editing) return;
@@ -88,15 +93,17 @@ export function saveEdit() {
 }
 export async function cancelEdit() {
   syncLayout();
-  if (history.dirty) {
+  // 직접 바꾼 게 있을 때만 물어봄 (편집을 열자마자 마음들이 자리 잡느라 조금 움직인 건 변경이 아님)
+  if (history.undo.length && history.dirty) {
     const ok = await confirmBox('저장하지 않은 변경 사항이 있어요. 편집을 취소할까요?', { ok: '변경 버리기', cancel: '계속 편집', danger: true });
-    if (!ok) return;
+    if (!ok) { if (editing && !backG) armBack(); return; }
   }
   history.cancel();
   exit();
   rebuild();
 }
 function exit() {
+  if (backG) { const g = backG; backG = null; g.release(); }
   editing = false; clip = null;
   home.scene.edit = false; home.scene.selected = null;
   // 카드가 아래 버튼 줄 높이까지 내려간 뒤에 홈 화면으로 (병 칸 크기가 툭 바뀌지 않게)
@@ -280,10 +287,11 @@ function spacePanel() {
     h('div', { class: 'dock-head' }, h('div', { class: 'dock-title' }, sp.mode === 'board' ? '보드판 꾸미기' : '병 꾸미기'), h('span', { class: 'muted small' }, '마음을 누르면 하나씩 꾸밀 수 있어요')),
     pasteHere,
     // 새 칸 만들기: 지금 칸이 무엇이든 병, 보드판 중 골라서. 치우기: 마음이 남아 있으면 한 번 더 확인하고 다른 칸으로 옮김
-    row('칸', h('div', { class: 'btn-row' },
+    // 새 병/새 보드판은 방이 열린 뒤에 (그 전에는 가득 채우면 열린다는 안내만)
+    row('칸', roomGate(() => h('div', { class: 'btn-row' },
       h('button', { class: 'btn small', onclick: () => addContainer('jar') }, '새 병'),
       h('button', { class: 'btn small', onclick: () => addContainer('board') }, '새 보드판'),
-      sp.jars.length > 1 && !store.elementsOf(home.year).some(e => e.jarId === sp.activeJar) ? h('button', { class: 'btn small ghost', onclick: () => removeEmpty() }, `빈 ${word} 치우기`) : null)),
+      sp.jars.length > 1 && !store.elementsOf(home.year).some(e => e.jarId === sp.activeJar) ? h('button', { class: 'btn small ghost', onclick: () => removeEmpty() }, `빈 ${word} 치우기`) : null))),
     // 병과 보드판 사이를 오갈 때는 한 번 물어봄 (병끼리, 보드판끼리는 그냥 바뀜)
     row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => {
       if (v === sp.mode) return;

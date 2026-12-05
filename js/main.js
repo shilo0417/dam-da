@@ -16,9 +16,13 @@ import { VERSION } from './version.js';
 import { bgShade } from './palette.js';
 import { retoneAll } from './ui/bgtheme.js';
 import { DEVICE, isIOS } from './device.js';
+import { startSquircles, refreshSquircles } from './squircle.js';
+import { enableExitGuard } from './ui/kit.js';
 // 기기 표시: 패드는 기본 UI를 조금 크게, 아이패드는 위쪽 유리 흐림(사파리 26) 아래로 화면을 내림, 폰은 세로 전용
 document.documentElement.classList.add('dev-' + DEVICE);
 if (isIOS && DEVICE === 'pad') document.documentElement.classList.add('ipad');
+// 뒤로가기를 실수로 했을 때 바로 나가지 않고 '한 번 더' 안내 (아이폰/아이패드는 뒤로가기 버튼이 없어서 제외)
+if (!isIOS) enableExitGuard();
 
 const loadedFonts = new Set();
 function loadFontCss(key) {
@@ -45,6 +49,7 @@ export function applyLook() {
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.content = appBg;
   retoneAll();
+  refreshSquircles(); // 사파리: 가변 곡률 대신 그린 배경/테두리 색도 새로
   // 글씨체를 다 불러오면 요소 그림 다시 그리기
   if (document.fonts) document.fonts.load(`16px ${FONTS[s.font].family}`, '가나다').then(() => { invalidateSprites(); }).catch(() => {});
 }
@@ -90,8 +95,9 @@ boot().catch(e => {
 (function watchKeyboard() {
   const vv = window.visualViewport; if (!vv) return;
   const root = document.documentElement;
-  // --vvh/--vvt: 지금 실제로 보이는 영역(키보드 위)의 높이와 위치. 아이패드 사파리는 키보드가 올라오면 화면 자체를 위로 밀어 올리기도 해서
-  // 시트를 '보이는 영역'에 맞춰 두면 키보드가 올라와도 [담기]가 키보드 위에 있고, 위쪽도 화면 밖으로 안 나감
+  // --vvh: 지금 실제로 보이는 높이(키보드 위). 시트 칸을 이 높이에 맞추면 [담기]가 키보드 바로 위에 있고 위쪽도 화면 밖으로 안 나감.
+  // 아이패드 사파리는 키보드가 뜨면 화면 고정 요소를 '보이는 영역' 기준으로 그려서 위치 보정(offsetTop)은 쓰지 않음
+  // (보정하면 시트가 그만큼 아래로 밀리고 위쪽에 밝은 띠가 생겼음). --vvt는 참고용으로만 남김
   const upd = () => {
     const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
     root.style.setProperty('--kb', (kb > 80 ? kb : 0) + 'px');
@@ -109,7 +115,7 @@ boot().catch(e => {
       if (!box) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
       const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
       const foot = box.querySelector(':scope .form-foot');
-      const top = Math.max(b.top, 0), bottom = Math.min(b.bottom, vv.height + vv.offsetTop) - (foot ? foot.offsetHeight : 0);
+      const top = Math.max(b.top, 0), bottom = Math.min(b.bottom, vv.height) - (foot ? foot.offsetHeight : 0);
       if (r.top >= top + 8 && r.bottom <= bottom - 8) return;
       box.scrollBy({ top: r.top - (top + (bottom - top) / 2 - Math.min(r.height, (bottom - top) / 2) / 2), behavior: 'smooth' });
     }, 320);
@@ -117,6 +123,35 @@ boot().catch(e => {
 })();
 
 // 폰은 세로 전용: 가로로 돌리면 '세로로 세워 주세요' 안내 (브라우저가 화면을 돌려 버리는 경우까지 막을 수는 없어서)
+// 화면 고정: 스크롤 영역이 아닌 곳을 끌면 페이지 전체가 밀리거나(아이패드 고무줄) 당겨서 새로고침이 되던 문제.
+// 손가락이 움직이는 방향으로 실제 스크롤할 수 있는 상자가 있을 때만 브라우저 스크롤을 허용.
+// 사파리(아이폰/아이패드): 가변 곡률을 SVG로 대신 그림 (크롬은 CSS로 바로)
+if (document.body) startSquircles(); else addEventListener('DOMContentLoaded', startSquircles);
+
+(function lockPageScroll() {
+  let sx = 0, sy = 0;
+  const canScroll = (el, dx, dy) => {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      if (el.matches?.('input[type=range], textarea, input')) return true;
+      const cs = getComputedStyle(el);
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+          if (dy > 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+        }
+      } else if (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) {
+        if (dx > 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+      }
+    }
+    return false;
+  };
+  addEventListener('touchstart', e => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (e.touches.length !== 1 || !e.cancelable) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (!canScroll(e.target, dx, dy)) e.preventDefault();
+  }, { passive: false });
+})();
+
 (function portraitOnly() {
   if (DEVICE !== 'phone') return;
   const mq = matchMedia('(orientation: landscape) and (max-height: 520px)');

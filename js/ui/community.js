@@ -2,7 +2,7 @@
 import { h, $ } from '../util.js';
 import { store, YEAR } from '../store.js';
 import { demoMembers, member } from '../demo.js';
-import { page, toast, icon, pushLayer } from './kit.js';
+import { page, toast, icon, pushLayer, backGuard } from './kit.js';
 import { drawThumb } from '../art/thumb.js';
 import { SpaceScene } from '../scene/space.js';
 import { openZoom } from './zoom.js';
@@ -99,12 +99,15 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     roomBtn = h('button', { class: 'visit-room-back off', onclick: () => showRoom() }, icon('back'), h('span', {}, '방'));
     stage.append(roomHost, roomBtn);
   }
+  let jarG = null; // 남의 병을 보는 동안 뒤로가기 = 왼쪽 위 '방'
   const showRoom = () => {
+    if (jarG) { const g = jarG; jarG = null; if (g.active) g.release(); }
     host.classList.add('off'); roomBtn.classList.add('off');
     roomHost.classList.remove('off'); roomSc.resize(); roomSc.start();
     roomHost.animate([{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
   };
   const showJar = it => {
+    if (!jarG) jarG = backGuard(() => { jarG = null; showRoom(); });
     roomSc.stop(); roomHost.classList.add('off');
     host.classList.remove('off'); roomBtn.classList.remove('off');
     if (scene) { if (it.ref.jarId) scene.setJar(it.ref.jarId); scene.resize(); }

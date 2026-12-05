@@ -4,6 +4,37 @@ import { h, ymd, parseYmd, prettyDate, DOW } from '../util.js';
 // ---------- 페이지 (안드로이드 뒤로가기 버튼과 연결) ----------
 const stack = [];
 let ignorePop = 0;
+// 크롬은 사람이 화면을 만지기 전에 쌓은 기록을 뒤로가기 때 건너뜀. 그래서 첫 터치 전에 연 화면은
+// 기록을 미뤄 두었다가 처음 만질 때 순서대로 쌓음 (그래야 뒤로가기가 그 화면을 닫음)
+let touched = false;
+function pushEntry(layer) {
+  layer.pushed = touched;
+  if (touched) history.pushState({ layer: stack.length }, '');
+}
+// 실수로 뒤로가기를 했을 때 바로 나가지 않게: 맨 아래에 '나가기 확인' 칸을 깔아 둠 (안드로이드 등, 아이폰/아이패드 제외)
+let exitOn = false, exitG = null, exitAt = 0;
+export function enableExitGuard() { exitOn = true; }
+function armExit() {
+  if (!exitOn || exitG || Date.now() - exitAt < 2000) return;
+  const layer = { el: null, kind: 'guard', closed: false, exit: true, pushed: true };
+  layer.close = (fromPop = false) => {
+    if (layer.closed) return; layer.closed = true;
+    const i = stack.indexOf(layer); if (i >= 0) stack.splice(i, 1);
+    exitG = null;
+    if (fromPop) { exitAt = Date.now(); toast('한 번 더 뒤로 가면 dam·da를 닫아요', 2000); }
+    else { ignorePop++; history.back(); }
+  };
+  exitG = layer;
+  stack.unshift(layer);
+  history.pushState({ exit: 1 }, '');
+}
+function onTouch() {
+  if (!touched) touched = true;
+  // 맨 아래 칸부터, 그다음 미뤄 둔 화면들
+  armExit(); // 기록은 개수로만 짝지어지므로(뒤로가기 한 번 = 맨 위 하나 닫기) 언제 깔아도 됨
+  stack.forEach(l => { if (!l.pushed) { l.pushed = true; history.pushState({ layer: 1 }, ''); } });
+}
+['pointerup', 'touchend', 'keydown', 'click'].forEach(t => addEventListener(t, onTouch, true));
 window.addEventListener('popstate', () => {
   if (ignorePop > 0) { ignorePop--; return; }
   const top = stack[stack.length - 1];
@@ -13,22 +44,43 @@ window.addEventListener('popstate', () => {
 export function pushLayer(el, { onClose, kind = 'page' } = {}) {
   const layer = { el, kind, closed: false };
   layer.close = (fromPop = false) => {
-    if (layer.closed) return; layer.closed = true;
+    if (layer.closed) return;
+    // 이 화면 안에서 걸어 둔 뒤로가기 연결이 위에 남아 있으면 먼저 거둠
+    if (!fromPop) while (stack.length && stack[stack.length - 1] !== layer && stack[stack.length - 1].kind === 'guard' && !stack[stack.length - 1].exit) stack[stack.length - 1].close();
+    layer.closed = true;
     const i = stack.indexOf(layer); if (i >= 0) stack.splice(i, 1);
     document.documentElement.classList.toggle('layered', stack.some(l => l.kind === 'page'));
-    if (!fromPop) { ignorePop++; history.back(); }
+    if (!fromPop && layer.pushed) { ignorePop++; history.back(); }
     el.classList.add('leaving');
     const done = () => { el.remove(); onClose && onClose(); };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 240);
   };
+  pushEntry(layer);
   stack.push(layer);
   document.documentElement.classList.toggle('layered', stack.some(l => l.kind === 'page'));
-  history.pushState({ layer: stack.length }, '');
   document.body.append(el);
   requestAnimationFrame(() => el.classList.add('shown'));
   return layer;
 }
-export function closeAllLayers() { while (stack.length) stack[stack.length - 1].close(); }
+// 화면 안의 '뒤로' 버튼(방↔병, 편집 취소, 확대 카드 닫기 등)도 안드로이드 뒤로가기와 연결.
+// onBack: 뒤로가기를 했을 때 할 일. 버튼으로 먼저 끝냈으면 release()로 기록을 거둬 감.
+export function backGuard(onBack) {
+  const layer = { el: null, kind: 'guard', closed: false };
+  layer.close = (fromPop = false) => {
+    if (layer.closed) return; layer.closed = true;
+    const i = stack.indexOf(layer); if (i >= 0) stack.splice(i, 1);
+    if (fromPop) onBack();
+    else if (layer.pushed) { ignorePop++; history.back(); }
+  };
+  pushEntry(layer);
+  stack.push(layer);
+  return { release: () => layer.close(false), get active() { return !layer.closed; } };
+}
+// 위에 쌓인 화면만 닫음 (홈 화면에 걸린 뒤로가기 연결은 그대로)
+export function closeAllLayers() {
+  const first = stack.findIndex(l => l.kind !== 'guard'); if (first < 0) return;
+  while (stack.length > first) stack[stack.length - 1].close();
+}
 export function topLayer() { return stack[stack.length - 1]; }
 
 export function page(title, body, { actions = [], onClose, cls = '' } = {}) {

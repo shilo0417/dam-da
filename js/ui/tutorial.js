@@ -3,6 +3,7 @@ import { h, $ } from '../util.js';
 import { store } from '../store.js';
 import { requestTilt, needsPermission } from '../tilt.js';
 import { sheet } from './kit.js';
+import { shapePath, radiiOf, isRoundish, SQ_SEL } from '../squircle.js';
 import { unlock } from '../ach.js';
 
 // 순서: 담기 → 열어 보기(닫은 뒤에 다음으로) → 이 화면(목록·메시지·설정·전체 목록) → 마지막에 편집
@@ -61,7 +62,13 @@ function next() {
 function show(s) {
   if (ov) cleanup();
   ov = h('div', { class: 'tut' });
-  const hole = h('div', { class: 'tut-hole' });
+  // 강조 구멍: 화면 전체를 어둡게 덮고 대상 모양 그대로(가변 곡률 포함) 여백만큼 바깥으로 넓힌 구멍 + 점선. SVG로 직접 그림
+  const NS = 'http://www.w3.org/2000/svg';
+  const hole = document.createElementNS(NS, 'svg'); hole.setAttribute('class', 'tut-hole');
+  const dim = document.createElementNS(NS, 'path'); dim.setAttribute('fill-rule', 'evenodd'); dim.setAttribute('class', 'tut-dim');
+  const dash = document.createElementNS(NS, 'path'); dash.setAttribute('class', 'tut-dash');
+  hole.append(dim, dash);
+  let lastD = '';
   // 안내 중에는 다른 곳을 누를 수 없게 막음. '다음'으로 넘기는 단계는 강조한 곳도 보기만(누르면 엉뚱한 화면이 열리니까),
   // 직접 해 보는 단계(+ 누르기, 모양 고르기 등)는 강조한 곳만 눌림
   const blocks = [0, 1, 2, 3].map(() => h('div', { class: 'tut-block' }));
@@ -81,11 +88,11 @@ function show(s) {
     const above = r && s.place !== 'top' && r.top > tipH + 32;
     // 위에 도전과제 알림이 떠 있으면 그 아래로 비켜 앉음 (겹치지 않게)
     const ach = document.querySelector('.ach-pop.on'), achB = ach ? ach.getBoundingClientRect().bottom + 8 : 0;
-    // 키보드 때문에 화면이 위로 밀려 올라간 만큼(--vvt) 말풍선도 따라 내려와 보이는 곳에
-    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t) + var(--vvt, 0px))');
+    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t))');
     tip.style.bottom = !below && above ? vh - r.top + 16 + 'px' : '';
-    const vvt = window.visualViewport ? Math.max(0, visualViewport.offsetTop) : 0;
-    const reserve = !below && !above ? Math.max(0, tip.getBoundingClientRect().bottom + 10 - vvt) : 0;
+    // 시트를 얼마나 낮출지: 말풍선과 시트 모두 화면에 고정된 같은 좌표(CSS)로 계산 (getBoundingClientRect는 아이패드에서 키보드가 뜨면
+    // 기준이 달라져 0으로 계산되어, 시트가 말풍선 위로 올라와 겹치던 원인)
+    const reserve = !below && !above ? Math.max(0, tip.offsetTop + tip.offsetHeight + 10) : 0;
     document.documentElement.style.setProperty('--tut-reserve', reserve + 'px');
   };
   document.documentElement.classList.add('tut-on');
@@ -99,20 +106,27 @@ function show(s) {
       r.left = cx - d / 2; r.right = cx + d / 2; r.top = cy - d / 2; r.bottom = cy + d / 2;
     }
     const pad = 8;
-    // 동심 곡률: 구멍의 모서리 = 대상의 모서리 + 여백 (곡선이 나란히 이어지게)
-    // 가변 곡률(squircle)은 그대로 더하면 1~4px 어긋나서 여백 × 1.8을 더함 (계산상 오차 0.5px 이하)
-    const radius = Math.max(...els.map((e, i) => {
-      const v = getComputedStyle(e).borderTopLeftRadius;
-      return v.endsWith('%') ? Math.min(rs[i].width, rs[i].height) * parseFloat(v) / 100 : parseFloat(v) || 0;
-    }));
+    // 대상의 모서리(가로/세로 반지름 4개)와 모양(가변 곡률이면 4, 원호면 2). 화면에서 커지고 작아지는 중이면 그 비율만큼
+    const info = els.map((e, i) => {
+      const w = e.offsetWidth || rs[i].width, hh0 = e.offsetHeight || rs[i].height, k = rs[i].width / (w || 1);
+      const radii = (e.__sqR || radiiOf(getComputedStyle(e), w, hh0)).map(([a, b]) => [a * k, b * k]);
+      const sq = e.matches(SQ_SEL) && !isRoundish(radii, rs[i].width, rs[i].height);
+      return { radii, sq };
+    });
+    const one = els.length === 1 && !s.square;
+    const radii = one ? info[0].radii : (s.square ? [0, 0, 0, 0].map(() => [0, 0]) : [0, 1, 2, 3].map(c => { const m = Math.max(...info.map(x => x.radii[c][0])); return [m, m]; }));
+    const n = info.every(x => x.sq) && !s.square ? 4 : 2;
     const hw = r.right - r.left + pad * 2, hh = r.bottom - r.top + pad * 2;
-    const shape = els.length === 1 ? getComputedStyle(els[0]).getPropertyValue('corner-shape') : '';
     // 막는 판 네 장: 구멍 둘레 (모두 막는 단계는 한 장이 화면 전체)
     const L = r.left - pad, T = r.top - pad, Rr = L + hw, Bt = T + hh, VW = innerWidth, VH = innerHeight;
     const rects = blockAll ? [[0, 0, VW, VH], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] : [[0, 0, VW, Math.max(0, T)], [0, Bt, VW, Math.max(0, VH - Bt)], [0, T, Math.max(0, L), hh], [Rr, T, Math.max(0, VW - Rr), hh]];
     rects.forEach(([x, y, w, ht], i) => Object.assign(blocks[i].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: ht + 'px' }));
-    Object.assign(hole.style, { opacity: 1, left: r.left - pad + 'px', top: r.top - pad + 'px', width: hw + 'px', height: hh + 'px', borderRadius: Math.min(radius + pad * (shape.trim() === 'squircle' ? 1.8 : 1), hw / 2, hh / 2) + 'px' });
-    if (shape) hole.style.setProperty('corner-shape', shape);
+    // 구멍 가장자리 = 대상 테두리에서 정확히 pad만큼 바깥 (곡선도 나란히), 점선은 그 안쪽 1.25px에 중심
+    const W = r.right - r.left, H = r.bottom - r.top;
+    const d = shapePath(r.left, r.top, W, H, radii, { n, off: pad }), dd = shapePath(r.left, r.top, W, H, radii, { n, off: pad - 1.25 });
+    const key = VW + 'x' + VH + d;
+    if (key !== lastD) { lastD = key; dim.setAttribute('d', `M0 0H${VW}V${VH}H0Z` + d); dash.setAttribute('d', dd); hole.setAttribute('viewBox', `0 0 ${VW} ${VH}`); }
+    hole.style.opacity = 1;
     placeTip(r);
     raf = requestAnimationFrame(place);
   };

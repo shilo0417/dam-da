@@ -20,7 +20,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; overscroll-behavior: none; }
 body { font-family: var(--font-user), var(--font); font-size: calc(16px * var(--fs) * var(--tab, 1)); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; overscroll-behavior: none; -webkit-font-smoothing: antialiased; touch-action: manipulation; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -389,7 +389,9 @@ html.layered .home { scale: .965; filter: brightness(.96); }
 .tut-block { position: fixed; pointer-events: auto; }
 /* 안내 중에 뜬 도전과제는 안내 말풍선과 겹치지 않게 아래쪽에, 안내보다 위에 */
 html.tut-on .ach-pop { z-index: 120; } /* 안내 말풍선은 도전과제 알림 아래로 비켜 앉음 (tutorial.js) */
-.tut-hole { position: absolute; border-radius: 20px; box-shadow: 0 0 0 9999px rgba(30, 25, 35, .45); transition: opacity .25s; will-change: left, top, width, height; border: 2.5px dashed #fff; }
+.tut-hole { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; transition: opacity .25s; }
+.tut-dim { fill: rgba(30, 25, 35, .45); }
+.tut-dash { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 7 5; }
 .tut-tip { position: absolute; left: 16px; right: 16px; max-width: 420px; margin: 0 auto; background: var(--card); border: 2px solid var(--ink); border-radius: 18px; padding: 12px 14px; pointer-events: auto; box-shadow: var(--shadow); }
 .tut-tip p { margin: 0 0 8px; }
 .tut-btns { display: flex; justify-content: space-between; align-items: center; }
@@ -397,38 +399,6 @@ html.tut-on .ach-pop { z-index: 120; } /* 안내 말풍선은 도전과제 알�
 
 /* ---------- 넓은 화면 (패드·펼친 폴더블) ---------- */
 
-/* ---------- 가변 곡률: 모서리가 직선에서 곡선으로 서서히 이어지는 둥근 네모 (지원하는 브라우저에서만) ---------- */
-/* 같은 반지름이면 더 각져 보여서 반지름을 1.5배로 */
-@supports (corner-shape: squircle) {
-  :root { --rk: 1.8; }
-  .notice, .field, .stage, .act, .kind-btn, .clip-note, .sheet, .dialog, .ach-pop, .empty-cell, .rec-item, .cal-day, .empty-note, .font-sample, .ach-item, .code, .warn, .img-cell, .seat-lock, .year-card, .msg, .inbox-item, .server-card, .tut-tip, .edit-dock, .visit-stage { corner-shape: squircle; }
-  .notice { border-radius: 21px; }
-  .field { border-radius: 21px; }
-  .stage { border-radius: 36px; }
-  .act { border-radius: 18px; }
-  .kind-btn { border-radius: 21px; }
-  .clip-note { border-radius: 18px; }
-  .sheet { border-radius: 39px 39px 0 0; }
-  .dialog { border-radius: 33px; }
-  .ach-pop { border-radius: 30px; }
-  .empty-cell { border-radius: 24px; }
-  .rec-item { border-radius: 24px; }
-  .cal-day { border-radius: 21px; }
-  .empty-note { border-radius: 27px; }
-  .font-sample { border-radius: 27px; }
-  .ach-item { border-radius: 24px; }
-  .code { border-radius: 24px; }
-  .warn { border-radius: 18px; }
-  .img-cell { border-radius: 21px; }
-  .seat-lock { border-radius: 18px; }
-  .year-card { border-radius: 27px; }
-  .msg { border-radius: 27px; }
-  .inbox-item { border-radius: 24px; }
-  .server-card { border-radius: 27px; }
-  .tut-tip { border-radius: 27px; }
-  .edit-dock { border-radius: 33px 33px 0 0; }
-  .visit-stage { border-radius: 36px; }
-}
 @media (min-width: 600px) {
   .stage { margin: 8px 16px 0; }
   .bottom-bar { max-width: 520px; width: 100%; margin: 0 auto; }
@@ -451,7 +421,7 @@ html.tut-on .ach-pop { z-index: 120; } /* 안내 말풍선은 도전과제 알�
 @media (min-width: 900px) {
   body.editing .home-aside { display: none; }
   body.editing .dock-grip { display: none; }
-  body.editing .edit-dock { position: fixed; right: 0; top: calc(56px + var(--safe-t)); bottom: 0; width: 400px; max-height: none; border-radius: 22px 0 0 0; border-top: 1.5px solid var(--ink); border-left: 1.5px solid var(--ink); z-index: 5; }
+  body.editing .edit-dock { position: fixed; right: 0; top: calc(56px + var(--safe-t)); bottom: 0; width: 400px; max-height: none; border-radius: 33px 0 0 0; border-top: 1.5px solid var(--ink); border-left: 1.5px solid var(--ink); z-index: 5; }
   body.editing .home-body { margin-right: 400px; }
 }
 
@@ -493,7 +463,7 @@ html.tut-on .fab-close { opacity: 0; pointer-events: none; }
 .dp-day:disabled { opacity: .28; }
 .dp-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; }
 .dp-foot .dp-ok { flex: 1; max-width: 220px; min-height: 50px; }
-@supports (corner-shape: squircle) { .dp-day { corner-shape: squircle; border-radius: 20px; } }
+
 .tut-tip p { white-space: pre-line; }
 
 /* 남의 공간: 내 공간과 같은 아래 버튼 줄 */
@@ -589,8 +559,10 @@ html.tut-on .zoom-actions { display: none; }
 /* 키보드가 올라오면 시트·첫 화면을 키보드 위로 (--kb: main.js) */
 .onboard { bottom: var(--kb, 0px); }
 /* 시트는 '지금 보이는 영역'(키보드 위)에 맞춤: 아래는 키보드 바로 위, 위는 화면 위 가장자리를 넘지 않게 (--vvh/--vvt: main.js) */
-.sheet-wrap { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh); }
-.sheet { max-height: calc(min(var(--vvh, 100dvh) * .9, var(--vvh, 100dvh) - var(--safe-t) - 24px) - var(--tut-reserve, 0px)); overscroll-behavior: contain; }
+.sheet-wrap { top: 0; bottom: auto; height: var(--vvh, 100dvh); }
+/* 뒤를 흐리게 덮는 판은 시트와 따로: 키보드가 올라와 시트 칸이 줄어도 화면 전체를 그대로 덮음 (위쪽만 밝게 드러나던 것) */
+.sheet-back { position: fixed; left: 0; right: 0; top: -50vh; bottom: -50vh; }
+.sheet { max-height: min(calc(var(--vvh, 100dvh) * .9), calc(var(--vvh, 100dvh) - var(--safe-t) - 24px), calc(var(--vvh, 100dvh) - var(--tut-reserve, 0px))); overscroll-behavior: contain; }
 /* 처음 안내 중 날짜 창이 열리면 '담기를 눌러요' 말풍선은 잠시 숨김 */
 html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; pointer-events: none; }
 
@@ -671,3 +643,91 @@ html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; poin
 html.tut-on .home .notice { visibility: hidden; }
 /* 넓은 시트(패드)에서는 색 동그라미가 너무 커지지 않게 한 줄에 12색 */
 @media (min-width: 560px) { .sheet .palette { grid-template-columns: repeat(12, 1fr); gap: 8px; } }
+
+/* 스크롤 상자 끝에서 페이지 전체로 번지지 않게 */
+.page-body, .dock-scroll, .home-aside, .chat-list, .onboard, .zoom-card, .shelf, .room-tabs, .swatch-row { overscroll-behavior: contain; }
+
+/* ---------- 여백: 폰은 조금, 패드는 넉넉히 (--sp 배율) ---------- */
+:root { --sp: 1.15; --dock-w: 400px; --aside-w: 360px; }
+:root.dev-pad { --sp: 1.5; --dock-w: 440px; --aside-w: 400px; }
+.sheet { padding: calc(6px * var(--sp)) calc(18px * var(--sp)) calc(18px * var(--sp) + var(--safe-b)); }
+.form-foot { bottom: calc(-18px * var(--sp) - var(--safe-b)); padding-top: calc(10px * var(--sp)); }
+.sheet-title { margin-bottom: calc(12px * var(--sp)); }
+.form { gap: calc(14px * var(--sp)); }
+.stack { gap: calc(8px * var(--sp)); }
+.seg, .btn-row, .room-tabs, .preset-row, .swatch-row { gap: calc(6px * var(--sp)); }
+.cat-grid { gap: calc(8px * var(--sp)); }
+.dock-scroll { padding: calc(4px * var(--sp)) calc(14px * var(--sp)) calc(14px * var(--sp) + var(--safe-b)); }
+.dock-inner, .room-dock .dock-inner { gap: calc(12px * var(--sp)); }
+.dock-row { gap: calc(8px * var(--sp)); grid-template-columns: calc(76px * var(--tab, 1)) 1fr; }
+.page-body { padding: calc(8px * var(--sp)) calc(16px * var(--sp)) calc(24px * var(--sp) + var(--safe-b)); }
+.set-sec { margin-bottom: calc(18px * var(--sp)); }
+.set-item { padding: calc(12px * var(--sp)) 6px; gap: calc(12px * var(--sp)); }
+.rec-list { gap: calc(10px * var(--sp)); }
+.rec-item { padding: calc(8px * var(--sp)) calc(12px * var(--sp)) calc(8px * var(--sp)) 6px; }
+.ach-item { padding: calc(12px * var(--sp)); }
+.notices { gap: calc(12px * var(--sp)); }
+.notice-card { padding: calc(14px * var(--sp)) calc(16px * var(--sp)); }
+.dialog { padding: calc(22px * var(--sp)) calc(20px * var(--sp)) calc(16px * var(--sp)); max-width: calc(360px * var(--tab, 1)); }
+.tut-tip { padding: calc(12px * var(--sp)) calc(14px * var(--sp)); }
+.home-head { padding-left: calc(18px * var(--sp)); padding-right: calc(8px * var(--sp)); }
+.page-head { padding-left: calc(8px * var(--sp)); padding-right: calc(8px * var(--sp)); }
+.dev-pad .sheet { max-width: 720px; }
+@media (min-width: 900px) {
+  .home-aside { width: var(--aside-w); padding: calc(4px * var(--sp)) calc(16px * var(--sp)) calc(16px * var(--sp)) 4px; }
+  .aside-inner { gap: calc(10px * var(--sp)); }
+  body.editing .edit-dock { width: var(--dock-w); }
+  body.editing .home-body { margin-right: var(--dock-w); }
+}
+
+/* 칸 목록 안의 빈 안내: 목록 칸 하나가 아니라 가로 전체, 글자는 가운데 */
+.cat-grid > .wide-note { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; text-align: center; min-height: calc(120px * var(--sp)); margin: 0; padding: calc(18px * var(--sp)) calc(16px * var(--sp)); line-height: 1.6; }
+.nowrap { white-space: nowrap; }
+
+/* ---------- 가변 곡률: 모서리가 직선에서 곡선으로 서서히 이어지는 둥근 네모 ----------
+   알약(999px), 동그라미(50%)만 빼고 둥근 네모는 모두 여기. 같은 반지름이면 더 각져 보여서 반지름을 1.5배로.
+   크롬(갤럭시)은 corner-shape로 바로, 사파리(아이폰/아이패드)는 js/squircle.js가 같은 모양을 SVG로 그림 (목록을 같이 고칠 것) */
+:root { --rk: 1.8; }
+.notice { border-radius: 21px; }
+.field { border-radius: 21px; }
+.stage { border-radius: 36px; }
+.act { border-radius: 18px; }
+.kind-btn { border-radius: 21px; }
+.clip-note { border-radius: 18px; }
+.sheet { border-radius: 39px 39px 0 0; }
+.dialog { border-radius: 33px; }
+.ach-pop { border-radius: 30px; }
+.empty-cell { border-radius: 24px; }
+.rec-item { border-radius: 24px; }
+.cal-day { border-radius: 21px; }
+.empty-note { border-radius: 27px; }
+.font-sample { border-radius: 27px; }
+.ach-item { border-radius: 24px; }
+.code { border-radius: 24px; }
+.warn { border-radius: 18px; }
+.img-cell { border-radius: 21px; }
+.seat-lock { border-radius: 18px; }
+.year-card { border-radius: 27px; }
+.msg { border-radius: 27px; }
+.inbox-item { border-radius: 24px; }
+.server-card { border-radius: 27px; }
+.tut-tip { border-radius: 27px; }
+.edit-dock { border-radius: 33px 33px 0 0; }
+.visit-stage { border-radius: 36px; }
+.room-host { border-radius: 36px; }
+.locked-row { border-radius: 21px; }
+.cat-item { border-radius: 24px; }
+.cat-lock { border-radius: 21px; }
+.preset { border-radius: 21px; }
+.wall-sw, .floor-sw { border-radius: 24px; }
+.notice-card { border-radius: 27px; }
+.rotate-phone { border-radius: 21px; }
+.dp-day { border-radius: 21px; }
+@supports (corner-shape: squircle) {
+  .notice, .field, .stage, .act, .kind-btn, .clip-note, .sheet, .dialog, .ach-pop, .empty-cell, .rec-item, .cal-day, .empty-note, .font-sample, .ach-item, .code, .warn, .img-cell, .seat-lock, .year-card, .msg, .inbox-item, .server-card, .tut-tip, .edit-dock, .visit-stage,
+  .locked-row, .cat-item, .cat-lock, .preset, .wall-sw, .floor-sw, .notice-card, .visit-room, .room-host, .dp-day, .rotate-phone, .fs-box { corner-shape: squircle; }
+}
+/* 사파리 대신 그리기: 원래 배경/테두리/그림자는 숨기고 SVG가 그림 (반지름 0은 SVG 모양이 잘리지 않게) */
+html.sq-poly .sq-on { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
+html.sq-poly .sq-clip { border-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
+html.sq-poly .sq-measure { transition: none !important; }
