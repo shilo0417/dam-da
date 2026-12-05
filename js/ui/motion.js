@@ -13,7 +13,7 @@ const squishKF = d => { const o = 1 + (1 - d) * 0.45; return [{ scale: `${d}` },
 const popOn = el => {
   const dot = el.querySelector(':scope > .radio');
   if (dot) dot.animate([{ scale: '0.6' }, { scale: '1.18', offset: 0.45 }, { scale: '1' }], { duration: 380, easing: 'ease-out' });
-  if (el.classList.contains('swatch')) el.animate([{ boxShadow: '0 0 0 0 var(--bg), 0 0 0 0 var(--ink)' }, { boxShadow: '0 0 0 4px var(--bg), 0 0 0 7px var(--ink)', offset: 0.5 }, { boxShadow: '0 0 0 3px var(--bg), 0 0 0 5px var(--ink)' }], { duration: 420, easing: 'ease-out' });
+  if (el.classList.contains('swatch')) el.animate([{ boxShadow: 'inset 0 0 0 0 var(--ink), inset 0 0 0 0 var(--bg)' }, { boxShadow: 'inset 0 0 0 1px var(--ink), inset 0 0 0 7px var(--bg)', offset: 0.5 }, { boxShadow: 'inset 0 0 0 1px var(--ink), inset 0 0 0 4px var(--bg)' }], { duration: 420, easing: 'ease-out' });
 };
 // 눌렀더니 화면이 다시 그려져 버튼이 새것으로 바뀐 경우: 같은 자리의 새 버튼에서 움직임을 이어서 보여 줌
 function handoff(old, rect, d, t0) {

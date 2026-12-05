@@ -96,7 +96,8 @@ textarea.field { resize: vertical; min-height: 96px; }
 .palette.small { grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); }
 .swatch.mini { width: 22px; height: 22px; min-width: 22px; min-height: 22px; display: inline-block; }
 .swatch { aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(0, 0, 0, .16); background: var(--c); min-width: 32px; min-height: 32px; position: relative; }
-.swatch.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ink); }
+/* 고른 색 테두리는 동그라미 안쪽에 그림: 바깥에 그리면 가로 스크롤 줄에서 잘림 */
+.swatch.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), inset 0 0 0 4px var(--bg); }
 
 /* 스위치 */
 .switch { position: relative; display: inline-flex; }
@@ -728,7 +729,7 @@ html.tut-on .sheet-x { display: none; }
 }
 
 /* 패드: 모임/이름 화면은 세로 가운데에 조금 크게, 홈 아래 버튼 줄은 병 칸(옆 패널 뺀 영역) 가운데에 */
-.dev-pad .onboard:not(:has(.onboard-main)) { justify-content: center; font-size: calc(18px * var(--fs)); padding-left: max(24px, calc((100vw - 540px) / 2)); padding-right: max(24px, calc((100vw - 540px) / 2)); }
+.dev-pad .onboard:not(:has(.onboard-main)) { justify-content: safe center; padding-top: calc(66px + var(--safe-t)); font-size: calc(18px * var(--fs)); padding-left: max(24px, calc((100vw - 540px) / 2)); padding-right: max(24px, calc((100vw - 540px) / 2)); }
 .dev-pad .onboard:not(:has(.onboard-main)) .onboard-h2 { margin-top: 0; }
 @media (min-width: 900px) {
   .bottom-bar { max-width: none; margin: 0; --bb: max(18px, calc((100vw - var(--aside-w) - 520px) / 2)); padding-left: var(--bb); padding-right: calc(var(--aside-w) + var(--bb)); }
