@@ -1,5 +1,6 @@
 // 기울기 반응: 폰을 기울인 방향으로 중력. 끄면 항상 화면 아래 방향.
 import { store } from './store.js';
+import { typing } from './device.js';
 
 export const tilt = { gx: 0, gy: 1, active: false, permission: 'unknown', shake: 0, force: false }; // force: 설정과 상관없이 기울기 반응 (첫 화면)
 let listening = false;
@@ -13,7 +14,8 @@ function reportedAngle() {
   const o = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : null);
   return o == null ? null : ((o % 360) + 360) % 360;
 }
-const isLandscape = () => innerWidth > innerHeight;
+// 글자 입력 중에는 키보드 때문에 창 모양이 바뀌므로 화면이 돌아간 것으로 보지 않음
+const isLandscape = () => (typing() && wasLand != null) ? wasLand : innerWidth > innerHeight;
 let angle = null, needCalib = true, wasLand = null;
 function markScreenChange() { const l = isLandscape(); if (l !== wasLand || angle == null) { wasLand = l; needCalib = true; } }
 window.addEventListener('resize', markScreenChange);

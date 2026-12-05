@@ -16,3 +16,18 @@ function detect() {
 export const DEVICE = detect();
 export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 export const DEVICE_WORD = { phone: '폰', pad: '패드', pc: 'PC', device: '기기' }[DEVICE];
+
+// 기기를 실제로 눕혔는지: 창 모양(가로>세로)만 보면 폰에서 키보드나 키보드 위 자동완성 줄이 화면을 줄일 때도 '가로'로 잘못 앎.
+// 그래서 기기 화면 방향을 먼저 보고(true/false), 브라우저가 알려 주지 않으면 null
+export function screenTurned() {
+  const t = screen.orientation && screen.orientation.type;
+  if (typeof t === 'string' && t) return t.startsWith('landscape');
+  if (typeof window.orientation === 'number') return Math.abs(window.orientation) === 90;
+  return null;
+}
+// 글자 입력 중(키보드가 떠 있을 수 있음)
+export function typing() {
+  const a = document.activeElement;
+  if (!a || a === document.body) return false;
+  return a.isContentEditable || a.matches('textarea, input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])');
+}

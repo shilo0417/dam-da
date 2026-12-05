@@ -15,7 +15,7 @@ import { setContainerInk } from './art/containers.js';
 import { VERSION } from './version.js';
 import { bgShade } from './palette.js';
 import { retoneAll } from './ui/bgtheme.js';
-import { DEVICE, isIOS } from './device.js';
+import { DEVICE, isIOS, screenTurned, typing } from './device.js';
 import { startSquircles, refreshSquircles } from './squircle.js';
 import { enableExitGuard } from './ui/kit.js';
 // 기기 표시: 패드는 기본 UI를 조금 크게, 아이패드는 위쪽 유리 흐림(사파리 26) 아래로 화면을 내림, 폰은 세로 전용
@@ -154,15 +154,24 @@ if (document.body) startSquircles(); else addEventListener('DOMContentLoaded', s
 
 (function portraitOnly() {
   if (DEVICE !== 'phone') return;
-  const mq = matchMedia('(orientation: landscape) and (max-height: 520px)');
+  // 창 모양만으로 정하지 않음: 키보드/자동완성 줄 때문에 창이 납작해져도 폰을 세워 들고 있으면 안내하지 않음
+  const lying = () => {
+    if (!(innerWidth > innerHeight && innerHeight <= 520)) return false;
+    const t = screenTurned();
+    return t == null ? !typing() : t;
+  };
   let el = null;
   const upd = () => {
-    if (mq.matches && !el) {
+    const on = lying();
+    if (on && !el) {
       el = document.createElement('div'); el.className = 'rotate-note'; el.setAttribute('role', 'alert');
       el.innerHTML = '<div class="rotate-phone"><img src="brand/damda-dami.svg" alt=""></div><b>폰을 세로로 세워 주세요</b><span>dam·da는 세로 화면에서 별이 제일 잘 쌓여요</span>';
       document.body.append(el);
-    } else if (!mq.matches && el) { el.remove(); el = null; }
+    } else if (!on && el) { el.remove(); el = null; }
   };
-  mq.addEventListener('change', upd); upd();
+  addEventListener('resize', upd);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', upd);
+  addEventListener('orientationchange', () => setTimeout(upd, 200));
+  upd();
   try { screen.orientation && screen.orientation.lock && screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
 })();
