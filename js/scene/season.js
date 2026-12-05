@@ -16,6 +16,12 @@ const MAX = 90;
 export class Season {
   constructor() { this.parts = []; this.kind = currentSeason(); this.acc = 0; }
   get on() { return !!this.kind && store.state.settings.season; }
+  // 넓은 화면(패드 가로, 첫 화면 양옆까지)에서는 내리는 범위가 넓어진 만큼 개수만 늘림 (크기는 그대로)
+  max(view) {
+    // 화면 넓이(CSS 픽셀) 기준: 폰(약 390×750)은 그대로, 패드 가로 화면은 그만큼 더 (최대 3배)
+    const px = view.px || 390 * 750;
+    return Math.round(MAX * Math.min(3, Math.max(1, px / (390 * 750))));
+  }
 
   // targets: [{id, x, y, r, kind, fish?}] , jar: {inner, opening, lidOn, lidT}
   // 쌓인 눈·낙엽은 화면 기준으로 위에 얹힘(요소가 돌아도 같이 돌지 않음).
@@ -26,7 +32,7 @@ export class Season {
     // → 처음부터 화면 전체에 흩뿌려 둔 채로 시작 (남의 공간에 들어갈 때 등)
     if (!this.warmed) {
       this.warmed = true;
-      const n = Math.round(MAX * (this.kind === 'winter' ? 0.55 : 0.3));
+      const n = Math.round(this.max(view) * (this.kind === 'winter' ? 0.55 : 0.3));
       for (let i = 0; i < n * 2 && this.parts.length < n; i++) {
         const p = this.make(view); p.y = view.y0 + Math.random() * (view.y1 - view.y0);
         if (jar && pointInPoly(p.x, p.y, jar.inner)) continue; // 병 속에 처음부터 떠 있지 않게
@@ -38,7 +44,7 @@ export class Season {
     const rate = this.kind === 'winter' ? 200 : 600;
     while (this.acc > rate) {
       this.acc -= rate;
-      if (this.parts.filter(p => !p.stuck && !p.burst).length < MAX) this.parts.push(this.make(view));
+      if (this.parts.filter(p => !p.stuck && !p.burst).length < this.max(view)) this.parts.push(this.make(view));
     }
     if (jar && jar.lidT) targets = targets.concat([{ id: '__lid', x: jar.lidT.x, y: jar.lidT.y, r: jar.lidT.w / 2, flat: jar.lidT.h / 2, lid: true }]);
     const byId = new Map(targets.map(t => [t.id, t]));

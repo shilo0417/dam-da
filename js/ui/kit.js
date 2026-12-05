@@ -54,14 +54,41 @@ export function sheet(content, { onClose, cls = '', title } = {}) {
   el.append(back, panel);
   const layer = pushLayer(el, { onClose, kind: 'sheet' });
   back.addEventListener('click', () => layer.close());
-  // 아래로 끌어서 닫기
-  let sy = null;
-  // 끌어내려 닫기: 손잡이뿐 아니라 제목 줄까지 잡을 수 있게 (좁으면 잘못 눌리기 쉬움)
-  const startDrag = e => { if (e.target.closest('button, input, textarea, a')) return; sy = e.clientY; panel.setPointerCapture(e.pointerId); };
+  // 아래로 끌기: 손잡이·제목을 잡고 끌거나, 내용을 맨 위까지 올린 상태에서 더 끌어내리면 카드가 손가락을 따라 내려옴.
+  // 충분히 내리고 놓으면 닫히고, 덜 내리면 제자리로 통 돌아옴. 처음 안내 중에는 닫히지 않고 늘 제자리로
+  // (예전엔 안내 중일 때만 화면 전체가 같이 밀려 내려가 다시 올릴 수 없었고, 평소엔 반대로 안 내려가던 차이를 하나로)
+  const tutOn = () => document.documentElement.classList.contains('tut-on');
+  const follow = d => { panel.style.transform = `translateY(${d > 0 ? d : d * 0.12}px)`; };
+  const release = d => {
+    panel.classList.remove('dragging');
+    if (d > Math.min(110, panel.offsetHeight * 0.28) && !tutOn()) { panel.style.transform = ''; layer.close(); return; }
+    panel.classList.add('settle'); panel.style.transform = '';
+    setTimeout(() => panel.classList.remove('settle'), 470);
+  };
+  let sy = null, pd = 0;
+  const startDrag = e => { if (e.target.closest('button, input, textarea, a')) return; sy = e.clientY; pd = 0; panel.classList.add('dragging'); panel.setPointerCapture(e.pointerId); };
   panel.querySelector('.sheet-grip').addEventListener('pointerdown', startDrag);
   const ttl = panel.querySelector('.sheet-title'); if (ttl) { ttl.style.touchAction = 'none'; ttl.addEventListener('pointerdown', startDrag); }
-  panel.addEventListener('pointermove', e => { if (sy == null) return; const d = Math.max(0, e.clientY - sy); panel.style.transform = `translateY(${d}px)`; });
-  panel.addEventListener('pointerup', e => { if (sy == null) return; const d = e.clientY - sy; sy = null; panel.style.transform = ''; if (d > 90) layer.close(); });
+  panel.addEventListener('pointermove', e => { if (sy == null) return; pd = e.clientY - sy; follow(pd); });
+  const endDrag = () => { if (sy == null) return; sy = null; release(pd); };
+  panel.addEventListener('pointerup', endDrag); panel.addEventListener('pointercancel', endDrag);
+  // 내용 끌어내리기 (터치): 스크롤이 맨 위일 때만
+  let ty = null, pulling = false, base = 0, td = 0;
+  panel.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('.sheet-grip, .sheet-title, input[type=range]')) { ty = null; return; }
+    ty = e.touches[0].clientY; pulling = false; td = 0;
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (ty == null) return;
+    const y = e.touches[0].clientY;
+    if (!pulling) {
+      if (panel.scrollTop <= 0 && y - ty > 6) { pulling = true; base = y; panel.classList.add('dragging'); }
+      else if (Math.abs(y - ty) > 6) { ty = null; return; } // 보통 스크롤
+    }
+    if (pulling) { e.preventDefault(); td = Math.max(0, y - base); follow(td); }
+  }, { passive: false });
+  const endPull = () => { if (pulling) { pulling = false; release(td); } ty = null; };
+  panel.addEventListener('touchend', endPull); panel.addEventListener('touchcancel', endPull);
   return layer;
 }
 
@@ -90,6 +117,7 @@ export function toast(msg, ms = 2200) {
 
 // ---------- 손그림 느낌 아이콘 (SVG) ----------
 const ICONS = {
+  textsize: '<path d="M3.5 18.5L8.5 6l5 12.5M5.4 14h6.2"/><path d="M14.5 18.5l3.2-7.5 3.2 7.5M15.6 16h4.2"/>',
   back: '<path d="M15 5 L8 12 L15 19"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -268,13 +296,18 @@ const wide = () => innerWidth >= 900;
 // 편집 들어가기 전에 재 둠: 홈의 위 줄(이름)과 아래 버튼 줄 높이. 편집 창이 이 높이에서 시작하고 이 높이로 돌아오면
 // 가운데 병·방 칸 크기가 툭 바뀌지 않고 이어짐
 export function homeBars(root) {
-  const hd = root.querySelector('.home-head'), bb = root.querySelector('.bottom-bar');
-  return { head: hd ? hd.offsetHeight : 0, base: bb ? bb.offsetHeight : 0 };
+  const hd = root.querySelector('.home-head'), bb = root.querySelector('.bottom-bar'), as = root.querySelector('.home-aside');
+  return { head: hd ? hd.offsetHeight : 0, base: bb ? bb.offsetHeight : 0, aside: as ? as.offsetWidth : 0 };
 }
 export function dockIn(card, bar, from = {}) {
   if (reduceMotion()) return;
   const H = card.offsetHeight;
-  if (wide()) card.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.05)' });
+  if (wide()) {
+    card.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
+    // 넓은 화면: 오른쪽 패널이 들어오는 동안 병·방 칸도 같은 박자로 스르르 작아짐 (예전엔 툭 줄어듦)
+    const hb = document.querySelector('.home-body');
+    if (hb) hb.animate([{ marginRight: (from.aside || 0) + 'px', paddingBottom: (from.base || 0) + 'px' }, { marginRight: getComputedStyle(hb).marginRight, paddingBottom: '0px' }], { duration: 460, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
+  }
   else {
     card.animate([{ height: (from.base || 0) + 'px', maxHeight: 'none' }, { height: H + 'px', maxHeight: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
     for (const c of card.children) c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], { duration: 460 });
@@ -294,11 +327,16 @@ export function dockOut(card, bar, done, to = {}) {
   if (reduceMotion() || !card || !card.isConnected) { if (bar) bar.remove(); if (card) card.remove(); done && done(); return; }
   const H = card.offsetHeight, dur = 300;
   let a;
-  if (wide()) a = card.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 260, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' });
+  let hbA = null;
+  if (wide()) {
+    a = card.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: dur, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' });
+    const hb = document.querySelector('.home-body');
+    if (hb) hbA = hb.animate([{ marginRight: getComputedStyle(hb).marginRight, paddingBottom: '0px' }, { marginRight: (to.aside || 0) + 'px', paddingBottom: (to.base || 0) + 'px' }], { duration: dur, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' });
+  }
   else {
     a = card.animate([{ height: H + 'px', maxHeight: 'none' }, { height: (to.base || 0) + 'px', maxHeight: 'none' }], { duration: dur, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' });
     for (const c of card.children) c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * 0.6, fill: 'forwards' });
   }
   if (bar) { const BH = bar.offsetHeight; bar.animate([{ height: BH + 'px', opacity: 1 }, { height: (to.head || BH) + 'px', opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }); }
-  a.onfinish = () => { if (bar) bar.remove(); card.remove(); done && done(); };
+  a.onfinish = () => { if (bar) bar.remove(); card.remove(); done && done(); if (hbA) hbA.cancel(); };
 }

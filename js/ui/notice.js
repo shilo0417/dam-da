@@ -1,4 +1,5 @@
 // 공지사항: 관리자가 쓰는 전체 공지 + 12월 연말 안내(자동)
+import { DEVICE_WORD } from '../device.js';
 // - 홈 위 작은 팝업은 연말 공지와 같은 크기·두 줄. 넘치면 '…'로 줄이고 '공지 보러 가기'를 함께 보여 줌
 import { h, uid, prettyDate, ymd } from '../util.js';
 import { store } from '../store.js';
@@ -78,6 +79,6 @@ export function openNoticeForm(n, after) {
   layer = sheet(h('div', { class: 'form' },
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목'), title),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용'), text),
-    h('p', { class: 'muted small' }, '체험 버전에서는 이 폰에서만 보여요. 정식 버전에서는 모임 모두에게 보내져요.'),
+    h('p', { class: 'muted small' }, `체험 버전에서는 이 ${DEVICE_WORD}에서만 보여요. 정식 버전에서는 모임 모두에게 보내져요.`),
     h('div', { class: 'form-foot' }, h('button', { class: 'btn primary wide', onclick: save }, n ? '고치기' : '올리기'))), { title: n ? '공지 고치기' : '전체 공지 쓰기', cls: 'form-sheet' });
 }

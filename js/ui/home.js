@@ -17,6 +17,8 @@ import { tutorialEvent } from './tutorial.js';
 import { noticePopup } from './notice.js';
 import { room, mountRoom, setView, playUnlock, onTier, enterRoomEdit, updateHead } from './room.js';
 import { checkRoom, fillProgress, selectContainer } from '../store.js';
+import { DEVICE_WORD } from '../device.js';
+import { tutorialWaits } from './tutorial.js';
 
 export const home = { scene: null, el: null, year: YEAR() };
 
@@ -42,7 +44,8 @@ export function mountHome(root) {
     h('button', { class: 'bar-btn', id: 'btnCommunity', onclick: () => openCommunity() }, icon('people'), h('span', {}, '전체 목록')),
     h('button', { class: 'fab', id: 'fab', 'aria-label': '마음 담기', onclick: () => fabAdd() }, icon('plus')),
     h('button', { class: 'bar-btn', id: 'btnEdit', onclick: () => room.view === 'room' ? enterRoomEdit() : enterEdit() }, icon('pencil'), h('span', {}, '편집')));
-  const local = h('div', { class: 'local-chip', title: '로그인 연결 전에는 이 폰에만 저장돼요' }, '이 폰에 저장 중');
+  // 기기 종류에 맞춰: 이 폰 / 이 패드 / 이 PC (알아보기 어려우면 '이 기기')
+  const local = h('div', { class: 'local-chip', title: `로그인 연결 전에는 이 ${DEVICE_WORD}에만 저장돼요` }, `이 ${DEVICE_WORD}에 저장 중`);
   const aside = h('aside', { class: 'home-aside', id: 'homeAside' });
   el.append(head, h('div', { class: 'home-body' }, h('div', { class: 'home-main' }, stage, shelf, notice || ''), aside), bar, local);
   root.append(el);
@@ -96,6 +99,8 @@ function fabAdd() {
 
 function onTap(rec, info, done) {
   const sp = store.space(home.year);
+  // 처음 안내의 '방금 담은 마음 눌러 보기' 단계에서는 빈자리는 눌리지 않음 (다 채운 마음만 열어 봄)
+  if (rec.empty && tutorialWaits('opened')) { done(); return; }
   if (rec.empty && !isEditing()) { done(); openFill(rec); return; }
   if (info.kind === 'candy') unlock('candy');
   openZoom(rec, info, {

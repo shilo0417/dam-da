@@ -318,6 +318,8 @@ export function drawLid(ctx, lid, texture, opt = {}) {
 
 // ---------- 보드판 ----------
 // 보드판 크기: 세로(hMul)·가로(wMul) 배율. 가로가 화면보다 넓으면 화면이 그만큼 작게 맞춰지고, 손가락으로 확대해서 봄
+// 세로 배율 범위: 최소는 예전(1)의 판 높이보다 1/3 짧게(가로로 긴 판도 되게), 최대도 4 → 2.7로 줄임
+export const BOARD_H_MIN = 0.72, BOARD_H_MAX = 2.7;
 export function boardRect(hMul = 1, wMul = 1) {
   const w = (W - 28) * wMul;
   return { x: wMul >= 1 ? 14 : (W - w) / 2, y: 64, w, h: H * hMul - 84 };

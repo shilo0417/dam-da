@@ -15,6 +15,7 @@ import { restartTutorial } from './tutorial.js';
 import { demoMembers } from '../demo.js';
 import { imgStore } from '../db.js';
 import { VERSION } from '../version.js';
+import { DEVICE_WORD } from '../device.js';
 
 function item(ic, label, right, onclick, sub) {
   return h(onclick ? 'button' : 'div', { class: 'set-item', onclick },
@@ -42,6 +43,7 @@ const section = (title, ...items) => h('section', { class: 'set-sec' }, h('h2', 
 export function openSettings() {
   const st = store.state, s = st.settings;
   const body = h('div', { class: 'settings' });
+  const fsBox = fontSizeBox(); // 목록을 다시 그려도 같은 상자를 다시 붙여서 펼침 움직임이 이어지게
   const render = () => {
     body.innerHTML = '';
     const season = currentSeason();
@@ -50,6 +52,7 @@ export function openSettings() {
       section('화면',
         item('sun', '화면 모드', h('span', { class: 'muted small' }, (THEME_MODES.find(m => m[0] === themeMode()) || THEME_MODES[0])[1]), () => openTheme(), '밝게는 낮, 어둡게는 밤의 방이 돼요'),
         item('image', '배경 색', h('span', { class: 'swatch mini', style: { '--c': bgShade(s.bg, s.theme === 'dark') } }), () => openBg(), '앱 전체의 바탕색이에요'),
+        fsBox,
         item('pencil', '글씨체', h('span', { class: 'muted small' }, FONTS[s.font].name), () => openFonts()),
         item('eye', '움직임 줄이기', toggle(s.reduceMotion, v => { setSetting('reduceMotion', v); applyLook(); }), null, '확대 애니메이션 등을 짧게')),
       section('움직임과 소리',
@@ -61,7 +64,7 @@ export function openSettings() {
           else stopTilt();
         } }), null, '끄면 폰을 어떻게 들어도 아래로만 떨어져요'),
         item('sound', '소리', toggle(s.sound, v => { setSetting('sound', v); if (v) unlock('sound'); })),
-        item('sun', '시즌 효과', season ? toggle(s.season, v => setSetting('season', v)) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄, 가을, 겨울에 나타나요')),
+        item('sun', '시즌 효과', season ? toggle(s.season, v => { setSetting('season', v); applyLook(); if (v) unlock('season'); }) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄, 가을, 겨울에 나타나요')),
       section('내 공간',
         item('lock', '공개 범위', h('span', { class: 'muted small' }, privacyText(s.privacy, store.space().mode).name), () => openPrivacy()),
         item('image', '내 이미지함', h('span', { class: 'muted small' }, `${st.images.length}/30`), () => openImages()),
@@ -77,10 +80,10 @@ export function openSettings() {
         item('info', '사용 안내 다시 보기', null, () => { closeSelf(); restartTutorial(); }),
         item('info', '홈 화면에 추가하는 방법', null, () => openA2HS())),
       section('체험 버전',
-        h('p', { class: 'muted small pad' }, '지금은 로그인 연결 전 체험 버전이에요. 기록은 이 폰에만 저장되고, 다른 회원은 데모 회원이에요.'),
+        h('p', { class: 'muted small pad' }, `지금은 로그인 연결 전 체험 버전이에요. 기록은 이 ${DEVICE_WORD}에만 저장되고, 다른 회원은 데모 회원이에요.`),
         item('year', '지난해 공간 만들어 보기', null, () => makePastYear(), '연도 선택과 보기 전용 화면을 시험해요'),
         item('trash', '체험 데이터 모두 지우기', null, async () => {
-          if (await confirmBox('이 폰에 저장된 공간, 마음, 이미지, 도전과제를 모두 지울까요?', { ok: '모두 지우기', danger: true })) {
+          if (await confirmBox(`이 ${DEVICE_WORD}에 저장된 공간, 마음, 이미지, 도전과제를 모두 지울까요?`, { ok: '모두 지우기', danger: true })) {
             if (await confirmBox('정말 지울까요? 되돌릴 수 없어요.', { ok: '지우기', danger: true })) { await imgStore.clear(); await store.reset(); location.reload(); }
           }
         })),
@@ -94,12 +97,35 @@ export function openSettings() {
   const oldClose = layer.close; layer.close = (p) => { unsub(); oldClose(p); };
 }
 
+// 글씨 크기: [매우 작게 / 작게 / 보통 / 크게 / 매우 크게] + [사용자 지정]
+// 사용자 지정을 누르면 아래로 막대가 스르르 펼쳐지고, 미리 정한 크기를 다시 누르면 접힘
+export const FS_PRESETS = [['xs', '매우 작게', 0.85], ['s', '작게', 0.92], ['m', '보통', 1], ['l', '크게', 1.1], ['xl', '매우 크게', 1.22]];
+function fontSizeBox() {
+  const s = store.state.settings;
+  const save = (k, v) => { s[k] = v; store.save(); }; // 목록 전체를 다시 그리지 않게 조용히 저장 (펼침 움직임 유지)
+  const preset = FS_PRESETS.find(p => Math.abs(p[2] - s.fontScale) < 0.001);
+  const mode = s.fontCustom || !preset ? 'custom' : preset[0];
+  const pct = h('span', { class: 'muted small' });
+  const showPct = () => { pct.textContent = Math.round(s.fontScale * 100) + '%'; };
+  const range = h('input', { type: 'range', min: 0.8, max: 1.4, step: 0.02, value: s.fontScale, class: 'range', 'aria-label': '글씨 크기 직접 정하기' });
+  range.addEventListener('input', () => { save('fontScale', +range.value); showPct(); applyLook(); });
+  const custom = h('div', { class: 'fs-custom' + (mode === 'custom' ? ' open' : '') }, h('div', {}, h('div', { class: 'slider-row' }, h('span', { class: 'small' }, '가'), range, h('span', { style: { fontSize: '1.3em' } }, '가'))));
+  const opts = segmented([...FS_PRESETS.map(([k, n]) => [k, n]), ['custom', '사용자 지정']], mode, k => {
+    if (k === 'custom') { save('fontCustom', true); custom.classList.add('open'); return; }
+    const v = FS_PRESETS.find(p => p[0] === k)[2];
+    save('fontCustom', false); save('fontScale', v); range.value = v; showPct(); custom.classList.remove('open'); applyLook();
+  });
+  opts.classList.add('fs-opts');
+  showPct();
+  return h('div', { class: 'fs-box' },
+    h('div', { class: 'fs-top' }, h('span', { class: 'set-ico' }, icon('textsize')), h('span', { class: 'set-label' }, '글씨 크기'), pct),
+    opts, custom);
+}
+
 function openFonts() {
   const s = store.state.settings;
   const body = h('div', { class: 'fonts' });
   const sample = h('div', { class: 'font-sample' }, h('div', { class: 'tape-title' }, '말씀을 담다, 주님을 닮다'), h('p', {}, '의자 위에 남은 컵을 치웠어요.'));
-  const size = h('input', { type: 'range', min: 0.85, max: 1.3, step: 0.05, value: s.fontScale, class: 'range', 'aria-label': '글씨 크기' });
-  size.addEventListener('input', () => { setSetting('fontScale', +size.value); applyLook(); });
   const list = h('div', { class: 'font-list', role: 'radiogroup' });
   const render = () => {
     list.innerHTML = '';
@@ -108,8 +134,8 @@ function openFonts() {
     }
   };
   render();
-  body.append(sample, h('div', { class: 'set-sec' }, h('h2', {}, '글씨 크기'), h('div', { class: 'slider-row' }, h('span', { class: 'small' }, '가'), size, h('span', {}, '가'))), h('div', { class: 'set-sec' }, h('h2', {}, '글씨체'), list));
-  page('글씨 스타일', body);
+  body.append(sample, h('div', { class: 'set-sec' }, h('h2', {}, '글씨체'), list));
+  page('글씨체', body);
 }
 
 function openPrivacy() {

@@ -9,7 +9,9 @@ import { unlock } from '../ach.js';
 // 아래 버튼들은 아이콘·글자만 강조 (넓은 버튼 칸을 통째로 잡으면 + 버튼과 겹쳐 보임)
 const STEPS = [
   { sel: '#fab', text: '+ 버튼을 눌러 첫 마음을 담아 보세요.\n아주 작은 것도 괜찮아요.', wait: 'picker' },
-  { sel: '.picker .pick', all: true, text: '어떤 모양으로 담을지 골라요.', wait: 'form' },
+  // 빈자리 채우기를 고르면 갈래가 나뉨: 빈자리 고르기 → (같은) 쓰기 단계로 합류
+  { sel: '.picker .pick', all: true, text: '어떤 모양으로 담을지 골라요.', wait: 'form',
+    alt: { emptyPick: { sel: '.empty-sheet .sheet', text: '채우고 싶은 빈자리를 하나 골라요.', wait: 'form', place: 'top' } } },
   { sel: '.form-sheet .sheet', text: '제목이나 내용 중 하나만 써도 돼요.\n다 쓰면 "담기"를 눌러요.', wait: 'saved', place: 'top' },
   { sel: '#sceneHost', text: '방금 담은 마음이 들어갔어요.\n마음을 톡 눌러 보고, 다 보면 닫아 주세요.', wait: 'opened', delay: 900 },
   { sel: '#btnRecords', text: '목록과 달력으로\n지금까지 담은 마음을 모아 봐요.', next: true, delay: 350 },
@@ -21,7 +23,7 @@ const STEPS = [
   { special: 'tilt' },
 ];
 
-let cur = -1, ov = null, raf = 0, waitTimer = 0, steps = STEPS;
+let cur = -1, ov = null, raf = 0, waitTimer = 0, steps = STEPS, active = null; // active: 지금 보여 주는 단계 (갈래 단계 포함)
 
 export function startTutorial() {
   const t = store.state.tutorial;
@@ -33,16 +35,22 @@ export function startTour(list) { cleanup(); steps = list; cur = -1; next(); }
 export function restartTutorial() { store.state.tutorial = { done: false, step: 0 }; store.save(); startTutorial(); }
 
 export function tutorialEvent(ev) {
-  if (cur < 0 || cur >= steps.length) return;
-  const s = steps[cur];
-  if (s.wait === ev) { clearTimeout(waitTimer); waitTimer = setTimeout(next, 120); }
+  if (cur < 0 || cur >= steps.length || !active) return;
+  const s = active;
+  if (s.wait === ev) { clearTimeout(waitTimer); waitTimer = setTimeout(next, 120); return; }
+  // 갈래: 같은 단계 번호 안에서 다른 안내로 바꿔 보여 줌
+  const alt = s.alt && s.alt[ev];
+  if (alt) { cleanup(); active = alt; setTimeout(() => { if (active === alt) show(alt); }, 250); }
 }
+// 지금 안내가 이 행동을 기다리는 중인지 (예: 담은 마음 열어 보기 단계에서는 빈자리를 눌러도 반응하지 않게)
+export function tutorialWaits(ev) { return cur >= 0 && cur < steps.length && !!active && active.wait === ev; }
 
 function next() {
   cur++;
   cleanup();
   if (cur >= steps.length) return finish();
   const s = steps[cur];
+  active = s;
   // 보기만 하는 단계로 넘어갈 때, 안내 도중에 열린 창(마음 고치기 등)이 남아 있으면 닫음
   if (s.next || s.special) document.querySelectorAll('.sheet-wrap .sheet-back').forEach(b => b.click());
   if (s.special === 'a2hs') return a2hsStep();
@@ -51,6 +59,7 @@ function next() {
 }
 
 function show(s) {
+  if (ov) cleanup();
   ov = h('div', { class: 'tut' });
   const hole = h('div', { class: 'tut-hole' });
   // 안내 중에는 다른 곳을 누를 수 없게 막음. '다음'으로 넘기는 단계는 강조한 곳도 보기만(누르면 엉뚱한 화면이 열리니까),
@@ -72,9 +81,11 @@ function show(s) {
     const above = r && s.place !== 'top' && r.top > tipH + 32;
     // 위에 도전과제 알림이 떠 있으면 그 아래로 비켜 앉음 (겹치지 않게)
     const ach = document.querySelector('.ach-pop.on'), achB = ach ? ach.getBoundingClientRect().bottom + 8 : 0;
-    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t))');
+    // 키보드 때문에 화면이 위로 밀려 올라간 만큼(--vvt) 말풍선도 따라 내려와 보이는 곳에
+    tip.style.top = below ? Math.max(r.bottom + 16, achB) + 'px' : above ? '' : (achB ? achB + 'px' : 'calc(12px + var(--safe-t) + var(--vvt, 0px))');
     tip.style.bottom = !below && above ? vh - r.top + 16 + 'px' : '';
-    const reserve = !below && !above ? tip.getBoundingClientRect().bottom + 10 : 0;
+    const vvt = window.visualViewport ? Math.max(0, visualViewport.offsetTop) : 0;
+    const reserve = !below && !above ? Math.max(0, tip.getBoundingClientRect().bottom + 10 - vvt) : 0;
     document.documentElement.style.setProperty('--tut-reserve', reserve + 'px');
   };
   document.documentElement.classList.add('tut-on');
@@ -138,6 +149,7 @@ function tiltStep() {
 }
 
 function finish() {
+  active = null;
   if (steps !== STEPS) return;
   store.state.tutorial = { done: true, step: steps.length };
   store.save();

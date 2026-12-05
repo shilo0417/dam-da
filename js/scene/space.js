@@ -62,8 +62,8 @@ export class SpaceScene {
       this.season = new Season();
     }
     // 보드판 가로 크기가 바뀌면 화면 맞춤 다시 계산
-    const bw = mode === 'board' ? (space.board.w || 1) : 1;
-    if (this.lastBW !== bw) { this.lastBW = bw; if (this.cw) this.resize(); }
+    const bw = mode === 'board' ? (space.board.w || 1) : 1, bh = mode === 'board' ? (space.board.h || 1) : 1;
+    if (this.lastBW !== bw || this.lastBH !== bh) { this.lastBW = bw; this.lastBH = bh; if (this.cw) this.resize(); }
     if (mode === 'jar') {
       const jar = space.jars.find(j => j.id === space.activeJar) || space.jars[space.jars.length - 1];
       const list = this.els.filter(e => e.jarId === jar.id);
@@ -129,6 +129,12 @@ export class SpaceScene {
     const sc = Math.min(r.width / CW, r.height / H);
     this.scale = sc;
     this.ox = (r.width - CW * sc) / 2; this.oy = Math.max(0, (r.height - H * sc) / 2);
+    // 짧은(가로로 긴) 보드판은 위에 붙지 않고 칸 가운데쯤에
+    if (this.space && this.space.mode === 'board') {
+      const br = boardRect(this.space.board.h || 1, this.space.board.w || 1);
+      const shift = (H - (br.h + 16)) / 2 - (br.y - 8);
+      if (shift > 0) this.oy += shift * sc * 0.85;
+    }
     this.base = { scale: sc, ox: this.ox, oy: this.oy };
     if (this.sim) this.sim.setBounds(this.viewRect());
     this.zoom = 1;
@@ -142,7 +148,7 @@ export class SpaceScene {
   hostRect() { return this.host.getBoundingClientRect(); }
   fullRect() { // 그림이 그려지는 전체 영역 (월드 좌표)
     const o = this.off || { l: 0, t: 0, w: this.cw, h: this.ch };
-    return { x0: (-o.l - this.ox) / this.scale, y0: (-o.t - this.oy) / this.scale, x1: (o.w - o.l - this.ox) / this.scale, y1: (o.h - o.t - this.oy) / this.scale };
+    return { x0: (-o.l - this.ox) / this.scale, y0: (-o.t - this.oy) / this.scale, x1: (o.w - o.l - this.ox) / this.scale, y1: (o.h - o.t - this.oy) / this.scale, px: o.w * o.h };
   }
   toWorld(cx, cy) {
     const r = this.hostRect();

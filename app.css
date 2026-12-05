@@ -21,7 +21,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
-body { font-family: var(--font-user), var(--font); font-size: calc(16px * var(--fs)); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; overscroll-behavior: none; -webkit-font-smoothing: antialiased; touch-action: manipulation; }
+body { font-family: var(--font-user), var(--font); font-size: calc(16px * var(--fs) * var(--tab, 1)); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; overscroll-behavior: none; -webkit-font-smoothing: antialiased; touch-action: manipulation; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
@@ -587,8 +587,10 @@ body[data-view="room"] .gather-btn, body.editing .gather-btn { display: none; }
 html.tut-on .zoom-actions { display: none; }
 
 /* 키보드가 올라오면 시트·첫 화면을 키보드 위로 (--kb: main.js) */
-.sheet-wrap, .onboard { bottom: var(--kb, 0px); }
-.sheet { max-height: calc(88dvh - var(--tut-reserve, 0px) - var(--kb, 0px)); }
+.onboard { bottom: var(--kb, 0px); }
+/* 시트는 '지금 보이는 영역'(키보드 위)에 맞춤: 아래는 키보드 바로 위, 위는 화면 위 가장자리를 넘지 않게 (--vvh/--vvt: main.js) */
+.sheet-wrap { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh); }
+.sheet { max-height: calc(min(var(--vvh, 100dvh) * .9, var(--vvh, 100dvh) - var(--safe-t) - 24px) - var(--tut-reserve, 0px)); overscroll-behavior: contain; }
 /* 처음 안내 중 날짜 창이 열리면 '담기를 눌러요' 말풍선은 잠시 숨김 */
 html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; pointer-events: none; }
 
@@ -611,3 +613,61 @@ html.tut-on:has(.dp) .tut-tip, html.tut-on:has(.dp) .tut-hole { opacity: 0; poin
 .visit-stage .visit-room { border-radius: 26px; }
 .visit-room-back { position: absolute; left: 10px; top: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-size: .9em; }
 .visit-room-back.off { display: none; }
+
+/* ---------- 패드: 기본 UI를 조금 크게 (설정의 글씨 크기는 그 위에 곱해짐). 첫 화면은 지금 크기 그대로 ---------- */
+:root.dev-pad { --tab: 1.1; }
+.dev-pad .ico { width: 26px; height: 26px; }
+.dev-pad .icon-btn { width: 50px; height: 50px; }
+.dev-pad .fab { width: 74px; height: 74px; }
+.dev-pad .fab .ico { width: 33px; height: 33px; }
+.dev-pad .btn { min-height: 48px; }
+.dev-pad .btn.small { min-height: 40px; }
+.dev-pad .bar-btn { min-height: 58px; }
+.dev-pad .seg-btn { min-height: 40px; }
+.dev-pad .switch-track { width: 56px; height: 32px; } .dev-pad .switch-knob { width: 24px; height: 24px; }
+.dev-pad .switch input:checked + .switch-track .switch-knob { transform: translateX(24px); }
+.onboard { font-size: calc(16px * var(--fs)); }
+/* 아이패드(사파리 26)는 화면 맨 위를 유리처럼 흐리게 덮음 → 위쪽 버튼·안내가 그 아래로 오게 조금 내림 */
+:root.ipad { --safe-t: calc(env(safe-area-inset-top, 0px) + 20px); }
+
+/* ---------- 첫 화면: 배경(종이 질감, 눈)은 화면 양옆 끝까지, 안의 병·로고·버튼은 지금 크기 그대로 가운데 ---------- */
+.onboard { max-width: none; margin: 0; padding-left: max(24px, calc((100vw - 472px) / 2), env(safe-area-inset-left, 0px)); padding-right: max(24px, calc((100vw - 472px) / 2), env(safe-area-inset-right, 0px)); }
+
+/* ---------- 손잡이: 둥근 알약 모양 ---------- */
+.sheet-grip { width: 72px; height: 6px; padding: 9px 0; margin: 0 auto 4px; background: none !important; display: flex; align-items: center; justify-content: center; box-sizing: content-box; cursor: grab; }
+.sheet-grip::after { content: ''; display: block; width: 42px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 28%, transparent); transition: width .3s var(--spring), background-color .2s; }
+.sheet-grip:active::after, .sheet.dragging .sheet-grip::after { width: 54px; background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.dock-grip-bar { width: 42px; height: 6px; border-radius: 999px; }
+.sheet.dragging { transition: none !important; }
+.sheet.settle { transition: transform .45s var(--spring-soft) !important; }
+
+/* 막대 옆 이름(세로/가로/직접 등)이 한 글자씩 세로로 꺾이지 않게 */
+.slider-row > span { flex: none; white-space: nowrap; }
+
+/* ---------- 빈자리 채우기: 종이 별 실루엣 점선 ---------- */
+.pick-empty-star { display: block; }
+.empty-cell canvas { display: block; }
+
+/* ---------- 폰 가로 화면 안내 ---------- */
+.rotate-note { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background-color: var(--bg); background-image: var(--paper-tex); background-size: 360px 360px; background-blend-mode: multiply; text-align: center; padding: 20px; }
+.rotate-note b { font-family: var(--font-title); font-weight: 400; font-size: 1.3em; }
+.rotate-note span { color: var(--ink2); font-size: .9em; }
+.rotate-phone { width: 64px; height: 100px; border: 3px solid var(--ink); border-radius: 14px; display: grid; place-items: center; animation: rot-phone 2.2s cubic-bezier(.5, 0, .3, 1) infinite; margin-bottom: 10px; }
+.rotate-phone img { width: 38px; }
+@keyframes rot-phone { 0%, 20% { transform: rotate(-90deg); } 55%, 100% { transform: rotate(0); } }
+
+/* ---------- 설정: 글씨 크기 (5단계 + 사용자 지정) ---------- */
+.fs-box { padding: 10px 6px 14px; border-bottom: 1px solid var(--line); }
+.fs-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.fs-top .set-label { flex: 1; }
+.fs-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+@media (min-width: 520px) { .fs-opts { grid-template-columns: repeat(6, 1fr); } }
+.fs-opts .seg-btn { padding: 0 4px; white-space: nowrap; }
+.fs-custom { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .42s var(--spring-soft), opacity .25s, margin .42s var(--spring-soft); margin-top: 0; }
+.fs-custom > div { overflow: hidden; min-height: 0; }
+.fs-custom.open { grid-template-rows: 1fr; opacity: 1; margin-top: 12px; }
+.fs-custom .slider-row { padding: 4px 4px 2px; }
+/* 안내를 다시 볼 때 홈에 떠 있던 공지는 안내가 끝날 때까지 숨김 */
+html.tut-on .home .notice { visibility: hidden; }
+/* 넓은 시트(패드)에서는 색 동그라미가 너무 커지지 않게 한 줄에 12색 */
+@media (min-width: 560px) { .sheet .palette { grid-template-columns: repeat(12, 1fr); gap: 8px; } }

@@ -3,7 +3,7 @@ import { h, $, ymd, chars, uid, prettyDate } from '../util.js';
 import { store, YEAR, addElement, fillElement, updateElement, deleteElement } from '../store.js';
 import { KINDS, KIND_ORDER, PALETTE, colorHex, displayKind } from '../palette.js';
 import { sheet, toast, confirmBox, icon, pushLayer, pickDate, segmented } from './kit.js';
-import { drawElement, FACE_TYPES } from '../art/elements.js';
+import { drawElement, FACE_TYPES, starOutline } from '../art/elements.js';
 import { fontFamily, paperColor } from '../art/sprites.js';
 import { home } from './home.js';
 import { unlock } from '../ach.js';
@@ -18,6 +18,23 @@ export function kindIcon(kind, color, size = 56, texture) {
   ctx.translate(size, size); ctx.scale(2, 2);
   const sp = store.space(home.year);
   drawElement(ctx, { id: 'icon-' + kind, color, title: '', body: '', size: 'm' }, kind, size * 0.36, { texture: texture || sp.texture, face: sp.face && kind !== 'postit', font: fontFamily(), paper: paperColor(), text: false });
+  return c;
+}
+
+// 빈자리 채우기 아이콘: 종이 별 실루엣을 점선으로. 별의 테두리 상자 가운데를 칸 가운데에 맞춤
+export function emptyStarIcon(size = 84, color) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const c = h('canvas', { class: 'pick-empty-star', width: Math.round(size * dpr), height: Math.round(size * dpr), style: { width: size + 'px', height: size + 'px' } });
+  const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+  const pts = starOutline(size * 0.36);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  ctx.translate(size / 2 - cx, size / 2 - cy);
+  ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+  const ink = getComputedStyle(document.documentElement).getPropertyValue('--ink2').trim() || '#6E6873';
+  ctx.fillStyle = color || 'rgba(255,255,255,.55)'; ctx.fill();
+  ctx.setLineDash([size * 0.07, size * 0.055]); ctx.lineWidth = Math.max(2, size * 0.032); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = ink; ctx.stroke();
   return c;
 }
 
@@ -41,7 +58,7 @@ export function openAdd() {
     const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R * 1.05;
     const colorId = sp.lastColor || 'butter';
     const btn = h('button', { class: 'pick', style: { left: x + 'px', top: y + 'px', '--d': i * 45 + 'ms' }, 'data-kind': it.k, onclick: e => { sfx.tick(); const ic = e.currentTarget.querySelector('canvas'); const from = ic ? ic.getBoundingClientRect() : null; layer.close(); setTimeout(() => (it.k === 'empty' ? pickEmpty() : openForm({ kind: it.k, from })), 60); } },
-      it.k === 'empty' ? h('span', { class: 'pick-empty' }, '◌') : kindIcon(it.k, colorId, 84),
+      it.k === 'empty' ? emptyStarIcon(84) : kindIcon(it.k, colorId, 84),
       h('span', { class: 'pick-label' }, it.label));
     wrap.append(btn);
   });
@@ -61,7 +78,8 @@ function pickEmpty() {
     const k = displayKind(e.kind, sp.mode);
     grid.append(h('button', { class: 'empty-cell', onclick: () => { layer.close(); setTimeout(() => openFill(e), 50); } }, kindIcon(k, e.color, 52)));
   }
-  layer = sheet(h('div', {}, h('p', { class: 'muted' }, '어느 빈자리에 담을까요?'), grid), { title: '빈자리 채우기' });
+  layer = sheet(h('div', {}, h('p', { class: 'muted' }, '어느 빈자리에 담을까요?'), grid), { title: '빈자리 채우기', cls: 'empty-sheet' });
+  tutorialEvent('emptyPick');
 }
 
 export function openFill(el) { openForm({ kind: el.kind, fillId: el.id, color: el.color, size: el.size, faceType: el.faceType }); }

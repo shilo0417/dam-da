@@ -7,6 +7,7 @@ import { home, refreshHome } from './home.js';
 import { kindIcon, openEditRecord, deleteRecord } from './add.js';
 import { pickImage } from './images.js';
 import { FACE_TYPES } from '../art/elements.js';
+import { boardRect, BOARD_H_MIN, BOARD_H_MAX } from '../art/containers.js';
 import { unlock, has } from '../ach.js';
 import { tutorialEvent } from './tutorial.js';
 
@@ -262,10 +263,16 @@ function spacePanel() {
   const allVal = sizes.length === 1 && typeof sizes[0] === 'number' ? sizes[0] : (lastAllSize ?? 1);
   const custom = h('input', { type: 'range', min: 0.6, max: 1.6, step: 0.02, value: allVal, class: 'range', 'aria-label': '모두 직접 크기' });
   custom.addEventListener('change', () => { lastAllSize = +custom.value; change(() => els.forEach(e => { e.size = +custom.value; }), { rebuildScene: true }); });
-  const boardH = sp.mode === 'board' ? h('input', { type: 'range', min: 1, max: 4, step: 0.1, value: sp.board.h || 1, class: 'range', 'aria-label': '보드판 길이' }) : null;
-  if (boardH) boardH.addEventListener('change', () => setSp({ board: { ...sp.board, h: +boardH.value } }));
+  // 세로: 가로로 긴 판까지 짧게 줄일 수 있고(예전 최소의 2/3), 최대도 그만큼 줄임. 판이 줄면 바깥으로 나간 마음은 판 안으로 들여옴
+  const boardH = sp.mode === 'board' ? h('input', { type: 'range', min: BOARD_H_MIN, max: BOARD_H_MAX, step: 0.02, value: clamp(sp.board.h || 1, BOARD_H_MIN, BOARD_H_MAX), class: 'range', 'aria-label': '보드판 길이' }) : null;
+  const fitIn = (layout, hm, wm) => {
+    const r = boardRect(hm, wm), out = {};
+    for (const [id, L] of Object.entries(layout || {})) out[id] = { ...L, x: clamp(L.x, r.x + 14, r.x + r.w - 14), y: clamp(L.y, r.y + 18, r.y + r.h - 14) };
+    return out;
+  };
+  if (boardH) boardH.addEventListener('change', () => setSp({ board: { ...sp.board, h: +boardH.value, layout: fitIn(sp.board.layout, +boardH.value, sp.board.w || 1) } }));
   const boardW = sp.mode === 'board' ? h('input', { type: 'range', min: 0.6, max: 2, step: 0.05, value: sp.board.w || 1, class: 'range', 'aria-label': '보드판 너비' }) : null;
-  if (boardW) boardW.addEventListener('change', () => setSp({ board: { ...sp.board, w: +boardW.value } }));
+  if (boardW) boardW.addEventListener('change', () => setSp({ board: { ...sp.board, w: +boardW.value, layout: fitIn(sp.board.layout, sp.board.h || 1, +boardW.value) } }));
   const pasteHere = clip && clip.cut ? h('div', { class: 'clip-note' }, '잘라 낸 마음이 있어요.',
     h('button', { class: 'btn small primary', onclick: () => change(() => { const e = store.state.elements[clip.cut]; if (e) { const old = sp.jars.find(j => j.id === e.jarId); if (old) { delete old.layout[e.id]; if (old.board) delete old.board.layout[e.id]; } e.jarId = sp.activeJar; } clip = null; }, { rebuildScene: true }) }, sp.mode === 'board' ? '이 보드판에 붙여넣기' : '이 병에 붙여넣기'),
     h('button', { class: 'btn small ghost', onclick: () => { clip = null; renderDock(); } }, '취소')) : null;

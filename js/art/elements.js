@@ -56,6 +56,8 @@ function chaikin(pts, n) {
   }
   return P;
 }
+// 빈자리 표시: 종이 별 모양 실루엣의 점 목록 (매끈하게 다듬은 것). 가운데 맞춤은 그리는 쪽에서 테두리 상자 기준으로
+export function starOutline(r, seed = 'empty-star') { return chaikin(starPts(r, seedObj(seed), 0.03), 4); }
 function starPath(ctx, pts) {
   const P = pts._smooth || (pts._smooth = chaikin(pts, 4));
   ctx.beginPath();

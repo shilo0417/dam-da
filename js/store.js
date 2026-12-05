@@ -73,7 +73,7 @@ function initial() {
     me: null,
     server: { id: 'demo', name: '우리 교회 청년회', code: 'DAMDA-' + Math.random().toString(36).slice(2, 6).toUpperCase(), admins: [] },
     settings: {
-      theme: 'light', themeMode: 'light', font: 'gowun', fontScale: 1, sound: false, tilt: true, season: true,
+      theme: 'light', themeMode: 'light', font: 'gowun', fontScale: 1, sound: false, tilt: true, season: false, // 시즌 효과는 처음엔 꺼 둠 (설정에서 켜면 도전과제)
       privacy: 'all', reduceMotion: false,
     },
     years: {},
