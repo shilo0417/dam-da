@@ -790,3 +790,7 @@ html.tut-on .sheet-x { display: none; }
 html.sq-poly .sq-on { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
 html.sq-poly .sq-clip { border-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
 html.sq-poly .sq-measure { transition: none !important; }
+/* PC 첫 화면: 폰은 엄지가 닿게 아래쪽에 두지만, PC 모니터에선 병, 로고, 버튼을 한 덩어리로 화면 세로 가운데에 */
+.dev-pc .onboard:has(.onboard-main) { justify-content: safe center; }
+.dev-pc .onboard-main { flex: 0 0 auto; padding-bottom: 0; margin-top: -30px; } /* 병 그림 위쪽 빈 하늘(-120px로 겹쳐 올린 부분)만큼 보정: 보이는 병 뚜껑부터 버튼까지가 가운데 */
+.dev-pc .onboard:has(.onboard-main) .onboard-btns { margin: clamp(28px, 6vh, 64px) 0 0; }
