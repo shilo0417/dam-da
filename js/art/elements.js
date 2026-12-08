@@ -1,6 +1,6 @@
 // 요소(종이 별·구슬·사탕·물고기·포스트잇)를 코드로 그립니다.
 // 구조: 모양(색 바꿈) + 질감 스킨 + 선 디테일 + 얹는 것(표정·글씨·이미지)
-import { rng, shade, mix, luminance, cut, chars } from '../util.js';
+import { rng, shade, mix, luminance, cut, chars, cutTitle } from '../util.js';
 import { colorHex, KINDS } from '../palette.js';
 
 import { BASE_R } from '../config.js';
@@ -432,8 +432,9 @@ function face(ctx, r, s, kind, texture, base, pick) {
 // ---------- 글씨 ----------
 export function labelOf(el) {
   const n = (KINDS[el.kind] || KINDS.star).titleLen;
-  if (el.title) return cut(el.title, n);
-  if (el.body) return cut(el.body, n);
+  // 띄어쓰기는 글자 수에 넣지 않음
+  if (el.title) return cutTitle(el.title.trim(), n);
+  if (el.body) return cutTitle(el.body.trim(), n);
   return '';
 }
 function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
@@ -454,16 +455,42 @@ function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
     return;
   }
   const n = chars(label).length;
-  const avail = kind === 'fish' ? r * 1.2 : kind === 'marble' ? r * 1.35 : kind === 'candy' ? r * 1.0 : r * 0.95;
-  let fs = Math.min(r * 0.42, (avail / Math.max(n, 1)) * 1.15);
-  fs = Math.max(fs, 8);
-  ctx.font = `${fs}px ${font}`;
-  const y = kind === 'star' ? r * 0.42 : kind === 'fish' ? r * 0.22 : r * 0.5;
   const x = kind === 'fish' ? -r * 0.05 * fx : 0;
-  ctx.save();
-  if (!dark) { ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.5, fs * 0.2); ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.strokeText(label, x, y + 0.5); }
-  ctx.restore();
-  ctx.fillText(label, x, y + 0.5);
+  const put = (t, y, fs) => {
+    if (!dark) { ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.2, fs * 0.2); ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.strokeText(t, x, y); ctx.restore(); }
+    ctx.fillText(t, x, y);
+  };
+  if (n <= 4) {
+    // 4자까지: 예전처럼 한 줄
+    const avail = kind === 'fish' ? r * 1.2 : kind === 'marble' ? r * 1.35 : kind === 'candy' ? r * 1.0 : r * 0.95;
+    const fs = Math.max(8, Math.min(r * 0.42, (avail / Math.max(n, 1)) * 1.15));
+    ctx.font = `${fs}px ${font}`;
+    put(label, (kind === 'star' ? r * 0.42 : kind === 'fish' ? r * 0.22 : r * 0.5) + 0.5, fs);
+    return;
+  }
+  // 5~6자: 두 줄로 (띄어쓰기가 있으면 거기서, 없으면 반으로). 한 줄에 6자를 넣으면 글씨가 너무 작아짐
+  const L = splitTwo(label), m = Math.max(...L.map(l => chars(l).length));
+  const avail = kind === 'fish' ? r * 1.2 : kind === 'marble' ? r * 1.25 : kind === 'candy' ? r * 0.95 : r * 0.9;
+  const fs = Math.min(r * 0.31, (avail / m) * 1.05);
+  ctx.font = `${fs}px ${font}`;
+  const lh = fs * 1.05;
+  const yc = kind === 'star' ? r * 0.47 : kind === 'fish' ? r * 0.26 : kind === 'candy' ? r * 0.4 : r * 0.5;
+  L.forEach((l, i) => put(l, yc + (i - (L.length - 1) / 2) * lh, fs));
+}
+// 제목을 두 줄로: 띄어쓰기에서 나누되 한쪽이 너무 길면 글자 수 반으로
+function splitTwo(t) {
+  const c = chars(t), len = c.length;
+  // 띄어쓰기 중 두 줄 길이가 가장 비슷해지는 곳에서 나눔. 한 줄이 너무 길어지면 글자 수 반으로
+  let best = null;
+  c.forEach((ch, i) => {
+    if (ch !== ' ' || i === 0 || i === len - 1) return;
+    const a = c.slice(0, i).join('').trim(), b = c.slice(i + 1).join('').trim();
+    const m = Math.max(chars(a).length, chars(b).length);
+    if (!best || m < best.m) best = { a, b, m };
+  });
+  if (best && best.m <= Math.ceil(len / 2) + 1) return [best.a, best.b];
+  const h = Math.ceil(len / 2);
+  return [c.slice(0, h).join('').trim(), c.slice(h).join('').trim()];
 }
 
 // ---------- 이미지 ----------

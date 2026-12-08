@@ -72,6 +72,16 @@ export function givenName(full) {
 
 // 글자 수 세기 (한글 한 글자 = 1)
 export const chars = s => [...(s || '')];
+// 제목 글자 수: 띄어쓰기는 세지 않음
+export function titleLen(s) { return chars(s || '').filter(c => c.trim()).length; }
+// 띄어쓰기 빼고 n자까지 남김 (ell이면 넘칠 때 끝을 '…'로). 띄어쓰기가 여러 개 이어지면 하나로
+export function cutTitle(s, n, ell = true) {
+  const c = chars(String(s || '').replace(/\s+/g, ' ').trimStart());
+  if (titleLen(c.join('')) <= n) return c.join('');
+  const keep = ell ? Math.max(1, n - 1) : n; let k = 0, out = '';
+  for (const ch of c) { if (ch.trim()) { if (k >= keep) break; k++; } out += ch; }
+  return ell ? out.trimEnd() + '…' : out;
+}
 export function cut(s, n) { const c = chars(s); return c.length <= n ? s : c.slice(0, Math.max(1, n - 1)).join('') + '…'; }
 
 export function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

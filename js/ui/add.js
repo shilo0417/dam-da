@@ -1,5 +1,5 @@
 // 선행 담기: + 버튼 → 모양 고르기 → 제목/내용 쓰기. 빈 요소 채우기와 수정도 여기서.
-import { h, $, ymd, chars, uid, prettyDate } from '../util.js';
+import { h, $, ymd, chars, uid, prettyDate, titleLen, cutTitle } from '../util.js';
 import { store, YEAR, addElement, fillElement, updateElement, deleteElement } from '../store.js';
 import { KINDS, KIND_ORDER, PALETTE, colorHex, displayKind } from '../palette.js';
 import { sheet, toast, confirmBox, icon, pushLayer, pickDate, segmented } from './kit.js';
@@ -155,7 +155,7 @@ export function openForm(o) {
   const titleNote = h('p', { class: 'form-note' });
   let noteT = 0;
   const overTitle = () => {
-    titleNote.textContent = `${KINDS[displayKind(data.kind, sp.mode)].name} 제목은 ${titleMax}자까지예요. 긴 말은 내용에 써 주세요.`;
+    titleNote.textContent = `${KINDS[displayKind(data.kind, sp.mode)].name} 제목은 띄어쓰기 빼고 ${titleMax}자까지예요. 긴 말은 내용에 써 주세요.`;
     titleNote.classList.add('on'); titleCount.classList.add('over');
     titleIn.classList.remove('shake'); void titleIn.offsetWidth; titleIn.classList.add('shake');
     clearTimeout(noteT); noteT = setTimeout(() => { titleNote.classList.remove('on'); titleCount.classList.remove('over'); }, 3200);
@@ -165,10 +165,12 @@ export function openForm(o) {
   titleIn.addEventListener('compositionend', () => { composing = false; upd(); });
   const upd = () => {
     // 한글을 조합하는 중에는 자르지 않음 (자르면 키보드 입력이 꼬임). 조합이 끝나면 자름
-    if (!composing && chars(titleIn.value).length > titleMax) { titleIn.value = chars(titleIn.value).slice(0, titleMax).join(''); overTitle(); }
+    // 제목 글자 수는 띄어쓰기를 빼고 셈. 띄어쓰기가 여러 개 이어지면 하나로
+    if (!composing && /\s\s|^\s/.test(titleIn.value)) titleIn.value = titleIn.value.replace(/\s+/g, ' ').trimStart();
+    if (!composing && titleLen(titleIn.value) > titleMax) { titleIn.value = cutTitle(titleIn.value, titleMax, false); overTitle(); }
     if (chars(bodyIn.value).length > BODY_MAX) bodyIn.value = chars(bodyIn.value).slice(0, BODY_MAX).join('');
     data.title = titleIn.value; data.body = bodyIn.value; data.date = dateIn.value || ymd(); drawDate();
-    titleCount.textContent = `${chars(data.title).length}/${titleMax}`;
+    titleCount.textContent = `${titleLen(data.title)}/${titleMax}`;
     bodyCount.textContent = `${chars(data.body).length}/${BODY_MAX}`;
     err.textContent = '';
     drawPrev(); saveDraft();
@@ -202,7 +204,7 @@ export function openForm(o) {
     else if (isFill) { fillElement(o.fillId, data); unlock('fill'); toast('빈자리를 채웠어요'); }
     else {
       sp.lastColor = data.color;
-      addElement({ kind: data.kind, color: data.color, title: data.title, body: data.body, date: data.date, faceType: data.faceType }, home.year);
+      addElement({ kind: data.kind, color: data.color, title: data.title.trim(), body: data.body, date: data.date, faceType: data.faceType }, home.year);
       st.draft = null; store.save();
       sfx.stick(); haptic('drop');
     }

@@ -16,10 +16,10 @@ export const PALETTE = [
 export const colorHex = id => (PALETTE.find(p => p.id === id) || PALETTE[0]).hex;
 
 export const KINDS = {
-  star: { name: '종이 별', modes: ['jar', 'board'], titleLen: 4 },
-  marble: { name: '구슬', modes: ['jar'], titleLen: 3 },
-  candy: { name: '사탕', modes: ['jar'], titleLen: 4 },
-  fish: { name: '물고기', modes: ['jar'], titleLen: 5 },
+  star: { name: '종이 별', modes: ['jar', 'board'], titleLen: 6 },
+  marble: { name: '구슬', modes: ['jar'], titleLen: 6 },
+  candy: { name: '사탕', modes: ['jar'], titleLen: 6 },
+  fish: { name: '물고기', modes: ['jar'], titleLen: 6 },
   postit: { name: '포스트잇', modes: ['board'], titleLen: 12 },
 };
 export const KIND_ORDER = ['star', 'marble', 'candy', 'fish', 'postit'];
