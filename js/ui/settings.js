@@ -16,6 +16,7 @@ import { demoMembers } from '../demo.js';
 import { imgStore } from '../db.js';
 import { VERSION } from '../version.js';
 import { DEVICE_WORD } from '../device.js';
+import { canHaptic, haptic } from '../haptic.js';
 
 function item(ic, label, right, onclick, sub) {
   return h(onclick ? 'button' : 'div', { class: 'set-item', onclick },
@@ -64,6 +65,7 @@ export function openSettings() {
           else stopTilt();
         } }), null, '끄면 폰을 어떻게 들어도 아래로만 떨어져요'),
         item('sound', '소리', toggle(s.sound, v => { setSetting('sound', v); if (v) unlock('sound'); })),
+        canHaptic() ? item('vibe', '진동', toggle(!!s.haptic, v => { setSetting('haptic', v); if (v) haptic('drop'); }), null, '고르거나 잡고 놓을 때 짧게 톡') : null,
         item('sun', '시즌 효과', season ? toggle(s.season, v => { setSetting('season', v); applyLook(); if (v) unlock('season'); }) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄, 가을, 겨울에 나타나요')),
       section('내 공간',
         item('lock', '공개 범위', h('span', { class: 'muted small' }, privacyText(s.privacy, store.space().mode).name), () => openPrivacy()),

@@ -9,6 +9,7 @@ import { home } from './home.js';
 import { unlock } from '../ach.js';
 import { tutorialEvent } from './tutorial.js';
 import * as sfx from '../audio.js';
+import { haptic } from '../haptic.js';
 
 const BODY_MAX = 300;
 
@@ -203,7 +204,7 @@ export function openForm(o) {
       sp.lastColor = data.color;
       addElement({ kind: data.kind, color: data.color, title: data.title, body: data.body, date: data.date, faceType: data.faceType }, home.year);
       st.draft = null; store.save();
-      sfx.stick();
+      sfx.stick(); haptic('drop');
     }
     layer.close();
     tutorialEvent('saved');

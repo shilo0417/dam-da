@@ -6,6 +6,7 @@ import { store, ROOM_TIERS, containerSpace } from '../store.js';
 import { tilt } from '../tilt.js';
 import { uid, clamp } from '../util.js';
 import * as sfx from '../audio.js';
+import { haptic } from '../haptic.js';
 import { currentSeason } from './season.js';
 import { skyPhase } from '../theme.js';
 import { rng } from '../util.js';
@@ -591,7 +592,7 @@ export class RoomScene {
     const p = this.toWorld(e.clientX, e.clientY), it = this.hitTest(p.x, p.y);
     this.cv.setPointerCapture && this.cv.setPointerCapture(e.pointerId);
     this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, it, px: p.x, py: p.y, ox: it ? it.x - p.x : 0, oy: it ? it.y - p.y : 0, panX: this.panX, panY: this.panY || 0, moved: false, t: performance.now(), lastX: p.x };
-    if (this.editing && it) { this.select(it); sfx.grab && sfx.grab(); }
+    if (this.editing && it) { this.select(it); sfx.grab && sfx.grab(); haptic('grab'); }
   }
   move(e) {
     if (this.ptrs && this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -651,7 +652,7 @@ export class RoomScene {
     if (this.editing && it) {
       const m = this.mountOf(it);
       if (m === 'object') this.dropObject(it);
-      if (m === 'floor') { this.rtOf(it).sqv -= 5; sfx.stick && sfx.stick(); }
+      if (m === 'floor') { this.rtOf(it).sqv -= 5; sfx.stick && sfx.stick(); haptic('drop'); }
       this.opts.onChange && this.opts.onChange();
     }
   }

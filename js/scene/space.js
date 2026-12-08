@@ -8,7 +8,8 @@ import { Season } from './season.js';
 import { getImage } from '../images.js';
 import { store, normSpace, selectContainer } from '../store.js';
 import { FILL } from '../config.js';
-import { clamp, vibrate } from '../util.js';
+import { clamp } from '../util.js';
+import { haptic } from '../haptic.js';
 import * as sfx from '../audio.js';
 
 const TAP_MOVE = 9, TAP_MS = 380;
@@ -241,6 +242,7 @@ export class SpaceScene {
   startDrag(info, p) {
     const t = info.target; if (!t) return;
     if (t.it) this.season.scatter(t.it.el.id); else if (t.el) this.season.scatter(t.el.id); else if (t.type === 'lid') this.season.scatter('__lid');
+    if (t.type === 'item' || t.type === 'fish' || t.type === 'board') haptic('grab');
     const { Constraint, World, Sleeping } = window.Matter;
     if (t.type === 'item') {
       if (this.edit && this.opts.onBeforeEdit) this.opts.onBeforeEdit();
@@ -314,7 +316,7 @@ export class SpaceScene {
     } else if (t.type === 'lid') {
       const r = this.sim.lidPull(p.x - info.x, p.y - info.y);
       if (r === 'pop') {
-        vibrate(25); this.opts.onAchieve && this.opts.onAchieve('pop');
+        haptic('pop'); this.opts.onAchieve && this.opts.onAchieve('pop');
         // 빠진 뚜껑을 그대로 손가락이 잡고 있게: 놓을 때까지 끄는 대로 따라옴
         const { Constraint, World } = window.Matter;
         const b = this.sim.lidGrab(true);
@@ -376,6 +378,7 @@ export class SpaceScene {
       if (this.edit && info.moved) this.opts.onChange && this.opts.onChange();
     }
     if (info.moved && this.edit && (t?.type === 'item' || t?.type === 'fish')) this.opts.onChange && this.opts.onChange();
+    if (info.moved && !cancel && (t?.type === 'item' || t?.type === 'fish' || t?.type === 'board')) haptic('drop');
     if (cancel || info.moved) return;
     if (performance.now() - info.t > TAP_MS) return;
     // 탭

@@ -781,7 +781,7 @@ html.tut-on .sheet-x { display: none; }
 .notice-card { border-radius: 27px; }
 .rotate-phone { border-radius: 21px; }
 .dp-day { border-radius: 21px; }
-.zoom-card { border-radius: 9px; }
+.zoom-card { border-radius: 36px; }
 @supports (corner-shape: squircle) {
   .notice, .field, .stage, .act, .kind-btn, .clip-note, .sheet, .dialog, .ach-pop, .empty-cell, .rec-item, .cal-day, .empty-note, .font-sample, .ach-item, .code, .warn, .img-cell, .seat-lock, .year-card, .msg, .inbox-item, .server-card, .tut-tip, .edit-dock, .visit-stage,
   .locked-row, .cat-item, .cat-lock, .preset, .wall-sw, .floor-sw, .notice-card, .visit-room, .room-host, .dp-day, .rotate-phone, .zoom-card { corner-shape: squircle; }

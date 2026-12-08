@@ -4,6 +4,7 @@ import { FONTS } from './palette.js';
 import { persist } from './db.js';
 import { mountHome, home } from './ui/home.js';
 import { initMotion } from './ui/motion.js';
+import { initHaptic } from './haptic.js';
 import { showOnboarding } from './ui/onboarding.js';
 import { startTutorial } from './ui/tutorial.js';
 import { startTilt, needsPermission, tilt } from './tilt.js';
@@ -58,7 +59,7 @@ import { syncTheme, watchTheme } from './theme.js';
 
 async function boot() {
   loadFontCss('gowun'); loadFontCss('jua');
-  initMotion();
+  initMotion(); initHaptic();
   loadTextures(() => invalidateSprites());
   await store.load();
   if (!store.state.settings.themeMode) store.state.settings.themeMode = store.state.settings.theme || 'light';

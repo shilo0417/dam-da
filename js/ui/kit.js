@@ -208,6 +208,7 @@ const ICONS = {
   chat: '<path d="M5 6.5h14a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0119 17.5H10l-4 3v-3H5A1.5 1.5 0 013.5 16V8A1.5 1.5 0 015 6.5z"/>',
   share: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v6.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V12"/>',
   shelf: '<path d="M3.5 19.5h17"/><rect x="5" y="9" width="5" height="10" rx="1.6"/><rect x="13" y="6" width="5.5" height="13" rx="1.8"/>',
+  vibe: '<rect x="8" y="4" width="8" height="16" rx="2.2"/><path d="M4.5 9v6M19.5 9v6M2 10.5v3M22 10.5v3"/>',
   sound: '<path d="M4 10v4h3.5L12 18V6L7.5 10z"/><path d="M15.5 9.5a4 4 0 010 5M17.8 7a7.5 7.5 0 010 10"/>',
   admin: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>',
