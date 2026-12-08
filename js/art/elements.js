@@ -437,7 +437,7 @@ export function labelOf(el) {
   if (el.body) return cutTitle(el.body.trim(), n);
   return '';
 }
-function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
+function textOn(ctx, el, kind, r, base, font, locked, fx = 1, style = 'plain') {
   let label = locked ? '' : labelOf({ ...el, kind });
   if (!label) return;
   const dark = luminance(base) > 0.45;
@@ -454,8 +454,9 @@ function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
     lines.forEach((l, i) => ctx.fillText(l, 0, y0 + i * lh));
     return;
   }
+  if (style === 'tape') { tapeLabel(ctx, el, label, kind, r, font, fx); return; }
   const n = chars(label).length;
-  const x = kind === 'fish' ? -r * 0.05 * fx : 0;
+  const x = kind === 'fish' ? r * 0.12 * fx : 0; // 물고기는 눈(머리) 쪽을 비켜 몸통 가운데로
   const put = (t, y, fs) => {
     if (!dark) { ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.2, fs * 0.2); ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.strokeText(t, x, y); ctx.restore(); }
     ctx.fillText(t, x, y);
@@ -465,7 +466,7 @@ function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
     const avail = kind === 'fish' ? r * 1.2 : kind === 'marble' ? r * 1.35 : kind === 'candy' ? r * 1.0 : r * 0.95;
     const fs = Math.max(8, Math.min(r * 0.42, (avail / Math.max(n, 1)) * 1.15));
     ctx.font = `${fs}px ${font}`;
-    put(label, (kind === 'star' ? r * 0.42 : kind === 'fish' ? r * 0.22 : r * 0.5) + 0.5, fs);
+    put(label, (kind === 'star' ? r * 0.42 : kind === 'fish' ? r * 0.04 : r * 0.5) + 0.5, fs); // 물고기는 옆을 봐서 가운데가 비어 있음 → 가운데에
     return;
   }
   // 5~6자: 두 줄로 (띄어쓰기가 있으면 거기서, 없으면 반으로). 한 줄에 6자를 넣으면 글씨가 너무 작아짐
@@ -474,8 +475,34 @@ function textOn(ctx, el, kind, r, base, font, locked, fx = 1) {
   const fs = Math.min(r * 0.31, (avail / m) * 1.05);
   ctx.font = `${fs}px ${font}`;
   const lh = fs * 1.05;
-  const yc = kind === 'star' ? r * 0.47 : kind === 'fish' ? r * 0.26 : kind === 'candy' ? r * 0.4 : r * 0.5;
+  const yc = kind === 'star' ? r * 0.47 : kind === 'fish' ? r * 0.06 : kind === 'candy' ? r * 0.4 : r * 0.5;
   L.forEach((l, i) => put(l, yc + (i - (L.length - 1) / 2) * lh, fs));
+}
+// 마스킹테이프 이름표: 작은 종이 테이프 위에 한 줄로. 되도록 마음 모양 안쪽에 들어가게 작게
+function tapeLabel(ctx, el, label, kind, r, font, fx) {
+  const R = rng(el.id + 'tape'), rot = (R() - 0.5) * 0.14;
+  const maxW = kind === 'candy' ? r * 1.2 : kind === 'fish' ? r * 1.25 : kind === 'marble' ? r * 1.45 : r * 1.3;
+  let fs = r * 0.26;
+  ctx.font = `${fs}px ${font}`;
+  let tw = ctx.measureText(label).width;
+  const pad = 0.75;
+  if (tw + fs * pad > maxW) { fs = fs * maxW / (tw + fs * pad); ctx.font = `${fs}px ${font}`; tw = ctx.measureText(label).width; }
+  const w = tw + fs * pad, hh = fs * 1.4, z = hh / 6;
+  // 물고기는 테이프가 눈을 가리지 않게 배 쪽 아래로 (가운데로 올리는 건 글씨 방식만)
+  const x = kind === 'fish' ? r * 0.08 * fx : 0;
+  const y = kind === 'star' ? r * 0.44 : kind === 'fish' ? r * 0.36 : kind === 'candy' ? r * 0.36 : r * 0.44;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  // 양 끝은 손으로 찢은 듯 지그재그
+  ctx.beginPath();
+  ctx.moveTo(-w / 2, -hh / 2); ctx.lineTo(w / 2, -hh / 2);
+  for (let i = 0; i < 6; i++) ctx.lineTo(w / 2 + (i % 2 ? 0 : z * 0.7), -hh / 2 + (i + 1) * z);
+  ctx.lineTo(-w / 2, hh / 2);
+  for (let i = 0; i < 6; i++) ctx.lineTo(-w / 2 - (i % 2 ? 0 : z * 0.7), hh / 2 - (i + 1) * z);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(252,248,238,0.94)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(56,52,58,0.16)'; ctx.lineWidth = Math.max(0.5, fs * 0.06); ctx.stroke();
+  ctx.fillStyle = ON_LIGHT; ctx.fillText(label, 0, fs * 0.05);
+  ctx.restore();
 }
 // 제목을 두 줄로: 띄어쓰기에서 나누되 한쪽이 너무 길면 글자 수 반으로
 function splitTwo(t) {
@@ -543,7 +570,7 @@ export function drawElement(ctx, el, kind, r, opt) {
   inkOutline(ctx, kind, r, s, opt.variant || 0, texture);
   if (opt.face && kind !== 'postit' && kind !== 'fish' && !opt.noFace) face(ctx, r, seedObj(el.id + 'face'), kind, texture, base, el.faceType);
   ctx.restore();
-  if (opt.text !== false) textOn(ctx, el, kind, r, base, opt.font || "'Gowun Dodum'", opt.locked, opt.flip ? -1 : 1);
+  if (opt.text !== false) textOn(ctx, el, kind, r, base, opt.font || "'Gowun Dodum'", opt.locked, opt.flip ? -1 : 1, opt.label);
 }
 
 // 요소가 차지하는 반지름 (그림 기준)

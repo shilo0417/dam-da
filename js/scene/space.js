@@ -505,7 +505,7 @@ export class SpaceScene {
 
   spriteOpts(extra = {}) {
     const sp = this.space;
-    return { texture: sp.texture, face: sp.face, locked: this.privacy === 'shape', ...extra };
+    return { texture: sp.texture, face: sp.face, label: sp.label, locked: this.privacy === 'shape', ...extra };
   }
 
   draw(now) {

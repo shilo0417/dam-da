@@ -129,7 +129,7 @@ export function openForm(o) {
     const k = displayKind(data.kind, sp.mode);
     const c = h('canvas', { width: 220, height: 220, style: { width: '110px', height: '110px' } });
     const ctx = c.getContext('2d'); ctx.translate(110, 110); ctx.scale(2, 2);
-    drawElement(ctx, { id: o.editId || o.fillId || 'preview', color: data.color, title: data.title, body: data.body, size: 'm', kind: k, faceType: data.faceType }, k, 36, { texture: sp.texture, face: sp.face, font: fontFamily(), paper: paperColor() });
+    drawElement(ctx, { id: o.editId || o.fillId || 'preview', color: data.color, title: data.title, body: data.body, size: 'm', kind: k, faceType: data.faceType }, k, 36, { texture: sp.texture, face: sp.face, label: sp.label, font: fontFamily(), paper: paperColor() });
     preview.append(c);
   };
   const colors = h('div', { class: 'palette', role: 'radiogroup', 'aria-label': '색' });

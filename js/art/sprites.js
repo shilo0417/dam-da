@@ -16,7 +16,7 @@ export function getSprite(el, kind, px, opt = {}) {
   const r = elementRadius(el);
   const q = Math.max(0.5, Math.ceil(px * 4) / 4); // 배율을 0.25 단위로 묶어 캐시 효율 (올림: 필요보다 작게 그려 늘어나 뿌예지지 않게)
   const img = el.img ? getImage(el.img.id) : null;
-  const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, el.faceType || '', opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0, opt.xeyes ? 1 : 0].join('|');
+  const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, opt.label || 'plain', el.faceType || '', opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0, opt.xeyes ? 1 : 0].join('|');
   let c = cache.get(key);
   if (c) { cache.delete(key); cache.set(key, c); return c; }
   const ext = r * spriteExtent(kind) + 6;
@@ -29,7 +29,7 @@ export function getSprite(el, kind, px, opt = {}) {
     texture: opt.texture, face: opt.face, font: fontFamily(), paper: paperColor(),
     img, imgOp: el.img ? el.img.op : 0, variant: opt.variant, t: kind === 'fish' ? (opt.variant || 0) * 1.57 : 0,
     locked: opt.locked, unwrapped: opt.unwrapped, flip: opt.flip, xeyes: opt.xeyes,
-    text: !opt.noText,
+    text: !opt.noText, label: opt.label,
   });
   if (opt.dim) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(40,30,60,${0.07 * opt.dim})`; ctx.fillRect(0, 0, size, size); }
   c.ext = ext; // 월드 단위 반쪽 크기

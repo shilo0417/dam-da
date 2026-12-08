@@ -305,6 +305,8 @@ function spacePanel() {
     // 질감은 내 공간 전체 설정: 방이 열리면 방 꾸미기에서 (여기선 뺌)
     roomOpen ? null : row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => { trackTexture(v); setSp({ texture: v }); })),
     row('표정', toggle(sp.face, v => setSp({ face: v }), '표정')),
+    // 마음 위 제목을 그냥 글씨로 쓸지, 작은 마스킹테이프 이름표에 쓸지 (공간 전체)
+    row('제목 표시', segmented([['plain', '글씨'], ['tape', '마스킹테이프']], sp.label || 'plain', v => setSp({ label: v }))),
     // 바탕색은 앱 설정으로 옮김 (설정 > 배경 색). 편집은 남에게 보여 주는 꾸밈만
     // 배경 이미지는 '내 방'이 생기면서 메뉴에서 뺌 (내 사진은 액자에). 저장된 값은 지우지 않음
     boardH ? row('보드판 크기', roomGate(() => h('div', { class: 'stack' }, h('div', { class: 'slider-row' }, h('span', {}, '세로'), boardH), h('div', { class: 'slider-row' }, h('span', {}, '가로'), boardW)))) : null,

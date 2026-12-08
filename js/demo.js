@@ -82,7 +82,7 @@ export function demoMembers() {
       });
     }
     const space = {
-      mode: style.mode, jarSkin: style.jarSkin || 'mason', boardSkin: style.boardSkin || 'cork', texture: style.texture, face: R() > 0.35,
+      mode: style.mode, jarSkin: style.jarSkin || 'mason', boardSkin: style.boardSkin || 'cork', texture: style.texture, face: R() > 0.35, label: i % 3 === 1 ? 'tape' : 'plain', // 이름표 방식도 섞어 보여 줌
       bgColor: '#F7F3EF', bgImg: null, jars: jarIds.map(id => ({ id, layout: {} })), activeJar: jarId, board: { h: 1, layout: {} },
       updatedAt: Date.now() - Math.floor(R() * 6 * 86400000),
     };

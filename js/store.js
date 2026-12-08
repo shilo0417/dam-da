@@ -11,7 +11,7 @@ export const YEAR = () => new Date().getFullYear();
 function newSpace() {
   const jarId = uid(), board = { h: 1, layout: {} };
   return {
-    mode: 'jar', jarSkin: 'mason', boardSkin: 'cork', texture: 'soft', face: true,
+    mode: 'jar', jarSkin: 'mason', boardSkin: 'cork', texture: 'soft', face: true, label: 'plain',
     bgColor: '#F7F3EF', bgImg: null,
     jars: [{ id: jarId, layout: {}, kind: 'jar', skin: 'mason', board }], activeJar: jarId,
     board,
@@ -115,7 +115,7 @@ export const store = {
       const sp = newSpace();
       if (prevYears.length) {
         const p = st.years[prevYears[0]];
-        Object.assign(sp, { mode: p.mode, jarSkin: p.jarSkin, boardSkin: p.boardSkin, texture: p.texture, face: p.face, bgColor: p.bgColor, bgImg: p.bgImg });
+        Object.assign(sp, { mode: p.mode, jarSkin: p.jarSkin, boardSkin: p.boardSkin, texture: p.texture, face: p.face, label: p.label || 'plain', bgColor: p.bgColor, bgImg: p.bgImg });
       }
       st.years[year] = sp;
     }
