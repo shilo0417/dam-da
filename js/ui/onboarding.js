@@ -216,9 +216,10 @@ export async function syncServer() {
     const admin = await server.isAppAdmin(user.id).catch(() => st.me.role === 'admin');
     Object.assign(st.server, { name: g.groupName, code: g.code, ownerId: g.ownerId, role: g.role, chatBanned: !!g.chatBanned });
     Object.assign(st.me, { uid: user.id, name: g.myName, nick: g.myNick, role: admin ? 'admin' : 'member' });
-    // 2단계: 서버에 내 공간 저장. 0.7.x에서 이미 로그인해 쓰던 사람은 여기서 처음 연결됨 (체험 기록 가져오기 물어봄)
+    // 2단계: 서버에 내 공간 저장. 0.7.x에서 이미 로그인해 쓰던 사람은 여기서 처음 연결됨
+    // → 로그인한 뒤 담은 기록이니 묻지 않고 그대로 서버에 올림 (체험만 하던 사람은 모임에 들어갈 때 물어봄: finish)
     const r = await sync.enterGroup(user, g.id);
-    if (r.ask) sync.applyImportChoice(await sync.askImport(r.ask, DEVICE_WORD));
+    if (r.ask) sync.applyImportChoice('import');
     store.save(); store.emit('me');
     await sync.pullAll();
   } catch (e) { /* 인터넷이 안 되면 지난번 정보 그대로 */ }

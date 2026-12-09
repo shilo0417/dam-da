@@ -15,6 +15,7 @@ const spaceBody = s => ({ v: 1, years: s.years, elements: s.elements, room: s.ro
 const acctBody = s => ({ v: 1, images: (s.images || []).map(({ id, w, h, bytes, at }) => ({ id, w, h, bytes, at })), ach: s.ach, stats: s.stats });
 const hash = o => { const t = JSON.stringify(o); let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return x + ':' + t.length; };
 const parkKey = (uid, gid) => `space:${uid}:${gid}`;
+const BACKUP_KEY = 'backup:before-new';
 const active = () => { const s = st(); return isRealServer() && s.sync && s.sync.gid === s.server.id && s.sync.uid === (s.me && s.me.uid); };
 
 // ---------- 상태 알림 (홈의 작은 표시) ----------
@@ -245,7 +246,11 @@ export function askImport(n, word = '폰') {
 // 물어본 결과 반영
 export function applyImportChoice(choice) {
   const s = st();
-  if (choice === 'new') resetSpace();
+  if (choice === 'new') {
+    // 실수로 눌렀을 때를 위해 이전 기록을 이 기기에 30일 보관 (설정 > 계정 > 이전 체험 기록 되살리기)
+    kv.set(BACKUP_KEY, { at: Date.now(), years: s.years, elements: s.elements, room: s.room }).catch(() => {});
+    resetSpace();
+  }
   s.sync.dirty = true; s.sync.localAt = Date.now();
   origSave && origSave();
 }
@@ -270,3 +275,20 @@ export async function deleteNotice(id) {
   await refreshNotices();
 }
 export const syncActive = active;
+
+// '새로 시작'을 고르기 전 기록 (30일 동안 되살릴 수 있음)
+export async function getBackup() {
+  const b = await kv.get(BACKUP_KEY).catch(() => null);
+  if (!b) return null;
+  if (Date.now() - b.at > 30 * 86400000) { kv.del(BACKUP_KEY).catch(() => {}); return null; }
+  return { ...b, count: Object.values(b.elements || {}).filter(e => !e.empty).length };
+}
+export async function restoreBackup() {
+  const b = await getBackup(); if (!b) return false;
+  const s = st();
+  s.years = b.years || {}; s.elements = b.elements || {}; s.room = Object.assign(newRoom(), b.room || {});
+  store.ensureYear();
+  await kv.del(BACKUP_KEY).catch(() => {});
+  await store.saveNow(); // 바뀐 걸 알아채서 서버에도 올림
+  return true;
+}

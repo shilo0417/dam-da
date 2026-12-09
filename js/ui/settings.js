@@ -48,6 +48,9 @@ export function openSettings() {
   const st = store.state, s = st.settings;
   const body = h('div', { class: 'settings' });
   const fsBox = fontSizeBox(); // 목록을 다시 그려도 같은 상자를 다시 붙여서 펼침 움직임이 이어지게
+  // '새로 시작' 전 기록이 보관돼 있으면 되살리기 메뉴를 보여 줌 (sync.js)
+  let backup = null;
+  if (isRealServer()) import('../sync.js').then(m => m.getBackup()).then(b => { if (b && !layer.el.classList.contains('leaving')) { backup = b; render(); } }).catch(() => {});
   const render = () => {
     body.innerHTML = '';
     const season = currentSeason();
@@ -89,6 +92,11 @@ export function openSettings() {
         item('info', '홈 화면에 추가하는 방법', null, () => openA2HS())),
       real ? section('계정',
         item('back', '모임 나가기', null, () => leaveCurrent(), '다른 모임으로 가거나 새 모임을 만들 수 있어요'),
+        backup ? item('undo', '이전 체험 기록 되살리기', null, async () => {
+          if (!(await confirmBox(`'새로 시작'을 고르기 전 기록(마음 ${backup.count}개)으로 되돌릴까요? 지금 이 모임의 병, 마음, 방은 그 기록으로 바뀌어요.`, { ok: '되살리기', danger: true }))) return;
+          const { restoreBackup } = await import('../sync.js');
+          if (await restoreBackup()) { toast('되살렸어요'); setTimeout(() => location.reload(), 600); }
+        }, '실수로 새로 시작했을 때. 30일 동안 보관해요') : null,
         item('back', '로그아웃', null, async () => {
           if (!(await confirmBox('로그아웃할까요? 다시 카카오로 로그인하면 돼요.', { ok: '로그아웃' }))) return;
           try { await server.signOut(); } catch (e) {}

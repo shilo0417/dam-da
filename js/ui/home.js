@@ -48,13 +48,12 @@ export function mountHome(root) {
     h('button', { class: 'bar-btn', id: 'btnEdit', onclick: () => room.view === 'room' ? enterRoomEdit() : enterEdit() }, icon('pencil'), h('span', {}, '편집')));
   // 기기 종류에 맞춰: 이 폰 / 이 패드 / 이 PC (알아보기 어려우면 '이 기기')
   const local = h('div', { class: 'local-chip', title: `로그인 연결 전에는 이 ${DEVICE_WORD}에만 저장돼요` }, `이 ${DEVICE_WORD}에 저장 중`);
-  // 서버 모임이면: 저장됨 / 저장하는 중 / 인터넷이 연결되면 저장 (sync.js)
+  // 서버 모임이면: 평소(서버에 잘 저장될 때)에는 숨기고, 인터넷이 끊겨 서버에 못 올릴 때만 '이 폰에 저장 중' (sync.js)
   const chipText = () => {
     if (!isRealServer()) return;
-    const x = syncStatus();
-    local.classList.toggle('waiting', x === 'waiting');
-    local.title = '';
-    local.textContent = x === 'waiting' ? '인터넷이 연결되면 저장돼요' : x === 'saving' ? '저장하는 중…' : '서버에 저장됨';
+    const off = syncStatus() === 'waiting';
+    local.hidden = !off;
+    local.title = off ? '인터넷이 연결되면 서버에 올려요' : '';
   };
   chipText();
   store.subscribe(w => { if (w === 'sync') chipText(); });
