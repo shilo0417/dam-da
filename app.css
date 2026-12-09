@@ -813,3 +813,8 @@ button.member-row:disabled { opacity: 1; cursor: default; }
 /* 버그: 키보드가 올라와 첫 화면(모임 고르기 등) 높이가 줄면, 세로로 늘어놓은 줄들이 조금씩 눌려 줄어들며 버튼이 위아래로 들썩이던 것.
    줄들은 줄어들지 않고 넘치면 스크롤되게 */
 .onboard > * { flex-shrink: 0; }
+/* 서버 저장 상태 (home.js), 모임 바꾸기, 체험 기록 가져오기 (sync.js) */
+.local-chip.waiting { color: var(--danger); }
+.server-card.on { opacity: .6; border-style: dashed; }
+.import-ask { z-index: 95; }
+.import-ask .dialog p { margin: 0 0 10px; }

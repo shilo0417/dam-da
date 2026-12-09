@@ -2,6 +2,8 @@
 import { h, givenName } from '../util.js';
 import { store, setMe, setServerMe, isRealServer } from '../store.js';
 import * as server from '../server.js';
+import * as sync from '../sync.js';
+import { DEVICE_WORD } from '../device.js';
 import { toast } from './kit.js';
 import { SpaceScene } from '../scene/space.js';
 import { tilt, startTilt, requestTilt, needsPermission } from '../tilt.js';
@@ -103,7 +105,10 @@ export function showOnboarding(root) {
     const finish = async (user, g) => {
       const admin = await server.isAppAdmin(user.id).catch(() => false);
       setServerMe(user, g, admin);
-      store.saveNow();
+      // 이 모임의 내 공간 꺼내기: 다른 기기에서 쓰던 기록이 있으면 그걸, 체험 기록만 있으면 가져올지 물어봄
+      const r = await sync.enterGroup(user, g.id);
+      if (r.ask) sync.applyImportChoice(await sync.askImport(r.ask, DEVICE_WORD));
+      await store.saveNow();
       while (guards.length) popBack();
       wrap.classList.add('leaving');
       setTimeout(() => { wrap.remove(); resolve(); }, 250);
@@ -204,22 +209,27 @@ export async function syncServer() {
   const st = store.state;
   try {
     const user = await server.currentUser();
-    if (!user) { leaveToStart('로그인이 풀렸어요. 다시 로그인해 주세요.'); return; }
+    if (!user) { if (navigator.onLine) leaveToStart('로그인이 풀렸어요. 다시 로그인해 주세요.'); return; }
     const gs = await server.myGroups(user.id);
     const g = gs.find(x => x.id === st.server.id);
     if (!g) { leaveToStart('지금 모임에서 빠졌어요. 다른 모임을 골라 주세요.'); return; }
     const admin = await server.isAppAdmin(user.id).catch(() => st.me.role === 'admin');
     Object.assign(st.server, { name: g.groupName, code: g.code, ownerId: g.ownerId, role: g.role, chatBanned: !!g.chatBanned });
     Object.assign(st.me, { uid: user.id, name: g.myName, nick: g.myNick, role: admin ? 'admin' : 'member' });
+    // 2단계: 서버에 내 공간 저장. 0.7.x에서 이미 로그인해 쓰던 사람은 여기서 처음 연결됨 (체험 기록 가져오기 물어봄)
+    const r = await sync.enterGroup(user, g.id);
+    if (r.ask) sync.applyImportChoice(await sync.askImport(r.ask, DEVICE_WORD));
     store.save(); store.emit('me');
+    await sync.pullAll();
   } catch (e) { /* 인터넷이 안 되면 지난번 정보 그대로 */ }
 }
-export function leaveToStart(msg) {
+export async function leaveToStart(msg) {
   const st = store.state;
+  await sync.leaveSync(); // 지금 모임 기록은 이 기기에 보관하고 화면은 비움
   st.me = null;
   st.server = { id: 'demo', name: '우리 교회 청년회', code: 'DAMDA-' + Math.random().toString(36).slice(2, 6).toUpperCase(), admins: [] };
-  store.saveNow();
-  try { sessionStorage.setItem('damda-msg', msg || ''); } catch (e) {}
+  await store.saveNow();
+  try { if (msg) sessionStorage.setItem('damda-msg', msg); } catch (e) {}
   location.reload();
 }
 

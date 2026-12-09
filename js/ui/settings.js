@@ -3,6 +3,7 @@ import { h, givenName, uid, ymd } from '../util.js';
 import { store, setSetting, YEAR, canManage, isRealServer } from '../store.js';
 import * as server from '../server.js';
 import { leaveToStart } from './onboarding.js';
+import { flush } from '../sync.js';
 import { FONTS, PRIVACY, BG_COLORS, privacyText, bgShade } from '../palette.js';
 import { page, sheet, toggle, toast, confirmBox, icon, segmented } from './kit.js';
 import { ACH, ACH_HINTS, unlock, achBadge } from '../ach.js';
@@ -79,6 +80,7 @@ export function openSettings() {
         item('people', '표시 이름(닉네임)', h('span', { class: 'muted small' }, st.me ? st.me.nick : ''), () => openProfile())),
       section('모임',
         real ? item('people', st.server.name, h('span', { class: 'muted small' }, ROLE_WORD[st.server.role] || ''), null) : null,
+        real ? item('swap', '모임 바꾸기', null, () => openSwitchGroup(), '다른 모임으로 가거나, 초대 코드로 들어가거나, 새 모임을 만들어요') : null,
         item('invite', '초대하기', null, () => openInvite()),
         item('info', '공지사항', null, () => openNotices()),
         isAdmin ? item('admin', '모임 관리', h('span', { class: 'muted small' }, real ? (ROLE_WORD[st.server.role] === '회원' ? '앱 관리자' : ROLE_WORD[st.server.role]) : st.me.role === 'admin' ? '앱 관리자' : '모임 관리자'), () => (real ? openAdminReal() : openAdmin())) : null),
@@ -94,6 +96,10 @@ export function openSettings() {
         })) : null,
       real ? null : section('체험 버전',
         h('p', { class: 'muted small pad' }, `지금은 로그인 연결 전 체험 버전이에요. 기록은 이 ${DEVICE_WORD}에만 저장되고, 다른 회원은 데모 회원이에요.`),
+        item('people', '카카오로 로그인하기', null, async () => {
+          if (!(await confirmBox('카카오로 로그인할까요? 모임에 들어갈 때 지금까지 체험으로 담은 기록을 가져올지 물어봐요.', { ok: '로그인하러 가기' }))) return;
+          leaveToStart('');
+        }, '체험 기록은 모임에 들어갈 때 가져올 수 있어요'),
         item('year', '지난해 공간 만들어 보기', null, () => makePastYear(), '연도 선택과 보기 전용 화면을 시험해요'),
         item('trash', '체험 데이터 모두 지우기', null, async () => {
           if (await confirmBox(`이 ${DEVICE_WORD}에 저장된 공간, 마음, 이미지, 도전과제를 모두 지울까요?`, { ok: '모두 지우기', danger: true })) {
@@ -253,6 +259,36 @@ function openAdmin() {
   page('모임 관리', body);
 }
 
+// ---------- 모임 바꾸기 (모임마다 병이 따로) ----------
+async function openSwitchGroup() {
+  const st = store.state;
+  const list = h('div', { class: 'server-list' }, h('p', { class: 'muted small' }, '내 모임을 불러오는 중…'));
+  let layer;
+  layer = sheet(h('div', { class: 'form' }, list,
+    h('button', { class: 'btn wide', onclick: async () => { layer.close(); await flush().catch(() => {}); leaveToStart(''); } }, '초대 코드로 들어가기, 새 모임 만들기')),
+    { title: '모임 바꾸기' });
+  try {
+    const user = await server.currentUser();
+    const gs = await server.myGroups(user.id);
+    list.innerHTML = '';
+    for (const g of gs) {
+      const cur = g.id === st.server.id;
+      list.append(h('button', { class: 'server-card' + (cur ? ' on' : ''), disabled: cur, onclick: async () => {
+        layer.close();
+        await flush().catch(() => {});
+        const { enterGroup, askImport, applyImportChoice } = await import('../sync.js');
+        const { setServerMe } = await import('../store.js');
+        const admin = await server.isAppAdmin(user.id).catch(() => false);
+        setServerMe(user, g, admin);
+        const r = await enterGroup(user, g.id);
+        if (r.ask) applyImportChoice(await askImport(r.ask, DEVICE_WORD));
+        await store.saveNow();
+        location.reload();
+      } }, h('b', {}, g.groupName), h('small', {}, cur ? '지금 모임' : `${ROLE_WORD[g.role]}, ${g.myNick}`)));
+    }
+  } catch (e) { list.innerHTML = ''; list.append(h('p', { class: 'form-err' }, e.message || '인터넷 연결을 확인해 주세요.')); }
+}
+
 // ---------- 서버 모임 관리 (관리자, 부관리자, 앱 관리자) ----------
 const ROLE_WORD = { owner: '관리자', sub: '부관리자', member: '회원' };
 async function leaveCurrent() {
@@ -277,7 +313,7 @@ function openAdminReal() {
     const subs = ms.filter(m => m.role === 'sub').length;
     body.append(
       h('div', { class: 'set-sec' }, h('h2', {}, '전체 공지'),
-        h('p', { class: 'muted small' }, '홈 위에 공지로 떠요. (지금은 이 기기에서만 보여요. 다음 단계에서 모임 모두에게 보내져요)'),
+        h('p', { class: 'muted small' }, '홈 위에 공지로 떠요. 모임 사람 모두에게 보여요.'),
         h('div', { class: 'row-gap' }, h('button', { class: 'btn primary', onclick: () => openNoticeForm(null) }, '공지 쓰기'), h('button', { class: 'btn', onclick: () => openNotices() }, '공지 목록'))),
       (isOwner || isSub) ? h('div', { class: 'set-sec' }, h('h2', {}, '초대 코드'),
         h('div', { class: 'code' }, st.server.code),

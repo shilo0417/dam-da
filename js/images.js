@@ -1,5 +1,8 @@
 // 내 이미지함: 올릴 때 작게 줄여 저장하고, 편집할 때 골라 씀
 import { imgStore } from './db.js';
+import { remoteImage, removeRemoteImage } from './sync.js';
+// 이 기기에 없으면 서버에서 받아 옴 (다른 기기에서 올린 이미지, 2단계)
+const record = async id => (await imgStore.get(id)) || (await remoteImage(id));
 import { store } from './store.js';
 import { uid } from './util.js';
 
@@ -46,6 +49,7 @@ export async function removeImage(id) {
   const st = store.state;
   st.images = st.images.filter(i => i.id !== id);
   await imgStore.del(id);
+  removeRemoteImage(id);
   cache.delete(id); cache.delete(id + ':t');
   // 이 이미지를 쓰던 곳에서 빼기
   for (const el of Object.values(st.elements)) if (el.img && el.img.id === id) el.img = null;
@@ -59,8 +63,8 @@ export function getImage(id, thumb = false) {
   const key = thumb ? id + ':t' : id;
   if (cache.has(key)) return cache.get(key);
   if (!loading.has(key)) {
-    loading.set(key, imgStore.get(id).then(async rec => {
-      if (!rec) return null;
+    loading.set(key, record(id).then(async rec => {
+      if (!rec) { loading.delete(key); return null; } // 인터넷이 없어 못 받았으면 다음에 다시
       const bmp = await blobToBitmap(thumb ? rec.thumb : rec.big);
       // 폰(특히 안드로이드)에서 ImageBitmap을 오래 여러 번 그리면 GPU 메모리에서 밀려나
       // 이미지 자리에 깨진 블록(노이즈)이 생길 수 있음 → 메모리 캔버스로 한 번 옮겨서 사용
@@ -76,7 +80,7 @@ export function getImage(id, thumb = false) {
   return null;
 }
 export async function thumbURL(id) {
-  const rec = await imgStore.get(id);
+  const rec = await record(id);
   return rec ? URL.createObjectURL(rec.thumb) : '';
 }
 
@@ -85,7 +89,7 @@ const bgCache = new Map();
 export async function bgInfo(id) {
   if (!id) return null;
   if (bgCache.has(id)) return bgCache.get(id);
-  const rec = await imgStore.get(id); if (!rec) return null;
+  const rec = await record(id); if (!rec) return null;
   const url = URL.createObjectURL(rec.big);
   const bmp = await blobToBitmap(rec.thumb);
   const c = document.createElement('canvas'); c.width = c.height = 8;

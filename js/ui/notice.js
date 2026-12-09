@@ -4,6 +4,7 @@ import { DEVICE_WORD } from '../device.js';
 import { h, uid, prettyDate, ymd } from '../util.js';
 import { store, canManage } from '../store.js';
 import { page, sheet, toast, confirmBox } from './kit.js';
+import { syncActive, refreshNotices, saveNotice, deleteNotice } from '../sync.js';
 
 // 공지를 쓰고 고칠 수 있는 사람: 서버 모임이면 관리자, 부관리자, 앱 관리자 / 체험이면 예전처럼 (store.canManage)
 const isAdmin = () => canManage();
@@ -57,13 +58,20 @@ export function openNotices(focusId) {
         n.body ? h('p', { class: 'notice-card-body' }, n.body) : null,
         editing && isAdmin() && !n.system ? h('div', { class: 'row-gap notice-edit' },
           h('button', { class: 'btn tiny', onclick: () => openNoticeForm(n, render) }, '고치기'),
-          h('button', { class: 'btn tiny danger', onclick: async () => { if (await confirmBox('이 공지를 지울까요?', { ok: '지우기', danger: true })) { store.state.notices = store.state.notices.filter(x => x.id !== n.id); store.save(); render(); } } }, '지우기')) : null);
+          h('button', { class: 'btn tiny danger', onclick: async () => {
+            if (!(await confirmBox('이 공지를 지울까요?', { ok: '지우기', danger: true }))) return;
+            if (syncActive()) { try { await deleteNotice(n.id); } catch (e) { toast(e.message); return; } }
+            else { store.state.notices = store.state.notices.filter(x => x.id !== n.id); store.save(); }
+            render();
+          } }, '지우기')) : null);
       body.append(card);
     }
     if (editing && !list.some(n => !n.system)) body.append(h('p', { class: 'muted small' }, '고치거나 지울 공지가 없어요. (12월 연말 안내는 자동이라 고칠 수 없어요)'));
     if (focusId) requestAnimationFrame(() => { const f = body.querySelector('#nt-' + focusId); f && f.scrollIntoView({ block: 'start' }); });
   };
   render();
+  // 서버 모임이면 열 때 새 공지를 받아 옴
+  if (syncActive()) refreshNotices().then(render);
   const editBtn = h('button', { class: 'btn tiny', onclick: () => {
     editing = !editing; editBtn.textContent = editing ? '완료' : '편집'; editBtn.classList.toggle('primary', editing); render();
   } }, '편집');
@@ -75,9 +83,13 @@ export function openNoticeForm(n, after) {
   const title = h('input', { class: 'field', placeholder: '제목 (홈 공지에 굵게 보여요)', maxlength: 60, value: n ? n.title : '' });
   const text = h('textarea', { class: 'field', rows: 7, placeholder: '내용. 길어지면 홈 공지에는 두 줄까지만 보이고 \'공지 보러 가기\'가 생겨요.' }, n ? n.body : '');
   let layer;
-  const save = () => {
+  const save = async () => {
     const t = title.value.trim(), b = text.value.trim();
     if (!t) { title.focus(); toast('제목을 써 주세요'); return; }
+    if (syncActive()) {
+      try { await saveNotice(n, t, b); } catch (e) { toast(e.message || '잠시 뒤 다시 해 주세요'); return; }
+      layer.close(); toast(n ? '공지를 고쳤어요' : '공지를 올렸어요'); after && after(); return;
+    }
     const st = store.state; st.notices = st.notices || [];
     if (n) Object.assign(n, { title: t, body: b, edited: Date.now() });
     else st.notices.push({ id: uid(), title: t, body: b, at: Date.now(), by: st.me ? st.me.nick : '' });
@@ -86,6 +98,6 @@ export function openNoticeForm(n, after) {
   layer = sheet(h('div', { class: 'form' },
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목'), title),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용'), text),
-    h('p', { class: 'muted small' }, `지금은 이 ${DEVICE_WORD}에서만 보여요. 서버 저장(다음 단계)이 들어가면 모임 모두에게 보내져요.`),
+    h('p', { class: 'muted small' }, syncActive() ? '모임 사람 모두에게 보여요.' : `체험 버전에서는 이 ${DEVICE_WORD}에서만 보여요.`),
     h('div', { class: 'form-foot' }, h('button', { class: 'btn primary wide', onclick: save }, n ? '고치기' : '올리기'))), { title: n ? '공지 고치기' : '전체 공지 쓰기', cls: 'form-sheet' });
 }

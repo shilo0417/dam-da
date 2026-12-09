@@ -57,6 +57,8 @@ export function applyLook() {
 
 import { watchUpdates } from './ui/update.js';
 import { syncServer } from './ui/onboarding.js';
+import { initSync, markMounted } from './sync.js';
+import { isRealServer } from './store.js';
 import { toast } from './ui/kit.js';
 import { syncTheme, watchTheme } from './theme.js';
 
@@ -76,10 +78,13 @@ async function boot() {
   if (splash) { const wait = Math.max(0, 700 - performance.now()); setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 400); }, wait); }
   // 모임에서 빠져 첫 화면으로 돌아온 경우 등 (onboarding.js leaveToStart)
   try { const m = sessionStorage.getItem('damda-msg'); if (m) { sessionStorage.removeItem('damda-msg'); setTimeout(() => toast(m, 3500), 900); } } catch (e) {}
+  initSync();
   if (!store.state.me) await showOnboarding(root);
+  // 서버 모임이면 모임 정보와 내 공간을 새로 받아 옴 (강퇴, 모임 삭제도 여기서 알아챔).
+  // 인터넷이 느리면 3.5초만 기다리고 이 기기 기록으로 먼저 열고, 받아 온 게 다르면 그때 다시 그림
+  if (isRealServer()) await Promise.race([syncServer(), new Promise(r => setTimeout(r, 3500))]);
   mountHome(root);
-  // 서버 모임이면 모임 정보를 새로 받아 옴 (강퇴, 모임 삭제 등은 여기서 알아챔)
-  syncServer();
+  markMounted();
   if (store.state.settings.tilt && !needsPermission()) startTilt();
   // 아이폰: 화면을 한 번 터치하면 기울기 허용을 이어서 받음 (이미 허용했다면 조용히 시작)
   if (needsPermission() && store.state.settings.tilt) {

@@ -1,5 +1,7 @@
 // 내 공간 (첫 화면)
 import { attachPile } from './fabpile.js';
+import { syncStatus } from '../sync.js';
+import { isRealServer } from '../store.js';
 import { applySpaceTone } from './bgtheme.js';
 import { h, $ } from '../util.js';
 import { store, YEAR } from '../store.js';
@@ -46,6 +48,16 @@ export function mountHome(root) {
     h('button', { class: 'bar-btn', id: 'btnEdit', onclick: () => room.view === 'room' ? enterRoomEdit() : enterEdit() }, icon('pencil'), h('span', {}, '편집')));
   // 기기 종류에 맞춰: 이 폰 / 이 패드 / 이 PC (알아보기 어려우면 '이 기기')
   const local = h('div', { class: 'local-chip', title: `로그인 연결 전에는 이 ${DEVICE_WORD}에만 저장돼요` }, `이 ${DEVICE_WORD}에 저장 중`);
+  // 서버 모임이면: 저장됨 / 저장하는 중 / 인터넷이 연결되면 저장 (sync.js)
+  const chipText = () => {
+    if (!isRealServer()) return;
+    const x = syncStatus();
+    local.classList.toggle('waiting', x === 'waiting');
+    local.title = '';
+    local.textContent = x === 'waiting' ? '인터넷이 연결되면 저장돼요' : x === 'saving' ? '저장하는 중…' : '서버에 저장됨';
+  };
+  chipText();
+  store.subscribe(w => { if (w === 'sync') chipText(); });
   const aside = h('aside', { class: 'home-aside', id: 'homeAside' });
   el.append(head, h('div', { class: 'home-body' }, h('div', { class: 'home-main' }, stage, shelf, notice || ''), aside), bar, local);
   root.append(el);
