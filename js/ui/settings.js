@@ -1,6 +1,8 @@
 // 설정, 도전과제, 초대하기, 서버 관리
 import { h, givenName, uid, ymd } from '../util.js';
-import { store, setSetting, YEAR } from '../store.js';
+import { store, setSetting, YEAR, canManage, isRealServer } from '../store.js';
+import * as server from '../server.js';
+import { leaveToStart } from './onboarding.js';
 import { FONTS, PRIVACY, BG_COLORS, privacyText, bgShade } from '../palette.js';
 import { page, sheet, toggle, toast, confirmBox, icon, segmented } from './kit.js';
 import { ACH, ACH_HINTS, unlock, achBadge } from '../ach.js';
@@ -48,7 +50,8 @@ export function openSettings() {
   const render = () => {
     body.innerHTML = '';
     const season = currentSeason();
-    const isAdmin = st.me && (st.me.role === 'admin' || st.server.admins.includes(st.me.id));
+    const isAdmin = canManage();
+    const real = isRealServer();
     body.append(
       section('화면',
         item('sun', '화면 모드', h('span', { class: 'muted small' }, (THEME_MODES.find(m => m[0] === themeMode()) || THEME_MODES[0])[1]), () => openTheme(), '밝게는 낮, 어둡게는 밤의 방이 돼요'),
@@ -75,13 +78,21 @@ export function openSettings() {
         item('people', '이름', h('span', { class: 'muted small' }, st.me ? st.me.name : ''), () => openProfile()),
         item('people', '표시 이름(닉네임)', h('span', { class: 'muted small' }, st.me ? st.me.nick : ''), () => openProfile())),
       section('모임',
+        real ? item('people', st.server.name, h('span', { class: 'muted small' }, ROLE_WORD[st.server.role] || ''), null) : null,
         item('invite', '초대하기', null, () => openInvite()),
         item('info', '공지사항', null, () => openNotices()),
-        isAdmin ? item('admin', '모임 관리', h('span', { class: 'muted small' }, st.me.role === 'admin' ? '앱 관리자' : '모임 관리자'), () => openAdmin()) : null),
+        isAdmin ? item('admin', '모임 관리', h('span', { class: 'muted small' }, real ? (ROLE_WORD[st.server.role] === '회원' ? '앱 관리자' : ROLE_WORD[st.server.role]) : st.me.role === 'admin' ? '앱 관리자' : '모임 관리자'), () => (real ? openAdminReal() : openAdmin())) : null),
       section('도움말',
         item('info', '사용 안내 다시 보기', null, () => { closeSelf(); restartTutorial(); }),
         item('info', '홈 화면에 추가하는 방법', null, () => openA2HS())),
-      section('체험 버전',
+      real ? section('계정',
+        item('back', '모임 나가기', null, () => leaveCurrent(), '다른 모임으로 가거나 새 모임을 만들 수 있어요'),
+        item('back', '로그아웃', null, async () => {
+          if (!(await confirmBox('로그아웃할까요? 다시 카카오로 로그인하면 돼요.', { ok: '로그아웃' }))) return;
+          try { await server.signOut(); } catch (e) {}
+          leaveToStart('로그아웃했어요');
+        })) : null,
+      real ? null : section('체험 버전',
         h('p', { class: 'muted small pad' }, `지금은 로그인 연결 전 체험 버전이에요. 기록은 이 ${DEVICE_WORD}에만 저장되고, 다른 회원은 데모 회원이에요.`),
         item('year', '지난해 공간 만들어 보기', null, () => makePastYear(), '연도 선택과 보기 전용 화면을 시험해요'),
         item('trash', '체험 데이터 모두 지우기', null, async () => {
@@ -167,7 +178,9 @@ function openProfile() {
     h('button', { class: 'btn primary wide', onclick: () => {
       if (!name.value.trim()) { toast('이름을 써 주세요'); return; }
       me.name = name.value.trim(); me.nick = nick.value.trim() || givenName(me.name);
-      store.save(); store.emit('me'); document.querySelector('.home-nick').textContent = me.nick; layer.close(); toast('저장했어요');
+      store.save(); store.emit('me'); const hn = document.querySelector('.home-nick'); if (hn) hn.textContent = me.nick; layer.close(); toast('저장했어요');
+      // 서버 모임이면 모임 사람들에게 보이는 이름도 바꿈
+      if (isRealServer()) server.updateMe(store.state.server.id, { name: me.name, nick: me.nick }).catch(e => toast(e.message));
     } }, '저장')), { title: '내 정보' });
 }
 
@@ -238,6 +251,117 @@ function openAdmin() {
   };
   render();
   page('모임 관리', body);
+}
+
+// ---------- 서버 모임 관리 (관리자, 부관리자, 앱 관리자) ----------
+const ROLE_WORD = { owner: '관리자', sub: '부관리자', member: '회원' };
+async function leaveCurrent() {
+  const st = store.state;
+  if (st.server.role === 'owner') { toast('관리자는 모임을 나가기 전에 다른 사람에게 관리자를 넘겨야 해요'); return; }
+  if (!(await confirmBox(`${st.server.name}에서 나갈까요? 다시 들어오려면 초대 코드가 있어야 해요.`, { ok: '나가기', danger: true }))) return;
+  try { await server.leaveGroup(st.server.id); leaveToStart('모임에서 나왔어요'); } catch (e) { toast(e.message); }
+}
+function openAdminReal() {
+  const st = store.state, gid = st.server.id;
+  const body = h('div', { class: 'admin' });
+  let layer;
+  const run = async (fn, done) => { try { const r = await fn(); if (done) toast(done); return r ?? true; } catch (e) { toast(e.message || '잠시 뒤 다시 해 주세요'); return false; } };
+  const render = async () => {
+    const mine = st.server.role, isOwner = mine === 'owner', isSub = mine === 'sub', isApp = st.me.role === 'admin';
+    body.innerHTML = '';
+    body.append(h('p', { class: 'muted small pad' }, '불러오는 중…'));
+    let ms = [], bs = [];
+    try { [ms, bs] = await Promise.all([server.members(gid), (isOwner || isSub) ? server.bans(gid) : []]); }
+    catch (e) { body.innerHTML = ''; body.append(h('p', { class: 'form-err pad' }, e.message)); return; }
+    body.innerHTML = '';
+    const subs = ms.filter(m => m.role === 'sub').length;
+    body.append(
+      h('div', { class: 'set-sec' }, h('h2', {}, '전체 공지'),
+        h('p', { class: 'muted small' }, '홈 위에 공지로 떠요. (지금은 이 기기에서만 보여요. 다음 단계에서 모임 모두에게 보내져요)'),
+        h('div', { class: 'row-gap' }, h('button', { class: 'btn primary', onclick: () => openNoticeForm(null) }, '공지 쓰기'), h('button', { class: 'btn', onclick: () => openNotices() }, '공지 목록'))),
+      (isOwner || isSub) ? h('div', { class: 'set-sec' }, h('h2', {}, '초대 코드'),
+        h('div', { class: 'code' }, st.server.code),
+        h('button', { class: 'btn', onclick: async () => {
+          if (!(await confirmBox('정말 초대 코드를 바꿀까요? 기존 초대 링크와 코드는 더 이상 사용할 수 없게 돼요.', { ok: '예', cancel: '아니오', danger: true }))) return;
+          if (!(await confirmBox('초대 코드를 새로 갱신합니다.', { ok: '확인', cancel: '취소' }))) return;
+          const c = await run(() => server.renewCode(gid), '초대 코드를 새로 바꿨어요');
+          if (c) { st.server.code = c; store.save(); render(); }
+        } }, '초대 코드 새로 바꾸기')) : null,
+      isOwner ? h('div', { class: 'set-sec' }, h('h2', {}, '모임 이름'),
+        h('p', {}, st.server.name),
+        h('button', { class: 'btn', onclick: () => renameSheet() }, '모임 이름 바꾸기')) : null,
+      h('div', { class: 'set-sec' }, h('h2', {}, `회원 (${ms.length}명)`),
+        h('p', { class: 'muted small' }, isOwner ? `이름을 누르면 부관리자(지금 ${subs}/3명), 관리자 넘기기, 채팅 금지, 내보내기를 할 수 있어요.` : '회원 이름을 누르면 채팅 금지, 내보내기를 할 수 있어요.'),
+        ...ms.map(m => {
+          const self = m.user_id === st.me.uid;
+          const acts = self ? [] : actionsFor(m, mine, subs);
+          return h('button', { class: 'member-row' + (acts.length ? '' : ' plain'), disabled: !acts.length, onclick: () => memberSheet(m, acts) },
+            h('div', {}, h('b', {}, m.name), h('small', {}, ` ${m.nick}`), self ? h('small', {}, ' (나)') : null),
+            h('div', { class: 'row-gap' },
+              m.role !== 'member' ? h('span', { class: 'badge' }, ROLE_WORD[m.role]) : null,
+              m.chat_banned ? h('span', { class: 'badge warn' }, '채팅 금지') : null));
+        })),
+      (isOwner || isSub) ? h('div', { class: 'set-sec' }, h('h2', {}, `내보낸 사람 (${bs.length}명)`),
+        h('p', { class: 'muted small' }, '내보낸 사람은 초대 코드가 있어도 다시 들어올 수 없어요. 풀어 주면 다시 들어올 수 있어요.'),
+        ...bs.map(b => h('div', { class: 'member-row plain' }, h('div', {}, h('b', {}, b.name || '(이름 없음)')),
+          h('button', { class: 'btn tiny', onclick: async () => {
+            if (!(await confirmBox(`${b.name || '이 사람'} 님을 풀어 줄까요? 초대 코드로 다시 들어올 수 있게 돼요.`, { ok: '풀어 주기' }))) return;
+            if (await run(() => server.unbanMember(gid, b.user_id), '풀어 줬어요')) render();
+          } }, '풀어 주기')))) : null,
+      (isOwner || isApp) ? h('div', { class: 'set-sec' }, h('h2', {}, '모임 삭제'),
+        h('p', { class: 'muted small' }, '모임과 회원 목록이 모두 지워지고 되돌릴 수 없어요.'),
+        h('button', { class: 'btn danger-line', onclick: () => deleteSheet() }, '모임 삭제하기')) : null);
+  };
+  // 이 사람에게 내가 할 수 있는 일
+  const actionsFor = (m, mine, subs) => {
+    const a = [];
+    if (m.role === 'owner') return a;
+    if (mine === 'owner') {
+      if (m.role === 'sub') a.push(['부관리자 해제', async () => { if (await run(() => server.setSub(gid, m.user_id, false), '부관리자를 해제했어요')) render(); }]);
+      else a.push([subs >= 3 ? '부관리자로 정하기 (3명이 꽉 찼어요)' : '부관리자로 정하기', async () => { if (await run(() => server.setSub(gid, m.user_id, true), '부관리자로 정했어요')) render(); }, subs >= 3]);
+      a.push(['관리자 넘기기', async () => {
+        if (!(await confirmBox(`관리자를 ${m.name} 님에게 넘길까요? 넘기면 나는 부관리자가 돼요. (부관리자가 이미 3명이면 회원)`, { ok: '넘기기', danger: true }))) return;
+        if (!(await confirmBox(`${m.name} 님이 이 모임의 관리자가 됩니다.`, { ok: '확인' }))) return;
+        if (await run(() => server.transferOwner(gid, m.user_id), '관리자를 넘겼어요')) { const { syncServer } = await import('./onboarding.js'); await syncServer(); layer.close(); }
+      }]);
+    }
+    if (mine === 'owner' || (mine === 'sub' && m.role === 'member')) {
+      a.push([m.chat_banned ? '채팅 금지 풀기' : '채팅 금지', async () => {
+        if (!m.chat_banned && !(await confirmBox(`${m.name} 님의 채팅을 막을까요? 메시지만 못 보내고 다른 기능은 그대로 쓸 수 있어요.`, { ok: '채팅 금지' }))) return;
+        if (await run(() => server.setChatBan(gid, m.user_id, !m.chat_banned), m.chat_banned ? '채팅 금지를 풀었어요' : '채팅을 막았어요')) render();
+      }]);
+      a.push(['내보내기', async () => {
+        if (!(await confirmBox(`${m.name} 님을 정말 내보낼까요? 같은 초대 코드로 다시 들어올 수 없어요. 나중에 '내보낸 사람'에서 풀어 줄 수 있어요.`, { ok: '내보내기', danger: true }))) return;
+        if (await run(() => server.kickMember(gid, m.user_id), `${m.name} 님을 내보냈어요`)) render();
+      }, false, true]);
+    }
+    return a;
+  };
+  const memberSheet = (m, acts) => {
+    let sh;
+    sh = sheet(h('div', { class: 'act-list' }, ...acts.map(([label, fn, off, danger]) => h('button', { class: 'btn wide' + (danger ? ' danger-line' : ''), disabled: !!off, onclick: () => { sh.close(); fn(); } }, label))),
+      { title: `${m.name} (${m.nick})` });
+  };
+  const renameSheet = () => {
+    const inp = h('input', { class: 'field', value: st.server.name, maxlength: 30, 'aria-label': '모임 이름' });
+    let sh;
+    sh = sheet(h('div', { class: 'form' }, h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '새 모임 이름'), inp),
+      h('button', { class: 'btn primary wide', onclick: async () => {
+        const v = inp.value.trim(); if (!v) { toast('모임 이름을 써 주세요'); return; }
+        if (await run(() => server.renameGroup(gid, v), '모임 이름을 바꿨어요')) { st.server.name = v; store.save(); store.emit('me'); sh.close(); render(); }
+      } }, '바꾸기')), { title: '모임 이름 바꾸기' });
+  };
+  const deleteSheet = () => {
+    const inp = h('input', { class: 'field', placeholder: st.server.name, 'aria-label': '모임 이름 확인' });
+    const btn = h('button', { class: 'btn wide danger-line', disabled: true, onclick: async () => {
+      if (!(await confirmBox('정말 지울까요? 되돌릴 수 없어요.', { ok: '지우기', danger: true }))) return;
+      if (await run(() => server.deleteGroup(gid, inp.value), '모임을 지웠어요')) leaveToStart('모임을 지웠어요');
+    } }, '모임 삭제하기');
+    inp.addEventListener('input', () => { btn.disabled = inp.value.trim() !== st.server.name; });
+    sheet(h('div', { class: 'form' }, h('p', {}, `확인을 위해 모임 이름 '${st.server.name}'을(를) 똑같이 써 주세요.`), inp, btn), { title: '모임 삭제' });
+  };
+  render();
+  layer = page('모임 관리', body);
 }
 
 export function openA2HS() {

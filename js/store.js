@@ -140,6 +140,23 @@ export function setMe(name, nick) {
   touch(); store.emit('me');
 }
 
+// 서버 모임으로 들어감: 카카오 로그인한 사람 + 고른 모임 (server.js myGroups 한 줄)
+// me.id는 폰 안 기록과 맞추려고 'me' 그대로 두고, 서버의 사용자 번호는 me.uid
+export function setServerMe(user, g, appAdmin = false) {
+  const st = store.state;
+  st.me = { id: 'me', uid: user.id, name: g.myName, nick: g.myNick, role: appAdmin ? 'admin' : 'member', joinedAt: (st.me && st.me.joinedAt) || Date.now() };
+  st.server = { id: g.id, name: g.groupName, code: g.code, ownerId: g.ownerId, role: g.role, chatBanned: !!g.chatBanned, real: true, admins: [] };
+  touch(); store.emit('me');
+}
+export const isRealServer = () => !!(store.state.server && store.state.server.real);
+// 모임 관리 화면을 볼 수 있는 사람: 서버면 관리자, 부관리자, 앱 관리자 / 체험이면 예전처럼
+export function canManage() {
+  const st = store.state;
+  if (!st.me) return false;
+  if (isRealServer()) return st.server.role === 'owner' || st.server.role === 'sub' || st.me.role === 'admin';
+  return st.me.role === 'admin' || st.server.admins.includes(st.me.id);
+}
+
 export function touch(year = YEAR()) { store.space(year).updatedAt = Date.now(); store.save(); }
 
 export function setSetting(k, v) { store.state.settings[k] = v; store.save(); store.emit('settings'); }

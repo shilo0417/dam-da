@@ -794,3 +794,19 @@ html.sq-poly .sq-measure { transition: none !important; }
 .dev-pc .onboard:has(.onboard-main) { justify-content: safe center; }
 .dev-pc .onboard-main { flex: 0 0 auto; padding-bottom: 0; margin-top: -30px; } /* 병 그림 위쪽 빈 하늘(-120px로 겹쳐 올린 부분)만큼 보정: 보이는 병 뚜껑부터 버튼까지가 가운데 */
 .dev-pc .onboard:has(.onboard-main) .onboard-btns { margin: clamp(28px, 6vh, 64px) 0 0; }
+
+/* 새 버전 알림 (ui/update.js): 위쪽에 떠 있다가 누르면 새 버전으로 (아래 버튼 줄, 첫 화면 버튼을 가리지 않게) */
+.update-bar { position: fixed; left: 50%; top: calc(10px + var(--safe-t)); transform: translate(-50%, -24px); opacity: 0; z-index: 92; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px; border-radius: 999px; background: var(--primary); color: var(--on-primary); box-shadow: 0 8px 24px rgba(0,0,0,.18); white-space: nowrap; transition: opacity .25s, transform .35s var(--spring-soft); pointer-events: none; }
+.update-bar.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.update-go { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--on-primary); color: var(--primary); font: inherit; font-weight: 700; }
+.update-x { border: 0; background: none; color: inherit; opacity: .7; font: inherit; padding: 6px 8px; }
+/* 카카오 로그인, 모임 고르기 (onboarding.js) */
+.onboard-note { margin: 2px 0 0; text-align: center; font-size: .78em; color: var(--ink2); }
+.server-list { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 10px; }
+.server-card { cursor: pointer; }
+.onboard-logout { align-self: center; margin-top: 4px; }
+/* 서버 모임 관리 (settings.js openAdminReal) */
+button.member-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.member-row:disabled { opacity: 1; cursor: default; }
+.badge.warn { background: color-mix(in srgb, var(--danger) 22%, var(--card)); color: var(--ink); }
+.act-list { display: flex; flex-direction: column; gap: 10px; }

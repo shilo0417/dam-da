@@ -55,6 +55,9 @@ export function applyLook() {
   if (document.fonts) document.fonts.load(`16px ${FONTS[s.font].family}`, '가나다').then(() => { invalidateSprites(); }).catch(() => {});
 }
 
+import { watchUpdates } from './ui/update.js';
+import { syncServer } from './ui/onboarding.js';
+import { toast } from './ui/kit.js';
 import { syncTheme, watchTheme } from './theme.js';
 
 async function boot() {
@@ -67,11 +70,16 @@ async function boot() {
   applyLook();
   watchTheme(() => { applyLook(); if (store.state.settings.theme === 'dark') unlock('night'); });
   persist();
+  watchUpdates(); // 서비스 워커 등록 + 새 버전 알림 (ui/update.js). 첫 화면(가입 전)에서도 되게 처음부터
   const root = document.getElementById('app');
   const splash = document.getElementById('splash');
   if (splash) { const wait = Math.max(0, 700 - performance.now()); setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 400); }, wait); }
+  // 모임에서 빠져 첫 화면으로 돌아온 경우 등 (onboarding.js leaveToStart)
+  try { const m = sessionStorage.getItem('damda-msg'); if (m) { sessionStorage.removeItem('damda-msg'); setTimeout(() => toast(m, 3500), 900); } } catch (e) {}
   if (!store.state.me) await showOnboarding(root);
   mountHome(root);
+  // 서버 모임이면 모임 정보를 새로 받아 옴 (강퇴, 모임 삭제 등은 여기서 알아챔)
+  syncServer();
   if (store.state.settings.tilt && !needsPermission()) startTilt();
   // 아이폰: 화면을 한 번 터치하면 기울기 허용을 이어서 받음 (이미 허용했다면 조용히 시작)
   if (needsPermission() && store.state.settings.tilt) {
@@ -80,9 +88,6 @@ async function boot() {
   }
   setTimeout(() => startTutorial(), 600);
   setInterval(() => { if (tilt.shake > 0.6) unlock('shake'); }, 500);
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
   window.__damda = { store, home, VERSION };
 }
 
