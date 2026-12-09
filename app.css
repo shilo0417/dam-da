@@ -810,3 +810,6 @@ button.member-row { width: 100%; background: none; border: 0; border-bottom: 1px
 button.member-row:disabled { opacity: 1; cursor: default; }
 .badge.warn { background: color-mix(in srgb, var(--danger) 22%, var(--card)); color: var(--ink); }
 .act-list { display: flex; flex-direction: column; gap: 10px; }
+/* 버그: 키보드가 올라와 첫 화면(모임 고르기 등) 높이가 줄면, 세로로 늘어놓은 줄들이 조금씩 눌려 줄어들며 버튼이 위아래로 들썩이던 것.
+   줄들은 줄어들지 않고 넘치면 스크롤되게 */
+.onboard > * { flex-shrink: 0; }

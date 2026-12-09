@@ -2,10 +2,11 @@
 import { DEVICE_WORD } from '../device.js';
 // - 홈 위 작은 팝업은 연말 공지와 같은 크기·두 줄. 넘치면 '…'로 줄이고 '공지 보러 가기'를 함께 보여 줌
 import { h, uid, prettyDate, ymd } from '../util.js';
-import { store } from '../store.js';
+import { store, canManage } from '../store.js';
 import { page, sheet, toast, confirmBox } from './kit.js';
 
-const isAdmin = () => { const st = store.state; return !!(st.me && (st.me.role === 'admin' || (st.server.admins || []).includes(st.me.id))); };
+// 공지를 쓰고 고칠 수 있는 사람: 서버 모임이면 관리자, 부관리자, 앱 관리자 / 체험이면 예전처럼 (store.canManage)
+const isAdmin = () => canManage();
 
 function yearNotice(now = new Date()) {
   if (now.getMonth() !== 11) return null;
@@ -44,6 +45,8 @@ export function noticePopup(onGone) {
 
 export function openNotices(focusId) {
   const body = h('div', { class: 'notices' });
+  // 편집 모드: 위의 [편집]을 누르면 공지마다 [고치기] [지우기]가 나옴 (자동 안내는 제외)
+  let editing = false;
   const render = () => {
     body.innerHTML = '';
     const list = allNotices();
@@ -52,15 +55,19 @@ export function openNotices(focusId) {
       const card = h('article', { class: 'notice-card' + (n.id === focusId ? ' focus' : ''), id: 'nt-' + n.id },
         h('div', { class: 'notice-card-head' }, h('b', {}, n.title), h('small', { class: 'muted' }, n.system ? '자동 안내' : prettyDate(ymd(new Date(n.at))))),
         n.body ? h('p', { class: 'notice-card-body' }, n.body) : null,
-        isAdmin() && !n.system ? h('div', { class: 'row-gap' },
+        editing && isAdmin() && !n.system ? h('div', { class: 'row-gap notice-edit' },
           h('button', { class: 'btn tiny', onclick: () => openNoticeForm(n, render) }, '고치기'),
           h('button', { class: 'btn tiny danger', onclick: async () => { if (await confirmBox('이 공지를 지울까요?', { ok: '지우기', danger: true })) { store.state.notices = store.state.notices.filter(x => x.id !== n.id); store.save(); render(); } } }, '지우기')) : null);
       body.append(card);
     }
+    if (editing && !list.some(n => !n.system)) body.append(h('p', { class: 'muted small' }, '고치거나 지울 공지가 없어요. (12월 연말 안내는 자동이라 고칠 수 없어요)'));
     if (focusId) requestAnimationFrame(() => { const f = body.querySelector('#nt-' + focusId); f && f.scrollIntoView({ block: 'start' }); });
   };
   render();
-  page('공지사항', body, { actions: isAdmin() ? [h('button', { class: 'btn tiny primary', onclick: () => openNoticeForm(null, render) }, '공지 쓰기')] : [] });
+  const editBtn = h('button', { class: 'btn tiny', onclick: () => {
+    editing = !editing; editBtn.textContent = editing ? '완료' : '편집'; editBtn.classList.toggle('primary', editing); render();
+  } }, '편집');
+  page('공지사항', body, { actions: isAdmin() ? [editBtn, h('button', { class: 'btn tiny primary', onclick: () => openNoticeForm(null, render) }, '공지 쓰기')] : [] });
 }
 
 // 관리자: 전체 공지 쓰기·고치기 (체험 버전은 이 폰에만, 서버 연결 후 모두에게)
@@ -79,6 +86,6 @@ export function openNoticeForm(n, after) {
   layer = sheet(h('div', { class: 'form' },
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목'), title),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용'), text),
-    h('p', { class: 'muted small' }, `체험 버전에서는 이 ${DEVICE_WORD}에서만 보여요. 정식 버전에서는 모임 모두에게 보내져요.`),
+    h('p', { class: 'muted small' }, `지금은 이 ${DEVICE_WORD}에서만 보여요. 서버 저장(다음 단계)이 들어가면 모임 모두에게 보내져요.`),
     h('div', { class: 'form-foot' }, h('button', { class: 'btn primary wide', onclick: save }, n ? '고치기' : '올리기'))), { title: n ? '공지 고치기' : '전체 공지 쓰기', cls: 'form-sheet' });
 }

@@ -120,7 +120,7 @@ export function showOnboarding(root) {
         list,
         h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '초대 코드로 들어가기'), code),
         err,
-        h('button', { class: 'btn primary wide', onclick: () => {
+        h('button', { class: 'btn primary wide', onpointerdown: e => { if (document.activeElement === code) e.preventDefault(); }, onclick: () => {
           const c = code.value.trim().toUpperCase();
           if (!c) { err.textContent = '초대 코드를 써 주세요.'; code.focus(); return; }
           pushBack(() => stepGroups(user, 'back-in'));
