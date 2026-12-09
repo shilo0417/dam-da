@@ -795,11 +795,25 @@ html.sq-poly .sq-measure { transition: none !important; }
 .dev-pc .onboard-main { flex: 0 0 auto; padding-bottom: 0; margin-top: -30px; } /* 병 그림 위쪽 빈 하늘(-120px로 겹쳐 올린 부분)만큼 보정: 보이는 병 뚜껑부터 버튼까지가 가운데 */
 .dev-pc .onboard:has(.onboard-main) .onboard-btns { margin: clamp(28px, 6vh, 64px) 0 0; }
 
-/* 새 버전 알림 (ui/update.js): 위쪽에 떠 있다가 누르면 새 버전으로 (아래 버튼 줄, 첫 화면 버튼을 가리지 않게) */
-.update-bar { position: fixed; left: 50%; top: calc(10px + var(--safe-t)); transform: translate(-50%, -24px); opacity: 0; z-index: 92; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px; border-radius: 999px; background: var(--primary); color: var(--on-primary); box-shadow: 0 8px 24px rgba(0,0,0,.18); white-space: nowrap; transition: opacity .25s, transform .35s var(--spring-soft); pointer-events: none; }
-.update-bar.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-.update-go { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--on-primary); color: var(--primary); font: inherit; font-weight: 700; }
-.update-x { border: 0; background: none; color: inherit; opacity: .7; font: inherit; padding: 6px 8px; }
+/* 새 버전 알림 카드 (ui/update.js)
+   버튼 높이 48(반원, 곡률 24) + 카드 안쪽 여백 10 + 테두리 1.5 → 카드 곡률 35.5: 두 모서리 모두 원호라서
+   중심이 같은 곡선이 되려면 --rk(가변 곡률 보정)를 곱하지 않고 그대로 더함 */
+.update-card { --ui: 10px; --bh: 48px; position: fixed; left: 50%; top: calc(12px + var(--safe-t)); z-index: 96; width: min(calc(100vw - 24px), 420px);
+  display: flex; flex-direction: column; gap: 14px; padding: 16px var(--ui) var(--ui); box-sizing: border-box;
+  background: var(--card); color: var(--ink); border: 1.5px solid var(--ink); border-radius: calc(var(--bh) / 2 + var(--ui) + 1.5px);
+  box-shadow: 0 14px 34px rgba(30, 25, 35, .18), 0 2px 6px rgba(30, 25, 35, .08);
+  transform: translate(-50%, calc(-100% - 24px)); transition: transform .5s var(--spring-soft), opacity .25s; opacity: 0; touch-action: none; }
+.update-card.on { transform: translate(-50%, 0); opacity: 1; }
+.update-card.drag { transition: none; }
+.update-top { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 6px; }
+.update-ico { width: 44px; height: 44px; flex: none; padding: 6px; box-sizing: border-box; border-radius: 50%; background: color-mix(in srgb, var(--accent) 70%, var(--card)); }
+.update-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.update-text b { font-size: 1.02em; }
+.update-sub { font-size: .82em; color: var(--ink2); }
+.update-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.update-btns .btn { height: var(--bh); border-radius: calc(var(--bh) / 2); width: 100%; font-weight: 700; }
+.update-later { background: transparent; border-color: color-mix(in srgb, var(--ink) 18%, transparent); color: var(--ink2); }
+@media (prefers-reduced-motion: reduce) { .update-card { transition: opacity .2s; } }
 /* 카카오 로그인, 모임 고르기 (onboarding.js) */
 .onboard-note { margin: 2px 0 0; text-align: center; font-size: .78em; color: var(--ink2); }
 .server-list { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 10px; }
@@ -818,3 +832,10 @@ button.member-row:disabled { opacity: 1; cursor: default; }
 .server-card.on { opacity: .6; border-style: dashed; }
 .import-ask { z-index: 95; }
 .import-ask .dialog p { margin: 0 0 10px; }
+:root[data-theme=dark] .update-ico { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
+/* 카드 바깥만 가변 곡률 (크롬은 corner-shape, 사파리는 js/squircle.js가 SVG로 같은 모양).
+   버튼(알약, 원호)과 수학적으로 같은 간격은 아니라서 눈으로 맞춘 값: 원호 기준 곡률(35.5)의 약 1.68배(= 60px) */
+.update-card { border-radius: calc((var(--bh) / 2 + var(--ui) + 1.5px) * 1.68); }
+@supports (corner-shape: squircle) { .update-card { corner-shape: squircle; } }
+/* 새 버전 알림이 떠 있는 동안 홈 공지는 잠깐 숨김 (두 카드 모서리가 겹쳐 보이지 않게) */
+body.update-on .home .notice { opacity: 0; pointer-events: none; transition: opacity .2s; }

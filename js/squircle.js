@@ -8,7 +8,7 @@ export const SQ_SEL = [
   '.notice', '.field', '.stage', '.act', '.kind-btn', '.clip-note', '.sheet', '.dialog', '.ach-pop', '.empty-cell', '.rec-item', '.cal-day',
   '.empty-note', '.font-sample', '.ach-item', '.code', '.warn', '.img-cell', '.seat-lock', '.year-card', '.msg', '.inbox-item', '.server-card',
   '.tut-tip', '.edit-dock', '.visit-stage', '.locked-row', '.cat-item', '.cat-lock', '.preset', '.wall-sw', '.floor-sw', '.notice-card',
-  '.visit-room', '.room-host', '.dp-day', '.rotate-phone', '.zoom-card',
+  '.visit-room', '.room-host', '.dp-day', '.rotate-phone', '.zoom-card', '.update-card',
 ].join(', ');
 // 안쪽 내용(그림, 캔버스)까지 같은 모양으로 잘라야 하는 것
 const CLIP_SEL = '.img-cell, .room-host, .visit-room, .wall-sw, .floor-sw';
