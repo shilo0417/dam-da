@@ -77,12 +77,14 @@ async function rpc(name, args) {
 }
 // 서버가 돌려준 오류를 사람이 읽을 말로
 const MESSAGES = {
+  // 긴 이름을 먼저 (target_already_owner 안에 already_owner가 들어 있어서 순서가 중요)
+  target_already_owner: '그 사람은 이미 다른 모임의 관리자예요. 관리자는 모임 하나만 맡을 수 있어요.',
+  last_admin: '앱 관리자가 한 명뿐이라 뺄 수 없어요. 다른 사람을 먼저 앱 관리자로 정해 주세요.',
   bad_code: '초대 코드가 맞지 않아요. 다시 확인해 주세요.',
   banned: '이 모임에는 들어갈 수 없어요. 모임 관리자에게 물어봐 주세요.',
   already_owner: '이미 관리자로 있는 모임이 있어요. 관리자는 모임 하나만 맡을 수 있어요.',
   owner_must_transfer: '관리자는 모임을 나가기 전에 다른 사람에게 관리자를 넘겨야 해요.',
   sub_limit: '부관리자는 3명까지 정할 수 있어요.',
-  target_already_owner: '그 사람은 이미 다른 모임의 관리자예요. 관리자는 모임 하나만 맡을 수 있어요.',
   name_mismatch: '모임 이름이 정확히 맞지 않아요.',
   no_permission: '이 일을 할 수 있는 권한이 없어요.',
   not_member: '이 모임의 회원이 아니에요.',
@@ -176,3 +178,9 @@ export async function reports(g) {
   return data || [];
 }
 export const resolveReport = id => rpc('resolve_report', { p_id: id });
+
+// ---------- 앱 관리 (앱 관리자만, supabase/04_앱관리.sql) ----------
+export const appGroups = () => rpc('app_groups');
+export const appSetOwner = (g, u) => rpc('app_set_owner', { p_group: g, p_user: u });
+export const appAdminList = () => rpc('app_admin_list');
+export const appAdminSet = (u, on) => rpc('app_admin_set', { p_user: u, p_on: on });

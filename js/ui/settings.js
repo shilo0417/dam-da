@@ -86,6 +86,7 @@ export function openSettings() {
         real ? item('swap', '모임 바꾸기', null, () => openSwitchGroup(), '다른 모임으로 가거나, 초대 코드로 들어가거나, 새 모임을 만들어요') : null,
         item('invite', '초대하기', null, () => openInvite()),
         item('info', '공지사항', null, () => openNotices()),
+        real && st.me.role === 'admin' ? item('admin', '앱 관리', h('span', { class: 'muted small' }, '앱 관리자'), () => import('./appadmin.js').then(m => m.openAppAdmin()), '모든 모임 보기, 비상시 관리자 바꾸기, 모임 삭제') : null,
         isAdmin ? item('admin', '모임 관리', h('span', { class: 'muted small' }, real ? (ROLE_WORD[st.server.role] === '회원' ? '앱 관리자' : ROLE_WORD[st.server.role]) : st.me.role === 'admin' ? '앱 관리자' : '모임 관리자'), () => (real ? openAdminReal() : openAdmin())) : null),
       section('도움말',
         item('info', '사용 안내 다시 보기', null, () => { closeSelf(); restartTutorial(); }),
