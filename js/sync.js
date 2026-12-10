@@ -29,13 +29,32 @@ let status = 'idle';   // saved | saving | waiting | idle
 function setStatus(x) { if (status !== x) { status = x; store.emit('sync'); } }
 export const syncStatus = () => status;
 
+// ---------- 인터넷 끊김 표시 ('이 폰에 저장 중') ----------
+// 끊긴 상태가 OFF_WAIT 넘게 이어질 때만 띄우고, 다시 연결돼도 ON_WAIT 동안 안정적이어야 내림.
+// (신호가 잠깐 흔들릴 때마다 떴다 사라졌다 하지 않게) 못 올린 게 있으면 올라갈 때까지 계속 보임
+const OFF_WAIT = 3000, ON_WAIT = 1500;
+let offline = false, netTimer = 0;
+function netChange() {
+  clearTimeout(netTimer);
+  const on = navigator.onLine !== false;
+  if (on === !offline) return;
+  netTimer = setTimeout(() => {
+    if ((navigator.onLine !== false) !== on) return;
+    offline = !on; store.emit('sync');
+    if (on) schedule(200);
+  }, on ? ON_WAIT : OFF_WAIT);
+}
+export const showLocalChip = () => offline || status === 'waiting';
+
 // ---------- 바뀐 걸 알아채기: store.saveNow 뒤에 ----------
 let origSave = null, timer = null, mounted = false;
 export function initSync() {
   if (origSave) return;
   origSave = store.saveNow.bind(store);
   store.saveNow = function () { const p = origSave(); if (active()) noteChange(); return p; };
-  window.addEventListener('online', () => schedule(200));
+  window.addEventListener('online', () => { schedule(200); netChange(); });
+  window.addEventListener('offline', netChange);
+  netChange(); // 처음 열 때부터 끊겨 있으면
   document.addEventListener('visibilitychange', () => {
     if (!active()) return;
     if (document.visibilityState === 'hidden') flush();            // 앱을 내릴 때 바로 올림

@@ -1,6 +1,6 @@
 // 내 공간 (첫 화면)
 import { attachPile } from './fabpile.js';
-import { syncStatus } from '../sync.js';
+import { showLocalChip } from '../sync.js';
 import { isRealServer } from '../store.js';
 import { applySpaceTone } from './bgtheme.js';
 import { h, $ } from '../util.js';
@@ -51,7 +51,7 @@ export function mountHome(root) {
   // 서버 모임이면: 평소(서버에 잘 저장될 때)에는 숨기고, 인터넷이 끊겨 서버에 못 올릴 때만 '이 폰에 저장 중' (sync.js)
   const chipText = () => {
     if (!isRealServer()) return;
-    const off = syncStatus() === 'waiting';
+    const off = showLocalChip();
     local.hidden = !off;
     local.title = off ? '인터넷이 연결되면 서버에 올려요' : '';
   };

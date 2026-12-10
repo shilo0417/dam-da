@@ -367,18 +367,24 @@ function fishDetail(ctx, r, s, base, texture, t, xeyes) {
   if (texture === 'soft') {
     ctx.fillStyle = shade(base, -0.08);
     ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.46); ctx.quadraticCurveTo(r * 0.02, -r * 0.84, r * 0.28, -r * 0.4); ctx.closePath(); ctx.fill();
-    if (xeyes) xEye(ctx, -r * 0.56, -r * 0.1, r * 0.1, inkOn(base));
-    else { ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.ellipse(-r * 0.56, -r * 0.1, r * 0.075, r * 0.1, -0.15, 0, 6.28); ctx.fill(); }
+    fishEye(ctx, r, base, texture, xeyes);
     return;
   }
   // 지느러미
   ctx.fillStyle = shade(base, -0.1); ctx.globalAlpha = 0.85;
   ctx.beginPath(); ctx.moveTo(-r * 0.25, -r * 0.48); ctx.quadraticCurveTo(r * 0.05, -r * 0.82, r * 0.25, -r * 0.42); ctx.closePath(); ctx.fill();
   ctx.globalAlpha = 1;
-  // 아가미
+  fishEye(ctx, r, base, texture, xeyes);
+}
+// 아가미 + 눈: 이미지를 넣으면 몸통 전체를 덮으니, 이미지 위에 한 번 더 그림 (drawElement)
+function fishEye(ctx, r, base, texture, xeyes) {
+  if (texture === 'soft') {
+    if (xeyes) xEye(ctx, -r * 0.56, -r * 0.1, r * 0.1, inkOn(base));
+    else { ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.ellipse(-r * 0.56, -r * 0.1, r * 0.075, r * 0.1, -0.15, 0, 6.28); ctx.fill(); }
+    return;
+  }
   ctx.strokeStyle = texture === 'line' ? INK : shade(base, -0.25); ctx.lineWidth = 1.2; ctx.globalAlpha = 0.7;
   ctx.beginPath(); ctx.arc(-r * 0.62, 0, r * 0.32, -0.9, 0.9); ctx.stroke(); ctx.globalAlpha = 1;
-  // 눈
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-r * 0.62, -r * 0.12, r * 0.13, 0, 6.28); ctx.fill();
   if (xeyes) xEye(ctx, -r * 0.62, -r * 0.12, r * 0.08, inkOn(base));
   else { ctx.fillStyle = inkOn(base); ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.12, r * 0.07, 0, 6.28); ctx.fill(); }
@@ -525,7 +531,7 @@ function imageIn(ctx, kind, r, s, img, op, texture) {
   if (!img) return;
   ctx.save();
   if (kind === 'candy') blob(ctx, r * 0.66, s, 0.02);
-  else if (kind === 'fish') { fishBody(ctx, r, s, 0.02); ctx.clip(); ctx.beginPath(); ctx.rect(-r, 0, r * 2, r); }
+  else if (kind === 'fish') fishBody(ctx, r, s, 0.02); // 몸통 전체 (꼬리, 등지느러미는 원래 색)
   else shapePath(ctx, kind, r, s, 0.02);
   ctx.clip();
   const w = img.width, hh = img.height, box = r * 2;
@@ -567,6 +573,7 @@ export function drawElement(ctx, el, kind, r, opt) {
   if (kind === 'fish') fishDetail(ctx, r, s, base, texture, opt.t || 0, opt.xeyes);
   if (kind === 'postit') postitDetail(ctx, r, s, base, texture);
   if (!candyCore) imageIn(ctx, kind, r, s, opt.img, opt.imgOp ?? 0.6, texture);
+  if (kind === 'fish' && opt.img) fishEye(ctx, r, base, texture, opt.xeyes);
   inkOutline(ctx, kind, r, s, opt.variant || 0, texture);
   if (opt.face && kind !== 'postit' && kind !== 'fish' && !opt.noFace) face(ctx, r, seedObj(el.id + 'face'), kind, texture, base, el.faceType);
   ctx.restore();

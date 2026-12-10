@@ -25,11 +25,33 @@ if (isIOS && DEVICE === 'pad') document.documentElement.classList.add('ipad');
 // 뒤로가기를 실수로 했을 때 바로 나가지 않고 '한 번 더' 안내 (아이폰/아이패드는 뒤로가기 버튼이 없어서 제외)
 if (!isIOS) enableExitGuard();
 
-const loadedFonts = new Set();
+// 한글 서체는 글자 묶음별로 약 90조각이라, 새 화면에 처음 나오는 글자가 있으면 그때 그 조각을 받음 (그동안 기본 글씨로 보였다 바뀜).
+// → 쓰는 서체(고른 글씨체 + 제목용 주아)는 화면이 뜬 뒤 남는 시간에 조각을 전부 미리 받아 둠. 받은 조각은 버전이 바뀌어도 남음 (sw.js FONT_CACHE)
+const loadedFonts = new Map(); // css 이름 → 서체 목록을 다 읽었을 때
+const warmed = new Set();
 function loadFontCss(key) {
-  const f = FONTS[key]; if (!f || loadedFonts.has(f.css)) return;
-  loadedFonts.add(f.css);
-  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `vendor/fonts/${f.css}.css` }));
+  const f = FONTS[key]; if (!f) return Promise.resolve();
+  if (!loadedFonts.has(f.css)) {
+    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `vendor/fonts/${f.css}.css` });
+    loadedFonts.set(f.css, new Promise(ok => { link.onload = link.onerror = ok; }));
+    document.head.append(link);
+  }
+  warmFont(key);
+  return loadedFonts.get(f.css);
+}
+function warmFont(key) {
+  if (warmed.has(key)) return; warmed.add(key);
+  if (navigator.connection && navigator.connection.saveData) return; // 데이터 절약 모드면 필요한 조각만
+  const fam = FONTS[key].family.replace(/['"]/g, '');
+  const go = async () => {
+    await loadedFonts.get(FONTS[key].css);
+    const faces = [...document.fonts].filter(x => x.family.replace(/['"]/g, '') === fam && x.status === 'unloaded');
+    let i = 0;
+    const next = () => { const ff = faces[i++]; if (ff) ff.load().catch(() => {}).finally(next); };
+    for (let k = 0; k < 4; k++) next(); // 한꺼번에 4개씩 (화면 움직임을 방해하지 않게)
+  };
+  const idle = window.requestIdleCallback || (cb => setTimeout(cb, 300));
+  setTimeout(() => idle(() => go()), 2000);
 }
 
 export function applyLook() {
