@@ -3,7 +3,7 @@ import { h, givenName, uid, ymd } from '../util.js';
 import { store, setSetting, YEAR, canManage, isRealServer } from '../store.js';
 import * as server from '../server.js';
 import { leaveToStart } from './onboarding.js';
-import { flush } from '../sync.js';
+import { flush, notePrivacy } from '../sync.js';
 import { FONTS, PRIVACY, BG_COLORS, privacyText, bgShade } from '../palette.js';
 import { page, sheet, toggle, toast, confirmBox, icon, segmented } from './kit.js';
 import { ACH, ACH_HINTS, unlock, achBadge } from '../ach.js';
@@ -173,7 +173,7 @@ function openPrivacy() {
     body.append(h('p', { class: 'muted' }, '다른 사람이 내 공간에 놀러 왔을 때 어디까지 보여 줄지 정해요. 빈자리는 언제나 나만 보여요.'));
     for (const k of Object.keys(PRIVACY)) {
       const p = privacyText(k, store.space().mode);
-      body.append(h('button', { class: 'priv-opt' + (k === s.privacy ? ' on' : ''), onclick: () => { setSetting('privacy', k); render(); } }, h('div', {}, h('b', {}, p.name), h('small', {}, p.desc)), h('span', { class: 'radio' })));
+      body.append(h('button', { class: 'priv-opt' + (k === s.privacy ? ' on' : ''), onclick: () => { setSetting('privacy', k); notePrivacy(); render(); } }, h('div', {}, h('b', {}, p.name), h('small', {}, p.desc)), h('span', { class: 'radio' })));
     }
   };
   render();

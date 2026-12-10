@@ -159,6 +159,13 @@ function show(s) {
   place();
 }
 
+// 인터넷이 느려 화면이 먼저 뜬 뒤에, 이 계정은 다른 곳에서 이미 사용 안내를 봤다고 알게 되면 조용히 끝냄 (sync.js)
+if (typeof window !== 'undefined') window.addEventListener('damda-tutorial-skip', () => {
+  if (steps !== STEPS || cur < 0 || cur >= steps.length) return;
+  cur = steps.length; cleanup(); finish();
+  document.querySelectorAll('.sheet-wrap .sheet-back').forEach(b => b.click());
+});
+
 function cleanup() {
   cancelAnimationFrame(raf); if (ov) { ov.remove(); ov = null; }
   document.documentElement.classList.remove('tut-on');
@@ -193,7 +200,7 @@ function tiltStep() {
 function finish() {
   active = null;
   if (steps !== STEPS) return;
-  store.state.tutorial = { done: true, step: steps.length };
+  store.state.tutorial = { done: true, step: steps.length }; store.state.tutorialEver = true;
   store.save();
   store.emit('notices'); // 안내 중 숨겨 둔 공지를 이제 띄움
 }

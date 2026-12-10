@@ -79,6 +79,8 @@ async function boot() {
   // 모임에서 빠져 첫 화면으로 돌아온 경우 등 (onboarding.js leaveToStart)
   try { const m = sessionStorage.getItem('damda-msg'); if (m) { sessionStorage.removeItem('damda-msg'); setTimeout(() => toast(m, 3500), 900); } } catch (e) {}
   initSync();
+  // 다른 기기에서 바꾼 화면, 글씨 설정을 받아 오면 바로 맞춤 (sync.js)
+  window.addEventListener('damda-settings-remote', () => { syncTheme(); applyLook(); store.emit('settings'); });
   if (!store.state.me) await showOnboarding(root);
   // 서버 모임이면 모임 정보와 내 공간을 새로 받아 옴 (강퇴, 모임 삭제도 여기서 알아챔).
   // 인터넷이 느리면 3.5초만 기다리고 이 기기 기록으로 먼저 열고, 받아 온 게 다르면 그때 다시 그림

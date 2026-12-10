@@ -12,7 +12,13 @@ const WAIT = 1500;
 const st = () => store.state;
 // 모임마다 저장하는 것 / 계정 하나에 저장하는 것
 const spaceBody = s => ({ v: 1, years: s.years, elements: s.elements, room: s.room });
-const acctBody = s => ({ v: 1, images: (s.images || []).map(({ id, w, h, bytes, at }) => ({ id, w, h, bytes, at })), ach: s.ach, stats: s.stats });
+// tut: 사용 안내를 한 번이라도 끝까지 봤는지 (계정에 하나). 다른 기기, 다른 브라우저에서 처음 열어도 다시 시작하지 않게
+const tutSeen = s => !!(s.tutorialEver || (s.tutorial && s.tutorial.done));
+// 계정에 하나로 맞추는 설정 (화면, 글씨, 소리 등). 기울기, 진동은 기기마다 따로 (허용, 지원 여부가 기기마다 달라서).
+// 공개 범위는 모임마다 서버(group_members.privacy)에 따로 저장: notePrivacy
+export const SYNC_SET = ['themeMode', 'bg', 'font', 'fontScale', 'sound', 'season', 'reduceMotion'];
+const pickSet = o => { const r = {}; for (const k of SYNC_SET) if (o && o[k] !== undefined) r[k] = o[k]; return r; };
+const acctBody = s => ({ v: 1, images: (s.images || []).map(({ id, w, h, bytes, at }) => ({ id, w, h, bytes, at })), ach: s.ach, stats: s.stats, tut: tutSeen(s), set: pickSet(s.settings) });
 const hash = o => { const t = JSON.stringify(o); let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return x + ':' + t.length; };
 const parkKey = (uid, gid) => `space:${uid}:${gid}`;
 const BACKUP_KEY = 'backup:before-new';
@@ -68,11 +74,16 @@ async function push() {
         const body = acctBody(s), h = hash(body);
         const { data, error } = await c.from('user_data').upsert({ user_id: y.uid, data: body }, { onConflict: 'user_id' }).select('updated_at').single();
         if (error) throw error;
-        y.acctAt = data.updated_at; y.acctHash = h; y.acctDirty = hash(acctBody(s)) !== h;
+        y.acctAt = data.updated_at; y.acctHash = h; y.acctDirty = hash(acctBody(s)) !== h; y.setHash = hash(body.set);
+      }
+      if (y.privDirty) {
+        const k = s.settings.privacy;
+        await server.updateMe(y.gid, { privacy: k });
+        y.priv = k; y.privDirty = s.settings.privacy !== k;
       }
       origSave();
-      setStatus(y.dirty || y.acctDirty ? 'saving' : 'saved');
-      if (y.dirty || y.acctDirty) again = true;
+      setStatus(y.dirty || y.acctDirty || y.privDirty ? 'saving' : 'saved');
+      if (y.dirty || y.acctDirty || y.privDirty) again = true;
     } catch (e) {
       console.warn('sync push', e);
       setStatus('waiting');
@@ -138,6 +149,25 @@ function applyAcct(d) {
   const st2 = Object.assign({}, s.stats || {});
   for (const [k, v] of Object.entries(d.stats || {})) if (typeof v === 'number') st2[k] = Math.max(v, st2[k] || 0); else if (st2[k] == null) st2[k] = v;
   s.stats = st2;
+  // 다른 곳에서 사용 안내를 이미 봤으면 여기서는 건너뜀. '사용 안내 다시 보기'로 다시 보는 중이면 그대로 둠 (tutorialEver가 이미 true)
+  if (d.tut) {
+    if (!s.tutorialEver && !(s.tutorial && s.tutorial.done)) { s.tutorial = { done: true, step: 0 }; if (typeof window !== 'undefined') window.dispatchEvent(new Event('damda-tutorial-skip')); }
+    s.tutorialEver = true;
+  }
+  // 설정: 이 기기에서 지난번 맞춘 뒤로 안 바꿨으면(또는 이 기기에서 처음이면) 계정 값을 따름.
+  // 이 기기에서 바꾼 게 아직 안 올라갔으면 이 기기 값이 남음 (나중에 바꾼 쪽)
+  const y = s.sync;
+  if (d.set && Object.keys(d.set).length) {
+    const mine = hash(pickSet(s.settings));
+    const localChanged = y && y.setHash && mine !== y.setHash;
+    if (!localChanged) {
+      if (hash(pickSet(Object.assign({}, s.settings, d.set))) !== mine) {
+        Object.assign(s.settings, pickSet(d.set));
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('damda-settings-remote'));
+      }
+      if (y) y.setHash = hash(pickSet(s.settings));
+    }
+  }
 }
 async function pullNotices(c) {
   const s = st();
@@ -155,10 +185,16 @@ export async function pullAll({ late = false } = {}) {
   let changed = false;
   try {
     const c = await server.loadClient();
-    const [sp, ac] = await Promise.all([
+    const [sp, ac, pv] = await Promise.all([
       c.from('spaces').select('data, updated_at').eq('group_id', y.gid).eq('user_id', y.uid).maybeSingle(),
       c.from('user_data').select('data, updated_at').eq('user_id', y.uid).maybeSingle(),
+      c.from('group_members').select('privacy').eq('group_id', y.gid).eq('user_id', y.uid).maybeSingle(),
     ]);
+    // 공개 범위: 이 기기에서 바꾼 게 아직 안 올라갔으면 그대로 두고, 아니면 서버(이 모임) 값을 따름
+    if (pv && pv.data && pv.data.privacy && !y.privDirty) {
+      if (s.settings.privacy !== pv.data.privacy) { s.settings.privacy = pv.data.privacy; changed = true; }
+      y.priv = pv.data.privacy;
+    }
     if (sp.error) throw sp.error;
     if (sp.data && sp.data.updated_at !== y.at) {
       if (y.dirty) { /* 이 기기에도 아직 안 올린 게 있음 → 나중에 저장한 쪽(지금 올리는 이 기기)이 남음 */ }
@@ -168,15 +204,16 @@ export async function pullAll({ late = false } = {}) {
     if (ac.data && ac.data.updated_at !== y.acctAt) {
       const before = hash(acctBody(s)), d = ac.data.data || {};
       applyAcct(d); y.acctAt = ac.data.updated_at;
-      y.acctHash = hash(acctBody({ images: d.images || [], ach: d.ach, stats: d.stats }));
+      y.acctHash = hash(acctBody({ images: d.images || [], ach: d.ach, stats: d.stats, tutorialEver: !!d.tut, settings: d.set || {} }));
       y.acctDirty = hash(acctBody(s)) !== y.acctHash; // 이 기기에만 있던 게 합쳐졌으면 다시 올림
       if (hash(acctBody(s)) !== before) changed = true;
     }
     if (!ac.data) y.acctDirty = true;
+    if (ac.data && !y.setHash && !(ac.data.data && ac.data.data.set)) y.acctDirty = true; // 0.8.2까지 쓰던 계정: 설정을 처음 올림
     await pullNotices(c);
     origSave();
-    setStatus(y.dirty || y.acctDirty ? 'saving' : 'saved');
-    if (y.dirty || y.acctDirty) schedule(300);
+    setStatus(y.dirty || y.acctDirty || y.privDirty ? 'saving' : 'saved');
+    if (y.dirty || y.acctDirty || y.privDirty) schedule(300);
   } catch (e) { console.warn('sync pull', e); setStatus('waiting'); }
   // 화면이 이미 떠 있는데 다른 기기 기록으로 바뀌었으면 다시 그림 (편집 중이면 다음에)
   if (changed && late && mounted && !document.body.classList.contains('editing')) { location.reload(); }
@@ -252,7 +289,15 @@ export function applyImportChoice(choice) {
     resetSpace();
   }
   s.sync.dirty = true; s.sync.localAt = Date.now();
+  // 체험 기록을 가져오면 체험 때 고른 공개 범위도 이 모임에 같이 (기본값 그대로면 올릴 것 없음)
+  if (choice !== 'new' && s.settings.privacy && s.settings.privacy !== 'all') s.sync.privDirty = true;
   origSave && origSave();
+}
+// 설정에서 공개 범위를 바꾸면 이 모임 서버 정보에 저장 (인터넷이 없으면 연결될 때)
+export function notePrivacy() {
+  const s = st(); if (!active()) return;
+  s.sync.privDirty = s.settings.privacy !== s.sync.priv || s.sync.priv == null;
+  origSave(); schedule(300);
 }
 
 // ---------- 모임 공지 (관리자, 부관리자, 앱 관리자가 쓰면 모임 모두에게) ----------
