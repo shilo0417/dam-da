@@ -2,7 +2,10 @@
 import { imgStore } from './db.js';
 import { remoteImage, removeRemoteImage } from './sync.js';
 // 이 기기에 없으면 서버에서 받아 옴 (다른 기기에서 올린 이미지, 2단계)
-const record = async id => (await imgStore.get(id)) || (await remoteImage(id));
+// 다른 사람 공간의 이미지는 그 사람 폴더에서 (주인은 together.js가 목록을 받을 때 적어 둠)
+const owners = new Map();
+export function setImageOwner(id, uid) { if (id && uid) owners.set(id, uid); }
+const record = async id => (await imgStore.get(id)) || (await remoteImage(id, owners.get(id)));
 import { store } from './store.js';
 import { uid } from './util.js';
 

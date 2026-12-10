@@ -1,6 +1,6 @@
 // 처음 들어왔을 때: 모임(서버) 고르기 → 이름 → 표시 이름
 import { h, givenName } from '../util.js';
-import { store, setMe, setServerMe, isRealServer } from '../store.js';
+import { store, setMe, setServerMe, isRealServer, trialAllowed } from '../store.js';
 import * as server from '../server.js';
 import * as sync from '../sync.js';
 import { DEVICE_WORD } from '../device.js';
@@ -33,6 +33,8 @@ export function showOnboarding(root) {
     const backBtn = fn => h('button', { class: 'icon-btn onboard-back', 'aria-label': '뒤로', onclick: () => { popBack(); fn(); } }, icon('back'));
     let scene = null;
     const endScene = () => { if (scene) { scene.destroy(); scene = null; } tilt.force = false; };
+    let trialEnded = false;
+    try { trialEnded = sessionStorage.getItem('damda-trial-ended') === '1' && Object.values(st.elements || {}).some(e => !e.empty); } catch (e) {}
     const step1 = () => {
       wrap.innerHTML = '';
       // 진짜 물리가 적용되는 작은 병: 별이 떨어져 쌓이고, 폰을 기울이면 같이 기울어짐 (이 화면에서는 설정과 상관없이)
@@ -48,7 +50,8 @@ export function showOnboarding(root) {
             try { await server.signInKakao(hashCode()); } // 카카오 로그인 화면으로 넘어감 → 돌아오면 stepGroups
             catch (err) { b.disabled = false; b.textContent = '카카오로 시작하기'; toast(server.friendly(err).message); }
           } }, '카카오로 시작하기'),
-          h('button', { class: 'btn primary wide', onclick: e => step2(e) }, '체험으로 시작하기'),
+          trialAllowed() ? h('button', { class: 'btn primary wide', onclick: e => step2(e) }, '체험으로 시작하기') : null,
+          trialEnded ? h('p', { class: 'onboard-note strong' }, '체험 버전이 끝났어요. 카카오로 로그인하면 지금까지 담은 마음을 모임으로 가져올 수 있어요.') : null,
           h('p', { class: 'onboard-note' }, '카카오 닉네임만 써요. 이메일, 사진은 선택이고 앱에서 쓰지 않아요.')));
       const demo = demoJar();
       requestAnimationFrame(() => {

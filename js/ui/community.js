@@ -1,8 +1,9 @@
 // 청년회 전체 목록(예배당 장의자) → 다른 사람 공간 방문, 1:1 메시지, 연도 선택
 import { h, $ } from '../util.js';
-import { store, YEAR } from '../store.js';
+import { store, YEAR, isRealServer, newSpace } from '../store.js';
 import { demoMembers, member } from '../demo.js';
-import { page, toast, icon, pushLayer, backGuard } from './kit.js';
+import { page, sheet, toast, icon, pushLayer, backGuard } from './kit.js';
+import * as together from '../together.js';
 import { drawThumb } from '../art/thumb.js';
 import { SpaceScene } from '../scene/space.js';
 import { openZoom } from './zoom.js';
@@ -19,10 +20,15 @@ function meAsMember(year) {
   return { id: 'me', name: st.me.name, nick: st.me.nick, privacy: 'all', space: store.space(year), elements: store.elementsOf(year), me: true };
 }
 
+// 서버 모임: 실제 모임 사람들 (공개 범위만큼만 서버가 보내 줌, together.js). 체험(시험용): 데모 회원
 function membersFor(year) {
-  const list = year === YEAR() ? [meAsMember(year), ...demoMembers()] : (store.state.years[year] ? [meAsMember(year)] : []);
-  return list.sort((a, b) => (b.space.updatedAt || 0) - (a.space.updatedAt || 0));
+  const mine = store.state.years[year] ? [meAsMember(year)] : [];
+  const others = isRealServer() ? (together.cachedMembers(year) || []) : (year === YEAR() ? demoMembers() : []);
+  const list = (year === YEAR() && !mine.length ? [meAsMember(year)] : mine).concat(others.map(withSpace));
+  return list.sort((a, b) => (b.space.updatedAt || b.updatedAt || 0) - (a.space.updatedAt || a.updatedAt || 0));
 }
+// 아직 올해 공간을 안 만든 사람, 비공개인 사람도 빈 병으로 보이게
+function withSpace(m) { return m.space ? m : { ...m, space: { ...newSpace(), updatedAt: m.updatedAt || 0 }, elements: [] }; }
 
 export function openCommunity(year = YEAR()) {
   tutorialEvent('community');
@@ -53,7 +59,21 @@ export function openCommunity(year = YEAR()) {
   };
   render();
   const layer = page(year === YEAR() ? '전체 목록' : `${year}년 전체 목록`, body, { actions, cls: 'community-page' });
-  const unsub = store.subscribe(w => { if (w === 'chat') updateChatDot(); });
+  // 서버에서 새로 받아 오면 다시 그림 (처음에는 지난번에 받아 둔 목록, 인터넷이 없으면 그대로)
+  if (isRealServer()) {
+    const had = !!together.cachedMembers(year);
+    if (!had) body.append(h('p', { class: 'muted small center', id: 'commLoading' }, '모임 사람들을 불러오는 중…'));
+    together.loadMembers(year).then(() => { if (!layer.el.classList.contains('leaving')) render(); })
+      .catch(() => { const l = body.querySelector('#commLoading'); if (l) l.textContent = '인터넷이 연결되면 모임 사람들이 보여요'; });
+  }
+  const unsub = store.subscribe(w => {
+    if (w !== 'chat') return;
+    updateChatDot();
+    body.querySelectorAll('.seat').forEach(b => { // 이름 옆 빨간 점 (그 사람에게서 안 읽은 메시지)
+      const n = st.unread[b.dataset.mid], d = b.querySelector('.seat-name .dot');
+      if (n && !d) b.querySelector('.seat-name').append(h('i', { class: 'dot on' })); else if (!n && d) d.remove();
+    });
+  });
   const oc = layer.close; layer.close = p => { unsub(); oc(p); };
 }
 
@@ -61,7 +81,7 @@ function seat(m, year) {
   const st = store.state;
   const unread = st.unread[m.id] || 0;
   const priv = !m.me && m.privacy === 'private';
-  return h('button', { class: 'seat' + (m.me ? ' me' : ''), onclick: () => enter(m, year) },
+  return h('button', { class: 'seat' + (m.me ? ' me' : ''), 'data-mid': m.id, onclick: () => enter(m, year) },
     h('div', { class: 'seat-thumb' }, h('canvas', { 'data-mid': m.id }), priv ? h('div', { class: 'seat-lock' }, icon('lock')) : null),
     h('div', { class: 'seat-name' }, m.me ? m.nick + ' (나)' : m.nick, unread ? h('i', { class: 'dot on' }) : null));
 }
@@ -72,7 +92,13 @@ function enter(m, year) {
     openVisit(m, year, true); return;
   }
   if (m.privacy === 'private') { toast('비공개 공간이에요'); return; }
-  openVisit(m, year);
+  if (!isRealServer()) { openVisit(m, year); return; }
+  // 놀러 갈 때 내용까지 새로 받아 옴 (목록에는 내용이 없음). 인터넷이 없으면 목록에 있던 만큼
+  enter.busy = true;
+  together.loadMember(m.id, year).then(full => {
+    if (full && full.privacy === 'private') { toast('비공개 공간이에요'); return; }
+    openVisit(full ? withSpace(full) : m, year);
+  }).catch(() => openVisit(m, year)).finally(() => { enter.busy = false; });
 }
 
 export function openVisit(m, year = YEAR(), ownPast = false) {
@@ -80,6 +106,7 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
   const host = h('div', { class: 'scene-host' });
   const stage = h('div', { class: 'stage visit-stage' }, host);
   const actions = topTools();
+  if (isRealServer() && !ownPast) actions.unshift(reportBtn(m, 'space'));
   // 아래 버튼 줄은 내 공간과 같은 자리: 전체 목록 / (가운데) 메시지 보내기 / 내 공간
   const bar = h('nav', { class: 'bottom-bar visit-bar' },
     h('button', { class: 'bar-btn', onclick: () => layer.close() }, icon('people'), h('span', {}, '전체 목록')),
@@ -153,27 +180,41 @@ function openYears(onPick) {
 }
 
 // ---------- 1:1 메시지 (앱 안에서만 표시, 폰 알림 없음) ----------
-// 체험용 자동 답장: 어떤 말을 보내도 어색하지 않은 말만
+// 서버 모임: 서버에 저장되고, 앱을 켜 둔 동안 바로 도착 (together.js). 체험(시험용): 데모 회원 자동 답장
 const REPLIES = ['고마워! 😊', '앗 반가워~', '메시지 잘 받았어!', '헤헤 고마워, 이번 주도 힘내자!', '👍'];
 let openChatId = null;
 
 export function openChat(m) {
-  const st = store.state;
+  const st = store.state, real = isRealServer();
   st.chats[m.id] = st.chats[m.id] || [];
   st.unread[m.id] = 0; store.save(); store.emit('chat'); updateChatDot();
   openChatId = m.id;
+  if (real) together.chatOpened(m.id);
+  const banned = real && st.server.chatBanned;
   const list = h('div', { class: 'chat-list', role: 'log' });
-  const input = h('input', { class: 'chat-field', placeholder: '가볍게 한마디', maxlength: 200, 'aria-label': '메시지', enterkeyhint: 'send' });
+  const input = h('input', { class: 'chat-field', placeholder: banned ? '채팅이 금지되어 있어요' : '가볍게 한마디', maxlength: 200, 'aria-label': '메시지', enterkeyhint: 'send', disabled: banned });
   const render = () => {
+    const keep = list.scrollHeight - list.scrollTop - list.clientHeight < 40; // 맨 아래를 보고 있었으면 새 메시지로 내려감
     list.innerHTML = '';
-    if (!st.chats[m.id].length) list.append(h('div', { class: 'chat-intro' }, h('p', {}, `${m.nick}에게 가볍게 말을 걸어 보세요.`), h('p', { class: 'muted small' }, '알림은 가지 않고, 앱에 들어오면 보여요.\n체험 버전에서는 데모 회원이 자동으로 답장해요.')));
-    for (const c of st.chats[m.id]) list.append(h('div', { class: 'msg ' + (c.from === 'me' ? 'mine' : 'theirs') }, h('span', {}, c.text), h('small', {}, new Date(c.at).toTimeString().slice(0, 5))));
-    list.scrollTop = list.scrollHeight;
+    const msgs = st.chats[m.id] || [];
+    if (!msgs.length) list.append(h('div', { class: 'chat-intro' }, h('p', {}, `${m.nick}에게 가볍게 말을 걸어 보세요.`),
+      h('p', { class: 'muted small' }, real ? '앱을 켜 둔 동안에는 바로 도착하고, 폰 알림은 가지 않아요.' : '알림은 가지 않고, 앱에 들어오면 보여요.\n체험 버전에서는 데모 회원이 자동으로 답장해요.')));
+    for (const c of msgs) {
+      const bubble = h('div', { class: 'msg ' + (c.from === 'me' ? 'mine' : 'theirs') + (c.tmp ? ' sending' : '') + (c.failed ? ' failed' : '') },
+        h('span', {}, c.text), h('small', {}, c.failed ? '못 보냄, 눌러서 지우기' : new Date(c.at).toTimeString().slice(0, 5)));
+      if (c.failed) bubble.addEventListener('click', () => together.dropFailed(m.id, c));
+      list.append(bubble);
+    }
+    if (banned) list.append(h('div', { class: 'chat-intro' }, h('p', { class: 'muted small' }, '모임 관리자가 채팅을 막아 두었어요. 받은 메시지는 볼 수 있어요.')));
+    if (keep || !render.done) list.scrollTop = list.scrollHeight;
+    render.done = true;
   };
   const send = () => {
-    const t = input.value.trim(); if (!t) return;
-    st.chats[m.id].push({ from: 'me', text: t, at: Date.now() }); input.value = ''; store.save(); render();
-    // 체험용 자동 답장 (서버 연결 후에는 실제 상대가 답장)
+    const t = input.value.trim(); if (!t || banned) return;
+    input.value = '';
+    if (real) { together.sendMessage(m.id, t).catch(e => toast(e.message)); return; }
+    st.chats[m.id].push({ from: 'me', text: t, at: Date.now() }); store.save(); render();
+    // 체험용 자동 답장
     if (member(m.id) && member(m.id).demo) setTimeout(() => {
       st.chats[m.id].push({ from: m.id, text: REPLIES[Math.floor(Math.random() * REPLIES.length)], at: Date.now(), demo: true });
       if (openChatId !== m.id) st.unread[m.id] = (st.unread[m.id] || 0) + 1;
@@ -183,20 +224,53 @@ export function openChat(m) {
   };
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) send(); });
   // 입력창 안에 보내기 버튼 (곡률 하나로 통일)
-  const body = h('div', { class: 'chat' }, list, h('div', { class: 'chat-input' }, input, h('button', { class: 'chat-send', 'aria-label': '보내기', onclick: send }, icon('send'))));
+  const body = h('div', { class: 'chat' }, list, h('div', { class: 'chat-input' + (banned ? ' off' : '') }, input, h('button', { class: 'chat-send', 'aria-label': '보내기', onclick: send, disabled: banned }, icon('send'))));
   render();
-  page(m.nick, body, { cls: 'chat-page', onClose: () => { openChatId = null; } });
+  const unsub = store.subscribe(w => { if (w === 'chat') { if (st.unread[m.id]) { st.unread[m.id] = 0; updateChatDot(); } render(); } });
+  page(m.nick, body, { cls: 'chat-page', actions: real ? [reportBtn(m, 'chat')] : [], onClose: () => { openChatId = null; unsub(); if (real) together.chatClosed(); } });
 }
 
 export function openInbox() {
-  const st = store.state;
+  const st = store.state, real = isRealServer();
   const body = h('div', { class: 'inbox' });
-  const ids = Object.keys(st.chats).filter(id => st.chats[id].length);
-  if (!ids.length) body.append(h('div', { class: 'empty-note' }, '아직 주고받은 메시지가 없어요. 다른 사람 공간에서 말풍선을 눌러 보세요.'));
-  for (const id of ids.sort((a, b) => st.chats[b].at(-1).at - st.chats[a].at(-1).at)) {
-    const m = member(id); if (!m) continue;
-    const last = st.chats[id].at(-1);
-    body.append(h('button', { class: 'inbox-item', onclick: () => openChat(m) }, h('b', {}, m.nick), h('span', { class: 'muted small' }, last.text), st.unread[id] ? h('i', { class: 'dot on' }) : null));
-  }
-  page('메시지함', body);
+  const render = () => {
+    body.innerHTML = '';
+    const ids = Object.keys(st.chats).filter(id => st.chats[id] && st.chats[id].length);
+    if (!ids.length) body.append(h('div', { class: 'empty-note' }, '아직 주고받은 메시지가 없어요. 다른 사람 공간에서 말풍선을 눌러 보세요.'));
+    for (const id of ids.sort((a, b) => st.chats[b].at(-1).at - st.chats[a].at(-1).at)) {
+      const m = real ? { id, nick: together.nickOf(id) } : member(id); if (!m) continue;
+      const last = st.chats[id].at(-1);
+      body.append(h('button', { class: 'inbox-item', onclick: () => openChat(m) }, h('b', {}, m.nick), h('span', { class: 'muted small' }, last.text), st.unread[id] ? h('i', { class: 'dot on' }) : null));
+    }
+  };
+  render();
+  if (real) together.refreshMessages();
+  const unsub = store.subscribe(w => { if (w === 'chat') render(); });
+  page('메시지함', body, { onClose: () => unsub() });
+}
+
+// ---------- 신고 (고르기 + 기타는 한 줄) ----------
+function reportBtn(m, place) {
+  return h('button', { class: 'icon-btn', 'aria-label': `${m.nick} 신고하기`, onclick: () => openReport(m, place) }, icon('flag'));
+}
+function openReport(m, place) {
+  let reason = null;
+  const detail = h('input', { class: 'field', placeholder: '어떤 점이 문제인지 한 줄로', maxlength: 100, 'aria-label': '신고 내용' });
+  const detailRow = h('div', { class: 'form-row', hidden: true }, detail);
+  const err = h('p', { class: 'form-err', role: 'alert' });
+  detail.addEventListener('input', () => { err.textContent = ''; });
+  const opts = together.REPORT_REASONS.map(([k, label]) => h('button', { class: 'priv-opt', onclick: e => {
+    reason = k; opts.forEach(o => o.classList.toggle('on', o === e.currentTarget));
+    detailRow.hidden = k !== 'etc'; if (k === 'etc') detail.focus(); err.textContent = '';
+  } }, h('div', {}, h('b', {}, label)), h('span', { class: 'radio' })));
+  const btn = h('button', { class: 'btn danger wide', onclick: async () => {
+    if (!reason) { err.textContent = '이유를 골라 주세요.'; return; }
+    if (reason === 'etc' && !detail.value.trim()) { err.textContent = '기타를 고르면 한 줄 적어 주세요.'; detail.focus(); return; }
+    btn.disabled = true;
+    try { await together.report(m.id, m.nick, reason, reason === 'etc' ? detail.value.trim() : '', place); sh.close(); toast('신고했어요. 모임 관리자가 확인해요'); }
+    catch (e) { btn.disabled = false; err.textContent = e.message; }
+  } }, '신고하기');
+  const sh = sheet(h('div', { class: 'privacy report' },
+    h('p', { class: 'muted small' }, '모임 관리자와 부관리자에게만 보여요. 신고한 사실은 상대에게 알리지 않아요.'),
+    ...opts, detailRow, err, btn), { title: `${m.nick} 신고하기` });
 }

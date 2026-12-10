@@ -8,7 +8,7 @@ const listeners = new Set();
 
 export const YEAR = () => new Date().getFullYear();
 
-function newSpace() {
+export function newSpace() {
   const jarId = uid(), board = { h: 1, layout: {} };
   return {
     mode: 'jar', jarSkin: 'mason', boardSkin: 'cork', texture: 'soft', face: true, label: 'plain',
@@ -148,6 +148,8 @@ export function setServerMe(user, g, appAdmin = false) {
   st.server = { id: g.id, name: g.groupName, code: g.code, ownerId: g.ownerId, role: g.role, chatBanned: !!g.chatBanned, real: true, admins: [] };
   touch(); store.emit('me');
 }
+// 시험용 체험 모드 (tools/의 테스트 스크립트만 켬). 3단계부터 사용자에게는 체험 버전이 없음
+export const trialAllowed = () => { try { return localStorage.getItem('__damda_trial') === '1'; } catch (e) { return false; } };
 export const isRealServer = () => !!(store.state.server && store.state.server.real);
 // 모임 관리 화면을 볼 수 있는 사람: 서버면 관리자, 부관리자, 앱 관리자 / 체험이면 예전처럼
 export function canManage() {

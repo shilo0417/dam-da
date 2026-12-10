@@ -139,3 +139,40 @@ export const setChatBan = (g, u, on) => rpc('set_chat_ban', { p_group: g, p_user
 export const renameGroup = (g, name) => rpc('rename_group', { p_group: g, p_name: name });
 export const renewCode = g => rpc('renew_code', { p_group: g });
 export const deleteGroup = (g, confirmName) => rpc('delete_group', { p_group: g, p_confirm_name: confirmName });
+
+// ---------- 3단계: 함께 보기 (supabase/03_함께보기.sql) ----------
+export const groupSpaces = (g, y) => rpc('group_spaces', { g, y });
+export const memberSpace = (g, target, y) => rpc('member_space', { g, target, y, detail: true });
+export async function messages(g) {
+  const c = await loadClient();
+  const { data, error } = await c.from('messages').select('id, group_id, from_user, to_user, body, created_at, read_at')
+    .eq('group_id', g).order('created_at', { ascending: false }).limit(1000);
+  if (error) throw friendly(error);
+  return (data || []).reverse();
+}
+export async function sendMessage(g, from, to, body) {
+  const c = await loadClient();
+  const { data, error } = await c.from('messages').insert({ group_id: g, from_user: from, to_user: to, body }).select('id, created_at').single();
+  if (error) throw chatError(error);
+  return data;
+}
+// 보내기가 막혔을 때: 채팅 금지, 상대가 모임에 없음
+function chatError(e) {
+  const raw = String((e && (e.message || e.details)) || e || '');
+  if (/row-level security|violates|rls|42501/i.test(raw)) { const x = new Error('메시지를 보낼 수 없어요. 채팅이 금지되었거나 상대가 모임에 없어요.'); x.code = 'chat_blocked'; return x; }
+  return friendly(e);
+}
+export const markRead = (g, other) => rpc('mark_read', { g, other });
+export async function report(g, reporter, target, nick, reason, detail, place) {
+  const c = await loadClient();
+  const { error } = await c.from('reports').insert({ group_id: g, reporter, target, target_nick: nick, reason, detail: detail || '', place });
+  if (error) throw friendly(error);
+}
+export async function reports(g) {
+  const c = await loadClient();
+  const { data, error } = await c.from('reports').select('id, reporter, target, target_nick, reason, detail, place, created_at, done_at')
+    .eq('group_id', g).order('created_at', { ascending: false }).limit(200);
+  if (error) throw friendly(error);
+  return data || [];
+}
+export const resolveReport = id => rpc('resolve_report', { p_id: id });

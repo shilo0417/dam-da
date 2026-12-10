@@ -80,7 +80,7 @@ export function applyLook() {
 import { watchUpdates } from './ui/update.js';
 import { syncServer } from './ui/onboarding.js';
 import { initSync, markMounted } from './sync.js';
-import { isRealServer } from './store.js';
+import { isRealServer, trialAllowed } from './store.js';
 import { toast } from './ui/kit.js';
 import { syncTheme, watchTheme } from './theme.js';
 
@@ -103,12 +103,20 @@ async function boot() {
   initSync();
   // 다른 기기에서 바꾼 화면, 글씨 설정을 받아 오면 바로 맞춤 (sync.js)
   window.addEventListener('damda-settings-remote', () => { syncTheme(); applyLook(); store.emit('settings'); });
+  // 3단계부터 체험 버전이 없어짐: 체험으로 쓰던 사람은 첫 화면(카카오 로그인)으로. 담은 마음은 그대로 두었다가
+  // 모임에 들어갈 때 [가져오기]/[새로 시작]을 물어봄 (sync.enterGroup). 시험용(__damda_trial)은 예전처럼
+  if (store.state.me && !isRealServer() && !trialAllowed()) {
+    store.state.me = null; await store.saveNow();
+    try { sessionStorage.setItem('damda-trial-ended', '1'); } catch (e) {}
+  }
   if (!store.state.me) await showOnboarding(root);
   // 서버 모임이면 모임 정보와 내 공간을 새로 받아 옴 (강퇴, 모임 삭제도 여기서 알아챔).
   // 인터넷이 느리면 3.5초만 기다리고 이 기기 기록으로 먼저 열고, 받아 온 게 다르면 그때 다시 그림
   if (isRealServer()) await Promise.race([syncServer(), new Promise(r => setTimeout(r, 3500))]);
   mountHome(root);
   markMounted();
+  // 1:1 메시지: 지난 메시지 받기 + 앱을 켜 둔 동안 새 메시지 바로 받기 (together.js)
+  if (isRealServer()) import('./together.js').then(t => t.startMessages()).catch(() => {});
   if (store.state.settings.tilt && !needsPermission()) startTilt();
   // 아이폰: 화면을 한 번 터치하면 기울기 허용을 이어서 받음 (이미 허용했다면 조용히 시작)
   if (needsPermission() && store.state.settings.tilt) {

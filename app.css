@@ -839,3 +839,14 @@ button.member-row:disabled { opacity: 1; cursor: default; }
 @supports (corner-shape: squircle) { .update-card { corner-shape: squircle; } }
 /* 새 버전 알림이 떠 있는 동안 홈 공지는 잠깐 숨김 (두 카드 모서리가 겹쳐 보이지 않게) */
 body.update-on .home .notice { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.onboard-note.strong { color: var(--ink); font-weight: 600; }
+/* 3단계: 메시지 보내는 중/못 보냄, 채팅 금지, 신고 */
+.msg.sending { opacity: .55; }
+.msg.failed { opacity: .8; cursor: pointer; }
+.msg.failed small { color: var(--danger); }
+.chat-input.off { opacity: .55; }
+.report .priv-opt { margin-top: 8px; }
+.report .form-row { margin-top: 10px; }
+.report .btn { margin-top: 14px; }
+.report-row { align-items: flex-start; }
+.report-row.done { opacity: .6; }

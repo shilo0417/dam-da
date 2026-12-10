@@ -314,8 +314,8 @@ function openAdminReal() {
     const mine = st.server.role, isOwner = mine === 'owner', isSub = mine === 'sub', isApp = st.me.role === 'admin';
     body.innerHTML = '';
     body.append(h('p', { class: 'muted small pad' }, '불러오는 중…'));
-    let ms = [], bs = [];
-    try { [ms, bs] = await Promise.all([server.members(gid), (isOwner || isSub) ? server.bans(gid) : []]); }
+    let ms = [], bs = [], rs = [];
+    try { [ms, bs, rs] = await Promise.all([server.members(gid), (isOwner || isSub) ? server.bans(gid) : [], server.reports(gid).catch(() => [])]); }
     catch (e) { body.innerHTML = ''; body.append(h('p', { class: 'form-err pad' }, e.message)); return; }
     body.innerHTML = '';
     const subs = ms.filter(m => m.role === 'sub').length;
@@ -345,6 +345,7 @@ function openAdminReal() {
               m.role !== 'member' ? h('span', { class: 'badge' }, ROLE_WORD[m.role]) : null,
               m.chat_banned ? h('span', { class: 'badge warn' }, '채팅 금지') : null));
         })),
+      reportSec(rs, ms),
       (isOwner || isSub) ? h('div', { class: 'set-sec' }, h('h2', {}, `내보낸 사람 (${bs.length}명)`),
         h('p', { class: 'muted small' }, '내보낸 사람은 초대 코드가 있어도 다시 들어올 수 없어요. 풀어 주면 다시 들어올 수 있어요.'),
         ...bs.map(b => h('div', { class: 'member-row plain' }, h('div', {}, h('b', {}, b.name || '(이름 없음)')),
@@ -355,6 +356,20 @@ function openAdminReal() {
       (isOwner || isApp) ? h('div', { class: 'set-sec' }, h('h2', {}, '모임 삭제'),
         h('p', { class: 'muted small' }, '모임과 회원 목록이 모두 지워지고 되돌릴 수 없어요.'),
         h('button', { class: 'btn danger-line', onclick: () => deleteSheet() }, '모임 삭제하기')) : null);
+  };
+  // 신고: 처리 안 한 것 먼저. [처리함]을 누르면 아래로 (회원을 누르면 채팅 금지, 내보내기)
+  const REASON = { abuse: '욕설, 비방', spam: '스팸, 도배', etc: '기타' };
+  const reportSec = (rs, ms) => {
+    const nick = id => (ms.find(m => m.user_id === id) || {}).nick;
+    const open = rs.filter(r => !r.done_at), done = rs.filter(r => r.done_at).slice(0, 10);
+    const row = r => h('div', { class: 'member-row plain report-row' + (r.done_at ? ' done' : '') },
+      h('div', {}, h('b', {}, nick(r.target) || r.target_nick || '(나간 사람)'), h('small', {}, ` ${REASON[r.reason]}${r.place === 'chat' ? ', 메시지' : ', 공간'}`),
+        r.detail ? h('div', { class: 'muted small' }, r.detail) : null,
+        h('div', { class: 'muted small' }, `${new Date(r.created_at).toLocaleDateString('ko-KR')} 신고: ${nick(r.reporter) || '(나간 사람)'}`)),
+      r.done_at ? h('span', { class: 'badge' }, '처리함') : h('button', { class: 'btn tiny', onclick: async () => { if (await run(() => server.resolveReport(r.id), '처리함으로 표시했어요')) render(); } }, '처리함'));
+    return h('div', { class: 'set-sec' }, h('h2', {}, `신고 (${open.length}건)`),
+      h('p', { class: 'muted small' }, rs.length ? '확인하고 필요하면 그 사람을 채팅 금지하거나 내보내 주세요. 신고한 사람은 상대에게 알리지 않아요.' : '아직 들어온 신고가 없어요.'),
+      ...open.map(row), ...done.map(row));
   };
   // 이 사람에게 내가 할 수 있는 일
   const actionsFor = (m, mine, subs) => {
