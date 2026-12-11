@@ -52,15 +52,20 @@ export async function currentUser() {
   return { id: u.id, kakaoNick: m.nickname || m.name || m.full_name || m.preferred_username || m.user_name || '' };
 }
 
+export const IN_LAB_APP = typeof navigator !== 'undefined' && /DamdaLab\//.test(navigator.userAgent);
 export async function signInKakao(joinCode) {
-  if (joinCode) { try { sessionStorage.setItem(JOIN_KEY, joinCode); } catch (e) {} }
+  // 초대 코드는 로그인하러 다녀오는 동안 잠깐 보관 (실험판은 앱이 다시 열릴 수 있어 localStorage에도)
+  if (joinCode) { try { sessionStorage.setItem(JOIN_KEY, joinCode); if (IN_LAB_APP) localStorage.setItem(JOIN_KEY, joinCode); } catch (e) {} }
   const c = await loadClient();
   // Supabase는 카카오에 닉네임, 프로필 사진, 이메일을 함께 요청함 (사진, 이메일은 '선택 동의'로 설정해 두고 앱에서는 안 씀)
-  const { error } = await c.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo: location.origin + location.pathname } });
+  // 실험판 안드로이드 앱(DamdaLab): 로그인은 크롬(카카오톡 연동)에서 하고, 끝나면 damdalab://auth 로 앱에 돌아옴
+  // (Supabase Redirect URLs에 damdalab://auth 가 있어야 함. 앱이 받은 ?code= 를 이 화면에 다시 넘겨 로그인 마무리)
+  const redirectTo = IN_LAB_APP ? 'damdalab://auth' : location.origin + location.pathname;
+  const { error } = await c.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo } });
   if (error) throw error;
 }
 export function takePendingJoin() {
-  try { const c = sessionStorage.getItem(JOIN_KEY); sessionStorage.removeItem(JOIN_KEY); return c; } catch (e) { return null; }
+  try { const c = sessionStorage.getItem(JOIN_KEY) || localStorage.getItem(JOIN_KEY); sessionStorage.removeItem(JOIN_KEY); localStorage.removeItem(JOIN_KEY); return c; } catch (e) { return null; }
 }
 
 export async function signOut() {

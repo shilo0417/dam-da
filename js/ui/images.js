@@ -25,8 +25,9 @@ function grid(selectable, selected, onToggle) {
   for (const im of store.state.images) {
     const cell = h('button', { class: 'img-cell' + (selected && selected.has(im.id) ? ' on' : ''), 'aria-label': '이미지', onclick: () => onToggle(im.id, cell) });
     const img = h('img', { alt: '', loading: 'lazy' });
-    thumbURL(im.id).then(u => { img.src = u; });
-    cell.append(img);
+    // 못 불러오면 깨진 그림 대신 안내 (인터넷이 없거나 서버에 파일이 없을 때)
+    thumbURL(im.id).then(u => { if (u) img.src = u; else cell.classList.add('missing'); });
+    cell.append(img, h('span', { class: 'img-missing' }, '불러오지 못했어요'));
     if (selectable) cell.append(h('span', { class: 'img-check' }, icon('check')));
     g.append(cell);
   }

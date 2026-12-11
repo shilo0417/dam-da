@@ -217,14 +217,15 @@ function openAch() {
 function openInvite() {
   const st = store.state;
   const url = location.origin + location.pathname + '#join=' + st.server.code;
-  const text = `dam·da — ${st.server.name}에 초대해요. 아래 주소로 들어와서 초대 코드 ${st.server.code} 를 입력해 주세요.\n${url}`;
+  // 카카오톡은 공유 제목과 본문을 이어 붙여 보여 줘서, 제목 없이 본문만 보냄 (앱 이름이 두 번 나오지 않게)
+  const text = `'${st.server.name}' 모임에 초대해요.\n작은 마음 하나를 별 하나로, 일 년 동안 함께 차곡차곡 담아 가요.\n\n아래 링크로 들어와서 카카오로 시작하면 돼요.\n${url}\n\n초대 코드를 물어보면 ${st.server.code} 를 넣어 주세요.`;
   sheet(h('div', { class: 'invite' },
     h('p', {}, `${st.server.name}`),
     h('div', { class: 'code' }, st.server.code),
     h('p', { class: 'muted small' }, '초대 코드는 누구에게나 공유할 수 있어요. 엉뚱한 사람이 들어오면 모임 관리자가 내보내고 코드를 새로 바꿀 수 있어요.'),
     h('div', { class: 'row-gap' },
       h('button', { class: 'btn primary', onclick: async () => {
-        if (navigator.share) { try { await navigator.share({ title: 'dam·da 초대', text }); } catch (e) {} }
+        if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} }
         else { await navigator.clipboard?.writeText(text); toast('초대 문구를 복사했어요'); }
       } }, icon('share'), ' 공유하기'),
       h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(st.server.code); toast('코드를 복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }, '코드 복사'))), { title: '초대하기' });

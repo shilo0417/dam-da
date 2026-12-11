@@ -173,7 +173,8 @@ function cleanup() {
 }
 
 function a2hsStep() {
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  // 이미 앱으로 쓰는 중이면 '홈 화면에 추가' 안내는 건너뜀 (설치한 웹앱, 실험판 안드로이드 앱)
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone || /DamdaLab\//.test(navigator.userAgent);
   if (standalone) return next();
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const kakao = /KAKAOTALK/i.test(navigator.userAgent);

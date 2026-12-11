@@ -850,3 +850,7 @@ body.update-on .home .notice { opacity: 0; pointer-events: none; transition: opa
 .report .btn { margin-top: 14px; }
 .report-row { align-items: flex-start; }
 .report-row.done { opacity: .6; }
+/* 이미지함: 못 불러온 칸 (깨진 그림 대신) */
+.img-cell .img-missing { display: none; }
+.img-cell.missing img { visibility: hidden; }
+.img-cell.missing .img-missing { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: 12px; color: var(--muted); }

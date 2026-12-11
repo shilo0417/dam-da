@@ -51,6 +51,7 @@ export async function addImages(files) {
 export async function removeImage(id) {
   const st = store.state;
   st.images = st.images.filter(i => i.id !== id);
+  st.imagesGone = Object.assign({}, st.imagesGone || {}, { [id]: Date.now() }); // 다른 기기에서도 지워지게 (sync.js)
   await imgStore.del(id);
   removeRemoteImage(id);
   cache.delete(id); cache.delete(id + ':t');

@@ -18,7 +18,9 @@ const tutSeen = s => !!(s.tutorialEver || (s.tutorial && s.tutorial.done));
 // 공개 범위는 모임마다 서버(group_members.privacy)에 따로 저장: notePrivacy
 export const SYNC_SET = ['themeMode', 'bg', 'font', 'fontScale', 'sound', 'season', 'reduceMotion'];
 const pickSet = o => { const r = {}; for (const k of SYNC_SET) if (o && o[k] !== undefined) r[k] = o[k]; return r; };
-const acctBody = s => ({ v: 1, images: (s.images || []).map(({ id, w, h, bytes, at }) => ({ id, w, h, bytes, at })), ach: s.ach, stats: s.stats, tut: tutSeen(s), set: pickSet(s.settings) });
+// gone: 지운 이미지 번호 → 지운 때. 다른 기기가 목록을 합칠 때 지운 이미지가 되살아나지 않게 (최근 200개만)
+const goneOf = s => { const g = s.imagesGone || {}; const ks = Object.keys(g); if (ks.length <= 200) return g; return Object.fromEntries(ks.sort((a, b) => g[b] - g[a]).slice(0, 200).map(k => [k, g[k]])); };
+const acctBody = s => ({ v: 1, images: (s.images || []).map(({ id, w, h, bytes, at }) => ({ id, w, h, bytes, at })), ach: s.ach, stats: s.stats, tut: tutSeen(s), set: pickSet(s.settings), gone: goneOf(s) });
 const hash = o => { const t = JSON.stringify(o); let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return x + ':' + t.length; };
 const parkKey = (uid, gid) => `space:${uid}:${gid}`;
 const BACKUP_KEY = 'backup:before-new';
@@ -125,6 +127,20 @@ async function uploadImages(c) {
     im.up = true; s.sync.acctDirty = true;
   }
 }
+// 서버에 실제로 파일이 있는지 앱을 켤 때 한 번 확인: 이 기기에 원본이 있는데 서버에 없으면 다시 올림
+// (예전에 '올렸음' 표시만 되고 파일이 없던 경우를 고침. 그래야 다른 기기, 다른 사람에게 보임)
+let checkedUploads = '';
+async function healUploads(c) {
+  const s = st(), uid = s.sync.uid;
+  if (checkedUploads === uid || !(s.images || []).length) return;
+  const { data, error } = await c.storage.from('images').list(uid, { limit: 1000 });
+  if (error) return;
+  checkedUploads = uid;
+  const onServer = new Set((data || []).map(o => o.name));
+  let fix = 0;
+  for (const im of s.images) if (im.up && !(onServer.has(im.id) && onServer.has(im.id + '_t')) && (await imgStore.get(im.id))) { im.up = false; fix++; }
+  if (fix) { console.info('damda: 서버에 없던 이미지 다시 올림', fix); schedule(300); }
+}
 // 이 기기에 없는 이미지(다른 기기에서 올린 것)를 서버에서 받아 옴. owner: 이미지 주인의 사용자 번호(3단계 방문용)
 const fetching = new Map(), failedAt = new Map();
 export function remoteImage(id, owner) {
@@ -161,8 +177,13 @@ function applySpace(d) {
 function applyAcct(d) {
   const s = st(); if (!d) return;
   // 이미지 목록은 합침(어느 기기에서 올렸든), 도전과제도 합침, 숫자는 큰 쪽
+  // 지운 이미지(어느 기기에서든)는 합칠 때 빼고, 이 기기에 남은 파일도 지움
+  const gone = Object.assign({}, s.imagesGone || {});
+  for (const [k, t] of Object.entries(d.gone || {})) gone[k] = Math.max(t, gone[k] || 0);
+  s.imagesGone = gone;
   const have = new Map((s.images || []).map(i => [i.id, i]));
   for (const i of d.images || []) if (!have.has(i.id)) { have.set(i.id, { ...i, up: true }); } else have.get(i.id).up = true;
+  for (const id of Object.keys(gone)) if (have.has(id)) { have.delete(id); imgStore.del(id).catch(() => {}); }
   s.images = [...have.values()].sort((a, b) => a.at - b.at).slice(-30);
   s.ach = Object.assign({}, d.ach || {}, s.ach || {});
   const st2 = Object.assign({}, s.stats || {});
@@ -204,6 +225,7 @@ export async function pullAll({ late = false } = {}) {
   let changed = false;
   try {
     const c = await server.loadClient();
+    healUploads(c).catch(() => {});
     const [sp, ac, pv] = await Promise.all([
       c.from('spaces').select('data, updated_at').eq('group_id', y.gid).eq('user_id', y.uid).maybeSingle(),
       c.from('user_data').select('data, updated_at').eq('user_id', y.uid).maybeSingle(),
@@ -223,7 +245,7 @@ export async function pullAll({ late = false } = {}) {
     if (ac.data && ac.data.updated_at !== y.acctAt) {
       const before = hash(acctBody(s)), d = ac.data.data || {};
       applyAcct(d); y.acctAt = ac.data.updated_at;
-      y.acctHash = hash(acctBody({ images: d.images || [], ach: d.ach, stats: d.stats, tutorialEver: !!d.tut, settings: d.set || {} }));
+      y.acctHash = hash(acctBody({ images: d.images || [], ach: d.ach, stats: d.stats, tutorialEver: !!d.tut, settings: d.set || {}, imagesGone: d.gone || {} }));
       y.acctDirty = hash(acctBody(s)) !== y.acctHash; // 이 기기에만 있던 게 합쳐졌으면 다시 올림
       if (hash(acctBody(s)) !== before) changed = true;
     }

@@ -71,6 +71,8 @@ export function applyLook() {
   root.dataset.season = s.season && season ? season : '';
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.content = appBg;
+  // 실험판 안드로이드 앱: 위아래 바가 투명해서 앱 바탕이 비침 → 바 아이콘(시계, 배터리)을 바탕에 맞게 밝게/어둡게
+  try { if (window.DamdaLab && window.DamdaLab.setDark) window.DamdaLab.setDark(s.theme === 'dark'); } catch (e) {}
   retoneAll();
   refreshSquircles(); // 사파리: 가변 곡률 대신 그린 배경/테두리 색도 새로
   // 글씨체를 다 불러오면 요소 그림 다시 그리기
