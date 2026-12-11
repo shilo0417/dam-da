@@ -23,7 +23,9 @@ export function getSprite(el, kind, px, opt = {}) {
   const size = Math.ceil(ext * 2 * q);
   c = document.createElement('canvas');
   c.width = c.height = Math.max(4, size);
-  const ctx = c.getContext('2d');
+  // 이미지가 든 마음은 폰 메모리(CPU)에서 그림을 끝까지 완성해 둠.
+  // 그래픽 처리(GPU)에 맡기면 일부 안드로이드에서 화면에 다시 그릴 때 이미지 부분이 프레임마다 빠졌다 나왔다 함 (깜빡임)
+  const ctx = img ? c.getContext('2d', { willReadFrequently: true }) : c.getContext('2d');
   ctx.translate(size / 2, size / 2); ctx.scale(q, q);
   drawElement(ctx, el, kind, r, {
     texture: opt.texture, face: opt.face, font: fontFamily(), paper: paperColor(),

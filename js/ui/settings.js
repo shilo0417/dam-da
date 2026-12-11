@@ -225,7 +225,9 @@ function openInvite() {
     h('p', { class: 'muted small' }, '초대 코드는 누구에게나 공유할 수 있어요. 엉뚱한 사람이 들어오면 모임 관리자가 내보내고 코드를 새로 바꿀 수 있어요.'),
     h('div', { class: 'row-gap' },
       h('button', { class: 'btn primary', onclick: async () => {
-        if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} }
+        // 실험판 안드로이드 앱은 웹뷰라 navigator.share가 없음 → 앱의 공유 창으로
+        if (window.DamdaLab && window.DamdaLab.share) { try { window.DamdaLab.share(text); } catch (e) {} }
+        else if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} }
         else { await navigator.clipboard?.writeText(text); toast('초대 문구를 복사했어요'); }
       } }, icon('share'), ' 공유하기'),
       h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(st.server.code); toast('코드를 복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }, '코드 복사'))), { title: '초대하기' });

@@ -48,6 +48,15 @@ window.addEventListener('popstate', () => {
   const top = stack[stack.length - 1];
   if (top) top.close(true);
 });
+// 실험판 안드로이드 앱(DamdaLab): 앱의 뒤로가기가 웹뷰 기록에 맡기지 않고 여기를 직접 부름.
+// 웹뷰는 기록 일부를 건너뛰어서 편집 취소, '한 번 더 뒤로 가면 닫아요' 안내가 빠지고 바로 꺼졌음.
+// true = 앱 안에서 처리함, false = 앱을 닫아도 됨
+window.__damdaBack = () => {
+  const top = stack[stack.length - 1];
+  if (top) { if (top.pushed) history.back(); else top.close(true); return true; }
+  if (exitOn && Date.now() - exitAt > 2000) { exitAt = Date.now(); toast('한 번 더 뒤로 가면 dam·da를 닫아요', 2000); return true; }
+  return false;
+};
 
 export function pushLayer(el, { onClose, kind = 'page' } = {}) {
   const layer = { el, kind, closed: false };

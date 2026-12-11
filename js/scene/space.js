@@ -561,7 +561,7 @@ export class SpaceScene {
     } else {
       ctx.save(); ctx.translate(0, -this.board.scroll);
       const rect = boardRect(sp.board.h || 1, sp.board.w || 1);
-      drawBoard(ctx, sp.boardSkin, rect, sp.texture, { bgImg, bgOp: sp.bgImg ? sp.bgImg.op : 0, variant: boil });
+      if (!this.boardLayer(ctx, sp, rect, px, boil)) drawBoard(ctx, sp.boardSkin, rect, sp.texture, { bgImg, bgOp: sp.bgImg ? sp.bgImg.op : 0, variant: boil });
       const lay = sp.board.layout;
       for (const e of this.els) {
         const L = lay[e.id]; if (!L) continue;
@@ -592,6 +592,28 @@ export class SpaceScene {
       const it = this.sim.items.get(this.selected) || this.sim.fish.get(this.selected);
       if (it) this.drawSelect(ctx, it.body ? it.body.position.x : it.x, it.body ? it.body.position.y : it.y, it.r * 1.15, now);
     }
+  }
+
+  // 보드판 바탕(테두리, 코르크 점무늬 등)은 매번 똑같으니 한 번 그려 두고 재사용.
+  // 코르크 점무늬만 수천 개라 매 프레임 그리면 폰에서 렉의 대부분을 차지했음 (0.9.6)
+  // 너무 크게 확대해서 그림이 지나치게 커지면 예전처럼 직접 그림 (false)
+  boardLayer(ctx, sp, rect, px, variant) {
+    const pad = 16, q = Math.ceil(px * 4) / 4; // 요소 그림과 같은 방식: 0.25 단위로 올림해서 뿌옇지 않게
+    const cw = Math.ceil((rect.w + pad * 2) * q), ch = Math.ceil((rect.h + pad * 2) * q);
+    if (cw * ch > 12e6) return false;
+    const key = [sp.boardSkin, rect.x, rect.y, rect.w, rect.h, sp.texture, variant, q].join('|');
+    const cache = this.boardCache || (this.boardCache = new Map());
+    let c = cache.get(key);
+    if (!c) {
+      if (cache.size >= 4) cache.delete(cache.keys().next().value);
+      c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      const x = c.getContext('2d');
+      x.scale(q, q); x.translate(pad - rect.x, pad - rect.y);
+      drawBoard(x, sp.boardSkin, rect, sp.texture, { variant });
+      cache.set(key, c);
+    }
+    ctx.drawImage(c, rect.x - pad, rect.y - pad, cw / q, ch / q);
+    return true;
   }
 
   drawSelect(ctx, x, y, r, now) {
@@ -633,7 +655,7 @@ export class SpaceScene {
   layoutSnapshot() { return this.mode === 'jar' && this.sim ? this.sim.snapshot() : null; }
 
   destroy() {
-    this.running = false; cancelAnimationFrame(this.raf); this.ro.disconnect();
+    this.running = false; this.boardCache = null; cancelAnimationFrame(this.raf); this.ro.disconnect();
     document.removeEventListener('visibilitychange', this.visHandler);
     if (this.sim) this.sim.destroy();
     this.canvas.remove();
