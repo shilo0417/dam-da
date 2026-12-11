@@ -516,7 +516,14 @@ export class SpaceScene {
     const O = this.off || { l: 0, t: 0 };
     ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, dpr * (this.ox + O.l), dpr * (this.oy + O.t));
     const sp = this.space;
-    const px = this.scale * dpr;
+    // 그림 선명도 배율(px): 편집 창을 끌거나 두 손가락으로 확대하는 동안에는 화면 크기가 매 프레임 바뀌는데,
+    // 그때마다 요소 그림(눈 쌓인 별, 물고기 여러 장 등)을 새 배율로 전부 다시 그리면 렉이 걸림.
+    // → 크기가 바뀌는 동안은 이미 그려 둔 그림을 늘이고 줄여서 쓰고, 멈춘 뒤에 한 번만 새로 그림 (0.9.8)
+    const pxNow = this.scale * dpr;
+    if (pxNow !== this._pxLast) { this._pxLast = pxNow; this._pxAt = now; this._pxCalm = 0; } else this._pxCalm = (this._pxCalm || 0) + 1;
+    const live = this.pinch || document.body.classList.contains('dock-dragging'); // 손가락으로 끄는 중
+    if (this._pxHold == null || (!live && this._pxCalm >= 3 && now - this._pxAt > 150)) this._pxHold = pxNow;
+    const px = this._pxHold;
     const boil = sp.texture === 'line' ? Math.floor(now / 170) % 3 : 0;
     // 화면 밝기는 배경에 따라 정해짐 (bgtheme.js), 정해지기 전엔 다크 모드 설정
     const dark = this.dark ?? store.state.settings.theme === 'dark';

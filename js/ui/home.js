@@ -134,7 +134,7 @@ export function refreshHome(what) {
   const n = els.filter(e => !e.empty).length;
   // 이번 병(보드판)이 얼마나 찼는지 함께 (가득 채우기가 목표라서)
   const fp = fillProgress(home.year);
-  const cnt = $('#deedCount'); if (cnt) cnt.textContent = `마음 ${n}개, 이번 ${sp.mode === 'board' ? '보드판' : '병'} ${fp.n}/${fp.cap}`;
+  const cnt = $('#deedCount'); if (cnt) cnt.textContent = `마음 ${n}개, ${sp.mode === 'board' ? '보드판' : '병'} ${fp.n}/${fp.cap}`;
   document.body.dataset.mode = sp.mode;
   // 공간 바탕색은 화면 전체에 (종이 질감은 그 위에)
   applySpaceTone(home.el, sp, home.scene);

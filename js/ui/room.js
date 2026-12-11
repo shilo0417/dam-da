@@ -1,6 +1,6 @@
 // 내 방: 병을 가득 채우면 열리는 공간. 병·보드판과 가구를 놓고 꾸밈
 import { h, $ } from '../util.js';
-import { store, fullCount, fullCounts, ROOM_TIERS, capacityOf, YEAR, selectContainer } from '../store.js';
+import { store, fullCount, fullCounts, ROOM_TIERS, capacityOf, YEAR, selectContainer, FILL } from '../store.js';
 import { TEXTURES } from '../palette.js';
 import { trackTexture } from './edit.js';
 import { RoomScene, refKey, containersAll } from '../scene/room.js';
@@ -127,7 +127,7 @@ async function playUnlockInner() {
     R().items.push(desk);
     // 가득 찬 칸(가득 찬 게 여럿이면 가장 먼저 찬 것): 보드판이면 벽에, 병이면 책상 위에
     const cur = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
-    const full = sp.jars.find(j => store.elementsOf(YEAR()).filter(e => e.jarId === j.id && !e.empty).length >= capacityOf(sp)) || cur;
+    const full = sp.jars.find(j => store.elementsOf(YEAR()).filter(e => e.jarId === j.id && !e.empty).length >= FILL) || cur;
     if (full.kind === 'board') {
       R().items.push({ id: uid(), type: 'window', preset: 0, size: 1, x: 296, y: 250, seed: 4 });
       R().items.push({ id: uid(), type: 'board', ref: { year: YEAR(), jarId: full.id }, s: 1, x: 130, y: 236, seed: 5 });

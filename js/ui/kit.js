@@ -327,7 +327,7 @@ export function dockSheet() {
   const apply = () => { raf = 0; if (want != null) card.style.maxHeight = want + 'px'; };
   grip.addEventListener('pointerdown', e => {
     sy = e.clientY; moved = false; pid = e.pointerId; grip.setPointerCapture(e.pointerId);
-    h0 = card.getBoundingClientRect().height; card.classList.add('dragging'); card.classList.remove('collapsed'); card.style.maxHeight = h0 + 'px';
+    h0 = card.getBoundingClientRect().height; card.classList.add('dragging'); document.body.classList.add('dock-dragging'); card.classList.remove('collapsed'); card.style.maxHeight = h0 + 'px';
   });
   grip.addEventListener('pointermove', e => {
     if (sy == null || e.pointerId !== pid) return;
@@ -338,7 +338,7 @@ export function dockSheet() {
   });
   const end = e => {
     if (sy == null || e.pointerId !== pid) return;
-    sy = null; card.classList.remove('dragging');
+    sy = null; card.classList.remove('dragging'); document.body.classList.remove('dock-dragging');
     if (raf) { cancelAnimationFrame(raf); apply(); }
     const cur = card.getBoundingClientRect().height;
     if (!moved) { const col = h0 <= GRIP + 4; card.style.maxHeight = ''; set(!col); }

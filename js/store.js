@@ -174,7 +174,18 @@ import { FILL } from './config.js';
 export { FILL };
 export const JAR_CAPACITY = { mason: FILL, cork: FILL, bowl: FILL };
 export const BOARD_CAPACITY = FILL;
-export function capacityOf(sp) { return sp.mode === 'board' ? BOARD_CAPACITY : (JAR_CAPACITY[sp.jarSkin] || FILL); }
+// 칸 하나에 담을 수 있는 수. 병은 늘 FILL.
+// 보드판은 방이 열린 뒤(크기 조절을 쓸 수 있게 된 뒤) 판 넓이만큼 늘어남: 기본 판의 2배 넓이면 40개 (5개 단위로 내림, 최소 FILL) (0.9.8)
+// 넓이는 art/containers.js의 boardRect와 같은 셈 (W=360, H=600: 판 가로 (W-28)×w, 세로 H×h-84)
+export function containerCap(j) {
+  if (!j || j.kind !== 'board' || !(store.state.room && store.state.room.unlocked)) return FILL;
+  const b = j.board || {}, ratio = ((600 * (b.h || 1) - 84) * (b.w || 1)) / (600 - 84);
+  return Math.max(FILL, Math.floor(FILL * ratio / 5) * 5);
+}
+export function capacityOf(sp) {
+  if (sp.mode !== 'board') return JAR_CAPACITY[sp.jarSkin] || FILL;
+  return containerCap(sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1]);
+}
 
 function jarLoad(jarId, year) {
   return store.elementsOf(year).filter(e => e.jarId === jarId).length;
@@ -188,7 +199,8 @@ export function fullCounts() {
   let jar = 0, board = 0;
   for (const y of Object.keys(store.state.years)) {
     const year = +y, sp = store.space(year), cap = FILL;
-    for (const j of sp.jars) if (jarReal(j.id, year) >= cap) { if (j.kind === 'board') board++; else jar++; }
+    // 큰 보드판은 FILL개마다 하나씩 '가득'으로 셈 (판을 키워 한 판에 모아도 방이 똑같이 넓어지게)
+    for (const j of sp.jars) { const n = jarReal(j.id, year); if (j.kind === 'board') board += Math.floor(n / cap); else if (n >= cap) jar++; }
   }
   return { jar, board };
 }
@@ -209,9 +221,11 @@ export function checkRoom() {
 }
 // 지금 병이 얼마나 찼는지 (힌트용)
 export function fillProgress(year = YEAR()) {
-  const sp = store.space(year), cap = capacityOf(sp);
+  const sp = store.space(year);
   const jar = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
-  return { n: jarReal(jar.id, year), cap };
+  const n = jarReal(jar.id, year);
+  // 판을 줄여서 이미 붙인 수보다 작아졌으면 지금 수를 '가득'으로 보여 줌 (다음 마음은 새 판에)
+  return { n, cap: Math.max(containerCap(jar), n) };
 }
 
 // 병이 가득 차면 선반에 새 병
@@ -219,7 +233,7 @@ export function fillProgress(year = YEAR()) {
 export function jarForNew(year = YEAR()) {
   const sp = store.space(year);
   let jar = sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1];
-  if (jarLoad(jar.id, year) >= FILL) {
+  if (jarLoad(jar.id, year) >= containerCap(jar)) {
     jar = newContainer(sp, jar);
     selectContainer(sp, jar.id);
     store.emit('newjar');
