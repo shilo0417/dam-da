@@ -1,6 +1,6 @@
 // 서비스 워커: 한 번 열면 인터넷이 약해도 열림.
 // 고칠 때마다 VER를 올려야 사람들 폰에 새 버전이 반영됩니다. (새 버전을 받으면 화면 위에 '새 버전이 나왔어요' 알림, ui/update.js)
-const VER = 'damda-v0.9.4';
+const VER = 'damda-v0.9.5';
 const CORE = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'vendor/matter.min.js', 'js/main.js', 'vendor/fonts/gowun-dodum.css', 'vendor/fonts/jua.css', 'icons/icon-192.png', 'brand/damda-symbol.svg', 'brand/damda-dami.svg', 'brand/damda-wordmark.svg', 'brand/damda-wordmark-dark-t.svg'];
 
 self.addEventListener('install', e => {

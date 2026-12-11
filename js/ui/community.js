@@ -211,7 +211,9 @@ export function openChat(m) {
   };
   const send = () => {
     const t = input.value.trim(); if (!t || banned) return;
+    const typing = document.activeElement === input;
     input.value = '';
+    if (typing) input.focus(); // 보내도 키보드는 그대로 (다른 곳을 누르거나 뒤로 가기를 해야 내려감)
     if (real) { together.sendMessage(m.id, t).catch(e => toast(e.message)); return; }
     st.chats[m.id].push({ from: 'me', text: t, at: Date.now() }); store.save(); render();
     // 체험용 자동 답장
@@ -224,7 +226,7 @@ export function openChat(m) {
   };
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) send(); });
   // 입력창 안에 보내기 버튼 (곡률 하나로 통일)
-  const body = h('div', { class: 'chat' }, list, h('div', { class: 'chat-input' + (banned ? ' off' : '') }, input, h('button', { class: 'chat-send', 'aria-label': '보내기', onclick: send, disabled: banned }, icon('send'))));
+  const body = h('div', { class: 'chat' }, list, h('div', { class: 'chat-input' + (banned ? ' off' : '') }, input, h('button', { class: 'chat-send', 'aria-label': '보내기', onpointerdown: e => { if (document.activeElement === input) e.preventDefault(); }, onclick: send, disabled: banned }, icon('send'))));
   render();
   const unsub = store.subscribe(w => { if (w === 'chat') { if (st.unread[m.id]) { st.unread[m.id] = 0; updateChatDot(); } render(); } });
   page(m.nick, body, { cls: 'chat-page', actions: real ? [reportBtn(m, 'chat')] : [], onClose: () => { openChatId = null; unsub(); if (real) together.chatClosed(); } });
