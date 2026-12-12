@@ -235,7 +235,9 @@ export class RoomScene {
       const r = this.rtOf(it), m = this.mountOf(it);
       // 말랑하게 눌렸다 돌아오는 스프링
       r.sqv += (-260 * r.sq - 16 * r.sqv) * dt; r.sq += r.sqv * dt;
-      if (m === 'hang') {
+      // 꾸미는 중에는 벽에 건 것을 똑바로 (흔들리면 놓일 자리를 알아보기 어려움, 0.9.10). 꾸미기를 마치면 다시 흔들림
+      if (m === 'hang' && this.editing) { r.ang = 0; r.av = 0; }
+      else if (m === 'hang') {
         const target = tiltOn ? clamp(-tilt.gx * 0.55, -0.32, 0.32) : 0;
         r.av += (-(r.ang - target) * 38 - r.av * 2.6) * dt; r.ang = clamp(r.ang + r.av * dt, -0.5, 0.5);
       }
