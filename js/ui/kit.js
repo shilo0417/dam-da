@@ -333,8 +333,8 @@ export function dockSheet() {
     if (sy == null || e.pointerId !== pid) return;
     const dy = e.clientY - sy; if (Math.abs(dy) > 5) moved = true;
     if (!moved) return;
-    want = Math.max(GRIP, Math.min(maxH(), h0 - dy));
-    if (!raf) raf = requestAnimationFrame(apply);
+    // 바로 적용: 다음 프레임의 그림(공간)이 새 높이를 보고 한 번만 그리게 (rAF로 미루면 그림이 옛 높이로 한 번, 새 높이로 또 한 번 그려졌음)
+    want = Math.max(GRIP, Math.min(maxH(), h0 - dy)); apply();
   });
   const end = e => {
     if (sy == null || e.pointerId !== pid) return;

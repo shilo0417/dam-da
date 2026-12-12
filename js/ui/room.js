@@ -340,7 +340,7 @@ function renderDock(sel) {
   }
   dock.append(h('div', { class: 'dock-inner' },
     h('div', { class: 'room-tabs', role: 'tablist' }, ...tabs.map(([k, n]) => h('button', { class: 'chip' + (tab === k ? ' on' : ''), role: 'tab', onclick: () => { tab = k; renderDock(null); } }, n))),
-    h('p', { class: 'muted small' }, tab === 'tex' ? '병, 보드판, 마음에 입히는 그림 느낌이에요. 내 공간 전체에 같이 바뀌고, 저장을 눌러야 그대로 남아요.' : tab === 'bg' ? '벽지와 바닥은 저장을 눌러야 그대로 남아요.' : '눌러서 방에 놓고, 끌어서 옮겨요. 병, 소품은 놓은 곳 아래 가구 위에 얹혀요.' + tierHint()),
+    h('p', { class: 'muted small' }, tab === 'tex' ? '병, 보드판, 마음에 입히는 그림 느낌이에요. 내 공간 전체에 같이 바뀌고, 저장을 눌러야 그대로 남아요.' : tab === 'bg' ? '벽지와 바닥은 저장을 눌러야 그대로 남아요.' : '눌러서 방에 놓아요. 방의 물건은 톡 눌러 고른 뒤 끌어서 옮겨요. 병, 소품은 놓은 곳 아래 가구 위에 얹혀요.' + tierHint()),
     body));
 }
 function tierHint() {

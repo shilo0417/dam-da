@@ -622,13 +622,21 @@ export function wallInfo(id) { return WALLS.find(w => w.id === id) || WALLS[0]; 
 
 export function drawRoomBg(ctx, room, RW, opt = {}) {
   const wl = wallInfo(room.wall), dark = wl.id === 'night';
-  ctx.fillStyle = wl.c; ctx.fillRect(-400, -400, RW + 800, ROOM_H + 800);
-  ctx.save(); ctx.beginPath(); ctx.rect(-400, -400, RW + 800, FLOOR_Y + 400); ctx.clip();
-  if (wl.stripe) { ctx.fillStyle = wl.stripe; for (let x = -400; x < RW + 400; x += 36) ctx.fillRect(x, -400, 14, FLOOR_Y + 400); }
-  if (wl.dot) { ctx.fillStyle = wl.dot; for (let y = -380, r = 0; y < FLOOR_Y; y += 30, r++) for (let x = -400 + (r % 2) * 18; x < RW + 400; x += 36) { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); } }
-  if (wl.check) { ctx.fillStyle = wl.check; ctx.globalAlpha = 0.6; for (let x = -400; x < RW + 400; x += 40) ctx.fillRect(x, -400, 18, FLOOR_Y + 400); for (let y = -400; y < FLOOR_Y; y += 40) ctx.fillRect(-400, y, RW + 800, 18); ctx.globalAlpha = 1; }
+  // 벽지는 방 위쪽으로 넉넉히(TOP까지). 넓은 방을 축소해 보면 키 큰 화면에서 방 위쪽이 -400보다 더 위까지 보임 (0.9.9)
+  // 예전엔 거기가 비어 있어 이전 프레임 그림이 남아 벽지 위쪽이 물결처럼 번져 보였음
+  const TOP = -2600;
+  ctx.fillStyle = wl.c; ctx.fillRect(-400, TOP, RW + 800, ROOM_H + 400 - TOP);
+  ctx.save(); ctx.beginPath(); ctx.rect(-400, TOP, RW + 800, FLOOR_Y - TOP); ctx.clip();
+  if (wl.stripe) { ctx.fillStyle = wl.stripe; for (let x = -400; x < RW + 400; x += 36) ctx.fillRect(x, TOP, 14, FLOOR_Y - TOP); }
+  if (wl.dot) { ctx.fillStyle = wl.dot; for (let y = -380, r = 0; y > TOP; y -= 30, r--) for (let x = -400 + (Math.abs(r) % 2) * 18; x < RW + 400; x += 36) { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); }
+    for (let y = -380, r = 0; y < FLOOR_Y; y += 30, r++) for (let x = -400 + (r % 2) * 18; x < RW + 400; x += 36) { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); } }
+  if (wl.check) { ctx.fillStyle = wl.check; ctx.globalAlpha = 0.6; for (let x = -400; x < RW + 400; x += 40) ctx.fillRect(x, TOP, 18, FLOOR_Y - TOP); for (let y = -400; y > TOP; y -= 40) ctx.fillRect(-400, y, RW + 800, 18); for (let y = -360; y < FLOOR_Y; y += 40) ctx.fillRect(-400, y, RW + 800, 18); ctx.globalAlpha = 1; }
   if (wl.lower) { ctx.fillStyle = wl.lower; ctx.fillRect(-400, FLOOR_Y - 150, RW + 800, 150); ctx.fillStyle = shade(wl.lower, 0.12); ctx.fillRect(-400, FLOOR_Y - 154, RW + 800, 8); }
-  if (wl.stars) { const R = rng('stars'); ctx.fillStyle = 'rgba(255,244,200,0.8)'; for (let i = 0; i < 90; i++) { ctx.beginPath(); ctx.arc(-400 + R() * (RW + 800), -400 + R() * (FLOOR_Y + 380), 0.8 + R() * 1.4, 0, 7); ctx.fill(); } }
+  if (wl.stars) {
+    ctx.fillStyle = 'rgba(255,244,200,0.8)';
+    const R = rng('stars'); for (let i = 0; i < 90; i++) { ctx.beginPath(); ctx.arc(-400 + R() * (RW + 800), -400 + R() * (FLOOR_Y + 380), 0.8 + R() * 1.4, 0, 7); ctx.fill(); }
+    const R2 = rng('stars-top'); for (let i = 0; i < 200; i++) { ctx.beginPath(); ctx.arc(-400 + R2() * (RW + 800), TOP + R2() * (-400 - TOP), 0.8 + R2() * 1.4, 0, 7); ctx.fill(); }
+  }
   ctx.restore();
   // 바닥: 기본은 한 줄. 마루·타일·카펫은 아래쪽을 채움
   const ink = dark ? '#EDE6DD' : '#38343a';

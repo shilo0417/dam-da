@@ -32,7 +32,7 @@ export class SpaceScene {
     this.pointers = new Map();
     this.running = true;
     this.resize = this.resize.bind(this);
-    this.ro = new ResizeObserver(this.resize); this.ro.observe(host); if (opts.bleed) this.ro.observe(opts.bleed);
+    this.ro = new ResizeObserver(() => { if (this.sizeKey() !== this._sizeKey) this.resize(); }); this.ro.observe(host); if (opts.bleed) this.ro.observe(opts.bleed);
     this.bindInput();
     this.resize();
     this.frame = this.frame.bind(this);
@@ -105,10 +105,18 @@ export class SpaceScene {
   setJar(id) { if (!this.space) return; selectContainer(this.space, id); this.setData(this.space, this.allEls || this.els); }
 
   // ---------- 화면 크기 ----------
-  resize() {
+  // 칸 크기가 바뀌었는지 (편집 창을 끄는 동안은 매 프레임 바뀜)
+  sizeKey() {
+    const B = this.opts.bleed;
+    return this.host.clientWidth + 'x' + this.host.clientHeight + (B ? '|' + B.clientWidth + 'x' + B.clientHeight : '');
+  }
+  // noDraw: 매 프레임 그리기 직전에 부를 때. 크기를 바꾼 뒤 그 프레임에서 한 번만 그리게 (0.9.9)
+  // 예전: 편집 창을 끄는 동안 프레임마다 한 번 그리고, 크기 바뀜 알림(ResizeObserver)에서 또 한 번 → 두 번씩 그렸음
+  resize(noDraw) {
     // 전환 애니메이션 중(transform)에도 실제 크기로 (getBoundingClientRect는 변형된 크기를 줌)
     const r = { width: this.host.clientWidth, height: this.host.clientHeight };
     if (!r.width || !r.height) return;
+    this._sizeKey = this.sizeKey();
     const dpr = Math.min(window.devicePixelRatio || 1, 3); // 갤럭시(약 2.8배)·아이폰(3배) 화면에서 뿌옇지 않게
     this.dpr = dpr; this.cw = r.width; this.ch = r.height;
     // bleed: 그림은 화면(바깥 요소) 전체에 그리고, 요소가 움직일 수 있는 범위만 이 칸 안으로.
@@ -140,7 +148,7 @@ export class SpaceScene {
     if (this.sim) this.sim.setBounds(this.viewRect());
     this.zoom = 1;
     // 바로 다시 그림: 다음 프레임까지 빈 화면이 보이지 않게
-    if (this.space && !this.destroyed) { try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ } }
+    if (!noDraw && this.space && !this.destroyed) { try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ } }
   }
   viewRect() {
     return { x0: -this.ox / this.scale, y0: -this.oy / this.scale, x1: (this.cw - this.ox) / this.scale, y1: (this.ch - this.oy) / this.scale };
@@ -437,6 +445,8 @@ export class SpaceScene {
     if (document.hidden || this.paused || (this.opts.covered && this.opts.covered())) { this.last = now; return; }
     const dt = Math.min(50, now - this.last); this.last = now;
     if (!this.space) return;
+    // 칸 크기가 바뀌었으면 여기서 맞추고 이 프레임에 한 번만 그림 (뒤따르는 크기 바뀜 알림은 같은 크기라 건너뜀)
+    if (this.cw && this.sizeKey() !== this._sizeKey) this.resize(true);
     if (this.mode === 'jar' && this.sim) {
       this.sim.step(dt, now);
       this.checkSpill();

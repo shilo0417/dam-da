@@ -1,5 +1,5 @@
 // 내 방 장면: 정면에서 본 방. 가구는 바닥에 서고, 물건(병·소품)은 아래 면에 떨어져 얹히고, 액자는 못에 걸려 흔들림
-import { FURNITURE, ROOM_H, FLOOR_Y, ROOM_W1, drawFurniture, drawRoomBg, itemBox, itemSurfaces, itemW, wallIsDark } from '../art/furniture.js';
+import { FURNITURE, ROOM_H, FLOOR_Y, ROOM_W1, drawFurniture, drawRoomBg, itemBox, itemSurfaces, itemW, wallIsDark, wallInfo } from '../art/furniture.js';
 import { paintContainer, containerView } from '../art/thumb.js';
 import { boardRect } from '../art/containers.js';
 import { store, ROOM_TIERS, containerSpace } from '../store.js';
@@ -165,9 +165,15 @@ export class RoomScene {
     const r = { width: this.host.clientWidth, height: this.host.clientHeight };
     if (!r.width || !r.height) return;
     const dpr = Math.min(3, window.devicePixelRatio || 1); // 갤럭시(약 2.8배)·아이폰(3배) 화면에서 뿌옇지 않게
+    const sameDpr = this.dpr === dpr;
     this.w = r.width; this.h = r.height; this.dpr = dpr;
-    this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
-    this.cv.style.width = r.width + 'px'; this.cv.style.height = r.height + 'px';
+    // 캔버스는 커질 때만 다시 만듦 (0.9.9). 편집 창을 끄는 동안 칸 높이가 매 프레임 바뀌는데,
+    // 그때마다 화면만 한 캔버스를 새로 만들면(그림 캐시까지 두 장) 렉이 걸렸음.
+    // 칸보다 큰 부분은 칸 밖이라 잘려 보이지 않음 (그림은 왼쪽 위 기준)
+    const nw = Math.round(r.width * dpr), nh = Math.round(r.height * dpr);
+    const cw = sameDpr ? Math.max(this.cv.width, nw) : nw, ch = sameDpr ? Math.max(this.cv.height, nh) : nh;
+    const grown = this.cv.width !== cw || this.cv.height !== ch;
+    if (grown) { this.cv.width = cw; this.cv.height = ch; this.cv.style.width = cw / dpr + 'px'; this.cv.style.height = ch / dpr + 'px'; }
     // 세로를 방 높이에 맞추고, 1단 방이 가로에 다 들어오도록
     const prev = this.scale;
     this.base = Math.min(r.height / (ROOM_H - 30), r.width / (ROOM_W1 + 10));
@@ -178,8 +184,8 @@ export class RoomScene {
     const reset = () => { this.bgCache = null; this.cache.clear(); this.dirty = true; };
     if (!prev || Math.abs(this.scale - prev) / prev > 0.25) reset();
     clearTimeout(this._rt); this._rt = setTimeout(reset, 180);
-    // 캔버스 크기를 정하면 그림이 지워지므로 바로 다시 그림
-    try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ }
+    // 캔버스를 새로 만들었으면 지워졌으므로 바로 다시 그림 (아니면 다음 프레임에 그림: 한 프레임에 두 번 그리지 않게)
+    if (grown || !this.running) { try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ } }
   }
   // 두 손가락 확대·축소: 처음 방 크기(1배)보다 작게는 넓어진 방 전체가 한눈에 들어올 때까지만
   zoomMin() {
@@ -470,8 +476,10 @@ export class RoomScene {
     const RW = this.RW, key = [this.room.wall, this.room.floor, RW, this.w, this.h, this.panX.toFixed(1), this.scale.toFixed(4), this.oy().toFixed(1)].join('|');
     if (this.bgCache && this.bgCache.key === key) return this.bgCache.c;
     const c = this.bgCache && this.bgCache.c || document.createElement('canvas');
-    c.width = this.cv.width; c.height = this.cv.height;
+    if (c.width !== this.cv.width || c.height !== this.cv.height) { c.width = this.cv.width; c.height = this.cv.height; }
     const x = c.getContext('2d');
+    // 캔버스 전체를 벽 색으로 먼저 (빈 곳이 남으면 이전 프레임 그림이 비쳐 보임)
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = wallInfo(this.room.wall).c; x.fillRect(0, 0, c.width, c.height);
     x.setTransform(this.scale * this.dpr, 0, 0, this.scale * this.dpr, -this.panX * this.scale * this.dpr, -this.oy() * this.scale * this.dpr);
     drawRoomBg(x, this.room, RW);
     this.bgCache = { key, c };
@@ -564,14 +572,15 @@ export class RoomScene {
     const vis = this.items.filter(i => !i.hidden && (!i.ref || this.refAlive(i.ref))).reverse();
     const order = { rug: 0, wall: 1, hang: 2, floor: 3, object: 4 };
     vis.sort((a, b) => (order[this.mountOf(b)] - order[this.mountOf(a)]) || ((b === this.sel) - (a === this.sel)));
-    for (const it of vis) {
-      const b = this.boxOf(it), m = this.mountOf(it);
-      let lx = x - it.x, ly = y - it.y;
-      if (m === 'hang') { const a = -this.rtOf(it).ang; [lx, ly] = [lx * Math.cos(a) - ly * Math.sin(a), lx * Math.sin(a) + ly * Math.cos(a)]; }
-      const pad = it.type === 'jar' || m === 'object' ? 10 : 4;
-      if (lx >= b.x - pad && lx <= b.x + b.w + pad && ly >= b.y - pad && ly <= b.y + b.h + pad) return it;
-    }
+    for (const it of vis) if (this.hitOne(it, x, y)) return it;
     return null;
+  }
+  hitOne(it, x, y) {
+    const b = this.boxOf(it), m = this.mountOf(it);
+    let lx = x - it.x, ly = y - it.y;
+    if (m === 'hang') { const a = -this.rtOf(it).ang; [lx, ly] = [lx * Math.cos(a) - ly * Math.sin(a), lx * Math.sin(a) + ly * Math.cos(a)]; }
+    const pad = it.type === 'jar' || m === 'object' ? 10 : 4;
+    return lx >= b.x - pad && lx <= b.x + b.w + pad && ly >= b.y - pad && ly <= b.y + b.h + pad;
   }
 
   pinchPts() { return [...this.ptrs.values()]; }
@@ -589,10 +598,13 @@ export class RoomScene {
       return;
     }
     if (this.reveal < 1 || this.drag || this.pinch) return;
-    const p = this.toWorld(e.clientX, e.clientY), it = this.hitTest(p.x, p.y);
+    const p = this.toWorld(e.clientX, e.clientY), hit = this.hitTest(p.x, p.y);
+    // 방 꾸미기: 끌어서 옮기는 건 이미 고른 물건만 (0.9.9). 다른 물건은 눌렀다 떼야(톡) 골라짐.
+    // 그래서 물건 위에서 시작해 쓸어도 화면이 넘어가고, 지나가다 닿은 물건이 골라지거나 끌려가지 않음
+    const it = this.editing ? (this.sel && !this.sel.hidden && this.hitOne(this.sel, p.x, p.y) ? this.sel : null) : hit;
     this.cv.setPointerCapture && this.cv.setPointerCapture(e.pointerId);
-    this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, it, px: p.x, py: p.y, ox: it ? it.x - p.x : 0, oy: it ? it.y - p.y : 0, panX: this.panX, panY: this.panY || 0, moved: false, t: performance.now(), lastX: p.x };
-    if (this.editing && it) { this.select(it); sfx.grab && sfx.grab(); haptic('grab'); }
+    this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, it, tap: hit, px: p.x, py: p.y, ox: it ? it.x - p.x : 0, oy: it ? it.y - p.y : 0, panX: this.panX, panY: this.panY || 0, moved: false, t: performance.now(), lastX: p.x };
+    if (this.editing && it) { sfx.grab && sfx.grab(); haptic('grab'); }
   }
   move(e) {
     if (this.ptrs && this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -640,9 +652,15 @@ export class RoomScene {
     }
     const d = this.drag; if (!d || e.pointerId !== d.id) return;
     this.drag = null;
-    const it = d.it;
+    let it = d.it;
     if (!d.moved) {
-      if (!it) { if (this.editing) this.select(null); return; }
+      if (this.editing) {
+        // 톡: 누른 물건을 고름 (고른 물건과 겹친 곳이면 고른 물건 그대로), 빈 곳이면 고르기 해제
+        it = d.tap || it;
+        if (!it) { this.select(null); return; }
+        if (it !== this.sel) { this.select(it); sfx.grab && sfx.grab(); haptic('grab'); }
+      }
+      if (!it) return;
       const r = this.rtOf(it), m = this.mountOf(it);
       if (m === 'hang') r.av += (Math.random() < 0.5 ? -1 : 1) * 2.4; else r.sqv -= 7;
       if (!this.editing && FURNITURE[it.type] && FURNITURE[it.type].pane) this.openWindow(it);
