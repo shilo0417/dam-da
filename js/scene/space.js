@@ -13,6 +13,8 @@ import { haptic } from '../haptic.js';
 import * as sfx from '../audio.js';
 
 const TAP_MOVE = 9, TAP_MS = 380;
+// 크기가 멈춘 뒤 새 배율 그림으로 바꿀 때 한 프레임에 새로 그리는 양 (개수, 시간 ms)
+const SPR_PER_FRAME = 6, SPR_MS = 4;
 
 export class SpaceScene {
   // opts: { owner, privacy ('all'|'shape'|'jar'), onTap(el, info), onSelect(id), onAchieve(key, data), onChange() }
@@ -518,7 +520,27 @@ export class SpaceScene {
     return { texture: sp.texture, face: sp.face, label: sp.label, locked: this.privacy === 'shape', ...extra };
   }
 
+  // 크기가 멈춘 뒤 새 배율 그림으로 바꿀 때, 한 프레임에 전부 새로 그리면 그 프레임이 길어져 '툭' 끊김.
+  // → 한 프레임에 조금씩만 새로 그리고, 아직 안 된 것은 직전 그림을 늘여서 씀. 다 바뀌면 끝 (0.9.11)
   draw(now) {
+    this._sprT0 = performance.now(); this._sprMade = 0; this._sprMiss = false;
+    this.drawFrame(now);
+    if (this._pxTo != null && !this._sprMiss) { this._pxHold = this._pxTo; this._pxTo = null; }
+  }
+  // 요소 그림 고르기: 바꾸는 중이면 새 배율 그림이 있으면 그것, 없으면 이번 프레임 몫이 남았을 때만 새로 그림
+  sprite(el, kind, px, o) {
+    const to = this._pxTo;
+    if (to == null) return getSprite(el, kind, px, o);
+    const hit = getSprite(el, kind, to, { ...o, peek: true });
+    if (hit) return hit;
+    if (this.sprBudget()) { this._sprMade++; return getSprite(el, kind, to, o); }
+    const old = getSprite(el, kind, px, { ...o, peek: true });
+    if (old) { this._sprMiss = true; return old; }
+    this._sprMade++; return getSprite(el, kind, to, o);
+  }
+  sprBudget() { return this._sprMade === 0 || (this._sprMade < SPR_PER_FRAME && performance.now() - this._sprT0 < SPR_MS); }
+
+  drawFrame(now) {
     if (!this.cw || !this.ch || !this.scale) return; // 아직 크기가 없는 화면(숨겨진 칸 등)
     const ctx = this.ctx, dpr = this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -532,7 +554,9 @@ export class SpaceScene {
     const pxNow = this.scale * dpr;
     if (pxNow !== this._pxLast) { this._pxLast = pxNow; this._pxAt = now; this._pxCalm = 0; } else this._pxCalm = (this._pxCalm || 0) + 1;
     const live = this.pinch || document.body.classList.contains('dock-dragging'); // 손가락으로 끄는 중
-    if (this._pxHold == null || (!live && this._pxCalm >= 3 && now - this._pxAt > 150)) this._pxHold = pxNow;
+    if (this._pxHold == null) this._pxHold = pxNow;
+    else if (!live && this._pxCalm >= 3 && now - this._pxAt > 150) { if (pxNow !== this._pxHold) this._pxTo = pxNow; }
+    if (this._pxTo != null && (live || this._pxTo !== pxNow)) this._pxTo = null; // 다시 크기가 바뀌기 시작하면 멈춘 뒤에 다시
     const px = this._pxHold;
     const boil = sp.texture === 'line' ? Math.floor(now / 170) % 3 : 0;
     // 화면 밝기는 배경에 따라 정해짐 (bgtheme.js), 정해지기 전엔 다크 모드 설정
@@ -615,22 +639,38 @@ export class SpaceScene {
   // 코르크 점무늬만 수천 개라 매 프레임 그리면 폰에서 렉의 대부분을 차지했음 (0.9.6)
   // 너무 크게 확대해서 그림이 지나치게 커지면 예전처럼 직접 그림 (false)
   boardLayer(ctx, sp, rect, px, variant) {
+    const pad = 16;
+    let c = null;
+    // 크기가 멈춘 뒤 바꾸는 중: 새 배율 바탕이 없으면 이번 프레임에 이것만 새로 그리고(요소 그림은 다음 프레임부터),
+    // 이미 다른 걸 새로 그린 프레임이면 직전 바탕을 늘여서 씀 (0.9.11)
+    if (this._pxTo != null) {
+      c = this.boardCanvas(sp, rect, this._pxTo, variant, true);
+      if (c === null) {
+        if (this._sprMade === 0) { c = this.boardCanvas(sp, rect, this._pxTo, variant); this._sprMade = SPR_PER_FRAME; }
+        else { c = this.boardCanvas(sp, rect, px, variant, true); if (c) this._sprMiss = true; else c = this.boardCanvas(sp, rect, this._pxTo, variant); }
+      }
+    } else c = this.boardCanvas(sp, rect, px, variant);
+    if (!c) return false;
+    ctx.drawImage(c, rect.x - pad, rect.y - pad, c.width / c.q, c.height / c.q);
+    return true;
+  }
+  // 바탕 그림 (peek: 이미 있는 것만, 없으면 null). 너무 크면 false
+  boardCanvas(sp, rect, px, variant, peek) {
     const pad = 16, q = Math.ceil(px * 4) / 4; // 요소 그림과 같은 방식: 0.25 단위로 올림해서 뿌옇지 않게
     const cw = Math.ceil((rect.w + pad * 2) * q), ch = Math.ceil((rect.h + pad * 2) * q);
     if (cw * ch > 12e6) return false;
     const key = [sp.boardSkin, rect.x, rect.y, rect.w, rect.h, sp.texture, variant, q].join('|');
     const cache = this.boardCache || (this.boardCache = new Map());
     let c = cache.get(key);
-    if (!c) {
-      if (cache.size >= 4) cache.delete(cache.keys().next().value);
-      c = document.createElement('canvas'); c.width = cw; c.height = ch;
-      const x = c.getContext('2d');
-      x.scale(q, q); x.translate(pad - rect.x, pad - rect.y);
-      drawBoard(x, sp.boardSkin, rect, sp.texture, { variant });
-      cache.set(key, c);
-    }
-    ctx.drawImage(c, rect.x - pad, rect.y - pad, cw / q, ch / q);
-    return true;
+    if (c) { cache.delete(key); cache.set(key, c); return c; } // 최근에 쓴 것은 뒤로 (바꾸는 동안 옛 바탕이 먼저 지워지지 않게)
+    if (peek) return null;
+    if (cache.size >= 4) cache.delete(cache.keys().next().value);
+    c = document.createElement('canvas'); c.width = cw; c.height = ch; c.q = q;
+    const x = c.getContext('2d');
+    x.scale(q, q); x.translate(pad - rect.x, pad - rect.y);
+    drawBoard(x, sp.boardSkin, rect, sp.texture, { variant });
+    cache.set(key, c);
+    return c;
   }
 
   drawSelect(ctx, x, y, r, now) {
@@ -640,7 +680,7 @@ export class SpaceScene {
 
   drawItem(ctx, el, kind, x, y, a, px, boil, dim, xeyes) {
     if (el.id === this.hidden) return;
-    const spr = getSprite(el, kind, px, this.spriteOpts({ variant: boil, dim, xeyes }));
+    const spr = this.sprite(el, kind, px, this.spriteOpts({ variant: boil, dim, xeyes }));
     ctx.save(); ctx.translate(x, y); ctx.rotate(a);
     if (el.empty) ctx.globalAlpha = 0.42;
     const s = spr.ext * 2;
@@ -651,7 +691,7 @@ export class SpaceScene {
     if (f.el.id === this.hidden) return;
     const frame = Math.floor((now / 140 + f.phase) % 4);
     // 그림은 왼쪽을 봄 → 오른쪽으로 갈 때는 뒤집힌 그림 (글씨는 그대로)
-    const spr = getSprite(f.el, 'fish', px, this.spriteOpts({ variant: frame, flip: f.dir > 0 }));
+    const spr = this.sprite(f.el, 'fish', px, this.spriteOpts({ variant: frame, flip: f.dir > 0 }));
     ctx.save(); ctx.translate(f.x, f.y + Math.sin(now / 500 + f.phase) * 1.5);
     ctx.rotate(clamp(f.vy * 0.25, -0.3, 0.3) * (f.dir > 0 ? 1 : -1));
     if (f.el.empty) ctx.globalAlpha = 0.42;

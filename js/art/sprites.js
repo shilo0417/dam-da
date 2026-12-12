@@ -19,6 +19,7 @@ export function getSprite(el, kind, px, opt = {}) {
   const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, opt.label || 'plain', el.faceType || '', opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0, opt.xeyes ? 1 : 0].join('|');
   let c = cache.get(key);
   if (c) { cache.delete(key); cache.set(key, c); return c; }
+  if (opt.peek) return null; // 이미 그려 둔 것만 (없으면 새로 그리지 않음, 0.9.11)
   const ext = r * spriteExtent(kind) + 6;
   const size = Math.ceil(ext * 2 * q);
   c = document.createElement('canvas');
