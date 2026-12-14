@@ -417,7 +417,8 @@ html.tut-on .ach-pop { z-index: 120; } /* 안내 말풍선은 도전과제 알�
 }
 
 /* 움직임 줄이기 */
-.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+/* 움직임 줄이기: 반복 애니메이션은 한 번만 (0.01ms로 끝없이 반복하면 대기 화면 담이처럼 아주 빠르게 깜빡여 보였음, 0.9.12) */
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; } }
 
 /* 넓은 화면 편집: 오른쪽 패널 */
@@ -783,9 +784,10 @@ html.tut-on .sheet-x { display: none; }
 .rotate-phone { border-radius: 21px; }
 .dp-day { border-radius: 21px; }
 .zoom-card { border-radius: 36px; }
+.album-th-img { border-radius: 18px; }
 @supports (corner-shape: squircle) {
   .notice, .field, .stage, .act, .kind-btn, .clip-note, .sheet, .dialog, .ach-pop, .empty-cell, .rec-item, .cal-day, .empty-note, .font-sample, .ach-item, .code, .warn, .img-cell, .seat-lock, .year-card, .msg, .inbox-item, .server-card, .tut-tip, .edit-dock, .visit-stage,
-  .locked-row, .cat-item, .cat-lock, .preset, .wall-sw, .floor-sw, .notice-card, .visit-room, .room-host, .dp-day, .rotate-phone, .zoom-card { corner-shape: squircle; }
+  .locked-row, .cat-item, .cat-lock, .preset, .wall-sw, .floor-sw, .notice-card, .visit-room, .room-host, .dp-day, .rotate-phone, .zoom-card, .album-th-img { corner-shape: squircle; }
 }
 /* 사파리 대신 그리기: 원래 배경/테두리/그림자는 숨기고 SVG가 그림 (반지름 0은 SVG 모양이 잘리지 않게) */
 html.sq-poly .sq-on { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
@@ -855,3 +857,25 @@ body.update-on .home .notice { opacity: 0; pointer-events: none; transition: opa
 .img-cell .img-missing { display: none; }
 .img-cell.missing img { visibility: hidden; }
 .img-cell.missing .img-missing { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: 12px; color: var(--muted); }
+/* 색 '랜덤' 동그라미 (0.9.13): 팔레트 색을 둥글게 */
+.swatch.rand { background: var(--c); }
+.swatch.rand::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; background: rgba(255, 255, 255, .85); }
+/* 앨범 (0.9.13) */
+.album-strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px 6px; overscroll-behavior: contain; }
+.album-th { position: relative; flex: none; }
+.album-th-img { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; padding: 0; border: 2px solid transparent; background: var(--bg); position: relative; display: block; }
+.album-th-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.album-th.cover .album-th-img, .album-th-img.on { border-color: var(--ink); }
+.album-badge { position: absolute; left: 4px; top: 4px; font-size: 11px; line-height: 1; padding: 3px 5px; border-radius: 6px; background: var(--ink); color: var(--bg); }
+.album-th-x { position: absolute; right: -6px; top: -6px; width: 24px; height: 24px; min-width: 24px; min-height: 24px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--bg); border: 1.5px solid var(--ink); }
+.album-th-x .ico { width: 14px; height: 14px; }
+.album-view { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+.album-stage { position: relative; flex: 1; min-height: 240px; display: grid; place-items: center; touch-action: pan-y; user-select: none; }
+.album-big { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .12); transition: opacity .2s; }
+.album-big.loading { opacity: .85; }
+.album-big:not([src]) { display: none; }
+.album-nav { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .8); border: 1.5px solid var(--ink); padding: 0; }
+.album-nav.prev { left: 6px; } .album-nav.next { right: 6px; } .album-nav.next .ico { rotate: 180deg; }
+.album-count { text-align: center; font-size: 14px; opacity: .65; }
+.album-page .page-body { display: flex; flex-direction: column; }
+.album-page .album-view { flex: 1; }

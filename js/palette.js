@@ -14,6 +14,11 @@ export const PALETTE = [
   { id: 'night', hex: '#4B4F6B', name: '밤' },
 ];
 export const colorHex = id => (PALETTE.find(p => p.id === id) || PALETTE[0]).hex;
+// 색 '랜덤': 고를 때는 'random'으로 두고, 마음에 넣을 때 팔레트에서 하나를 뽑아 그 색으로 저장 (그 뒤로는 그 색 그대로, 0.9.13)
+export const RANDOM_COLOR = 'random';
+export const randomColor = avoid => { const list = PALETTE.filter(p => p.id !== avoid); return list[Math.floor(Math.random() * list.length)].id; };
+// 색 고르기 줄 맨 앞의 '랜덤' 동그라미 바탕 (팔레트 색을 둥글게 돌려 칠함)
+export const RANDOM_BG = 'conic-gradient(' + PALETTE.filter(p => p.id !== 'night' && p.id !== 'cloud').map(p => p.hex).concat(PALETTE[0].hex).join(', ') + ')';
 
 export const KINDS = {
   star: { name: '종이 별', modes: ['jar', 'board'], titleLen: 6 },

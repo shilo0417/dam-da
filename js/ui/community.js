@@ -14,6 +14,8 @@ import { closeAllLayers } from './kit.js';
 import { tutorialEvent } from './tutorial.js';
 import { applySpaceTone } from './bgtheme.js';
 import { RoomScene } from '../scene/room.js';
+import { openAlbum } from './album.js';
+import { albumPhotos } from '../art/furniture.js';
 
 function meAsMember(year) {
   const st = store.state;
@@ -148,7 +150,7 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
       // 남의 방: 그 사람의 방·병으로 그림. 공개 범위가 '병만'이면 병 속 마음은 안 보임
       const els = m.privacy === 'jar' ? [] : m.elements.filter(e => !e.empty);
       const src = { room: m.room, years: () => [year], space: () => m.space, elementsOf: () => els, hasYear: y => y === year };
-      roomSc = new RoomScene(roomHost, { src, readOnly: true, onOpen: it => showJar(it), onSelect: () => {}, onChange: () => {} });
+      roomSc = new RoomScene(roomHost, { src, readOnly: true, onOpen: it => showJar(it), onAlbum: it => { if (albumPhotos(it).length) openAlbum(it, { title: `${m.nick}의 앨범` }); }, onSelect: () => {}, onChange: () => {} });
       roomSc.setItems(JSON.parse(JSON.stringify(m.room.items)));
       roomHost.__scene = roomSc; // 점검용
       roomSc.resize(); roomSc.start();

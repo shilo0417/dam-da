@@ -13,6 +13,8 @@ import { applySpaceTone } from './bgtheme.js';
 import * as sfx from '../audio.js';
 import { uid } from '../util.js';
 import { pickImage } from './images.js';
+import { albumRows, openAlbum } from './album.js';
+import { albumPhotos } from '../art/furniture.js';
 
 export const room = { scene: null, host: null, view: 'jar', editing: false };
 const R = () => store.state.room;
@@ -36,6 +38,7 @@ export function mountRoom() {
   room.scene = new RoomScene(room.host, {
     onOpen: it => openContainer(it),
     onSelect: it => dock && renderDock(it),
+    onAlbum: it => { if (albumPhotos(it).length) openAlbum(it); else toast('편집에서 앨범에 사진을 넣을 수 있어요'); },
     onChange: () => {},
   });
   room.scene.setItems(R().items);
@@ -260,8 +263,11 @@ function exitRoomEdit(save) {
   sc.editing = false; sc.sel = null; sc.bgCache = null;
   sc.setItems(R().items);
   store.save();
+  // 편집 상태를 먼저 끔: '움직임 줄이기'면 dockOut이 움직임 없이 바로 정리 함수를 부르는데,
+  // 예전엔 그때 아직 room.editing이 true라 위 이름 줄/아래 버튼 줄이 안 돌아왔음 (0.9.12)
+  room.editing = false;
   dockOut(dockCard, bar, () => { if (!room.editing) { document.body.classList.remove('editing', 'room-editing'); barsBack(home.el); } }, roomBars);
-  bar = dock = dockCard = null; room.editing = false;
+  bar = dock = dockCard = null;
   tone();
 }
 
@@ -285,7 +291,8 @@ function renderDock(sel) {
     if (d && d.presets.length > 1) rows.push(h('div', { class: 'dock-row' }, h('span', { class: 'dock-lbl' }, '모양'),
       h('div', { class: 'preset-row' }, ...d.presets.map((p, i) => h('button', { class: 'preset' + ((sel.preset || 0) === i ? ' on' : ''), onclick: () => { sel.preset = i; renderDock(sel); } }, preview(sel.type, i, 26), h('span', {}, p.name))))));
     // 액자: 내 사진 넣기 (사진을 넣으면 '모양'은 액자 테두리 색만 바뀜)
-    if (d && d.photo) rows.push(h('div', { class: 'dock-row' }, h('span', { class: 'dock-lbl' }, '사진'),
+    if (d && d.album) rows.push(...albumRows(sel, () => renderDock(sel), () => { sc.rtOf(sel).sqv -= 4; }));
+    else if (d && d.photo) rows.push(h('div', { class: 'dock-row' }, h('span', { class: 'dock-lbl' }, '사진'),
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn small', onclick: () => pickImage({ title: '액자에 넣을 사진' }).then(ids => { if (ids && ids[0]) { sel.img = ids[0]; sc.rtOf(sel).av += 2; renderDock(sel); } }) }, sel.img ? '사진 바꾸기' : '사진 넣기'),
         sel.img ? h('button', { class: 'btn small ghost', onclick: () => { sel.img = null; renderDock(sel); } }, '사진 빼기') : null)));

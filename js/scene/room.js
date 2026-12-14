@@ -667,6 +667,7 @@ export class RoomScene {
       if (m === 'hang') r.av += (Math.random() < 0.5 ? -1 : 1) * 2.4; else r.sqv -= 7;
       if (!this.editing && FURNITURE[it.type] && FURNITURE[it.type].pane) this.openWindow(it);
       if (!this.editing && it.ref) this.opts.onOpen && this.opts.onOpen(it);
+      if (!this.editing && FURNITURE[it.type] && FURNITURE[it.type].album) this.opts.onAlbum && this.opts.onAlbum(it); // 앨범 펼쳐 보기 (0.9.13)
       return;
     }
     if (this.editing && it) {

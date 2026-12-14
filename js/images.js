@@ -58,6 +58,11 @@ export async function removeImage(id) {
   // 이 이미지를 쓰던 곳에서 빼기
   for (const el of Object.values(st.elements)) if (el.img && el.img.id === id) el.img = null;
   for (const sp of Object.values(st.years)) if (sp.bgImg && sp.bgImg.id === id) sp.bgImg = null;
+  // 방의 액자, 앨범에서도 빼기 (0.9.13. 예전엔 액자에 빈 사진 자리가 남았음)
+  for (const it of (st.room && st.room.items) || []) {
+    if (it.photos) it.photos = it.photos.filter(p => p !== id);
+    if (it.img === id) it.img = it.photos && it.photos.length ? it.photos[0] : null;
+  }
   store.save(); store.emit('images'); store.emit('elements');
 }
 
@@ -82,6 +87,13 @@ export function getImage(id, thumb = false) {
     }).catch(() => null));
   }
   return null;
+}
+// 원본(줄여서 저장한 큰 그림) 주소: 앨범 펼쳐 보기용 (0.9.13)
+const bigURLs = new Map();
+export async function bigURL(id) {
+  if (bigURLs.has(id)) return bigURLs.get(id);
+  const rec = await record(id); if (!rec) return '';
+  const u = URL.createObjectURL(rec.big); bigURLs.set(id, u); return u;
 }
 export async function thumbURL(id) {
   const rec = await record(id);

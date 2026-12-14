@@ -1,7 +1,7 @@
 // 편집 모드: 배치·꾸미기, 실행 취소/다시 실행, 복사·붙여넣기·잘라내기·복제. 저장해야 반영됨.
 import { h, $, uid, clamp } from '../util.js';
 import { store, history, YEAR, touch, fillProgress, newContainer, selectContainer, jarReal, FILL } from '../store.js';
-import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind } from '../palette.js';
+import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind, RANDOM_COLOR, randomColor, RANDOM_BG } from '../palette.js';
 import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut, homeBars, barsBack, backGuard } from './kit.js';
 import { home, refreshHome } from './home.js';
 import { kindIcon, openEditRecord, deleteRecord } from './add.js';
@@ -134,8 +134,11 @@ function renderDock() {
 
 function row(label, ...ctrl) { return h('div', { class: 'dock-row' }, h('div', { class: 'dock-lbl' }, label), h('div', { class: 'dock-ctrl' }, ctrl)); }
 
+// 맨 앞 '랜덤': 누를 때마다 새로 뽑음 (onPick에 'random'이 감, 부른 쪽이 마음마다 뽑아 넣음, 0.9.13)
 function swatches(value, onPick) {
-  return h('div', { class: 'palette small' }, PALETTE.map(p => h('button', { class: 'swatch' + (p.id === value ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, onclick: () => onPick(p.id) })));
+  return h('div', { class: 'palette small' },
+    h('button', { class: 'swatch rand', style: { '--c': RANDOM_BG }, 'aria-label': '랜덤', title: '랜덤', onclick: () => onPick(RANDOM_COLOR) }),
+    PALETTE.map(p => h('button', { class: 'swatch' + (p.id === value ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, onclick: () => onPick(p.id) })));
 }
 
 function sizeCtrl(value, onSet) {
@@ -183,7 +186,7 @@ function inspector(el) {
       act('trash', '삭제', () => { beforeChange(); deleteRecord(el).then(() => { renderDock(); }); })),
     h('div', { class: 'dup-row' }, h('span', { class: 'muted small' }, '복제 개수'), dupN, h('span', { class: 'muted small' }, '개 (꾸밈만 같은 빈자리)')),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn' + (k === shown ? ' on' : ''), onclick: () => set({ kind: k }) }, kindIcon(k, el.color, 30), h('span', {}, KINDS[k].name))))),
-    row('색', swatches(el.color, c => set({ color: c }))),
+    row('색', swatches(el.color, c => set({ color: c === RANDOM_COLOR ? randomColor(el.color) : c }))),
     sp.face && !['postit', 'fish'].includes(shown) ? row('표정', segmented(FACE_TYPES, el.faceType || 'auto', v => set({ faceType: v === 'auto' ? undefined : v }))) : null,
     row('크기', roomGate(() => sizeCtrl(el.size, v => set({ size: v })))),
     row('이미지', h('div', { class: 'stack' },
@@ -313,7 +316,7 @@ function spacePanel() {
     h('div', { class: 'dock-sub' }, '모든 마음 한꺼번에'),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn', onclick: () => change(() => els.forEach(e => { e.kind = k; }), { rebuildScene: true }) }, kindIcon(k, 'butter', 30), h('span', {}, KINDS[k].name))))),
     row('크기', roomGate(() => h('div', { class: 'stack' }, segmented([['s', '작게'], ['m', '보통'], ['l', '크게']], null, v => change(() => els.forEach(e => { e.size = v; }), { rebuildScene: true })), h('div', { class: 'slider-row' }, h('span', {}, '직접'), custom)))),
-    row('색', swatches(null, c => change(() => els.forEach(e => { e.color = c; }), { rebuildScene: false }))),
+    row('색', swatches(null, c => change(() => els.forEach(e => { e.color = c === RANDOM_COLOR ? randomColor() : c; }), { rebuildScene: false }))),
     row('이미지', allImg),
     sp.mode === 'jar' ? h('p', { class: 'muted small pad' }, '유리병 안 마음을 끌어서 원하는 자리에 놓고 저장하면, 그 모양 그대로 기억해요.') : h('p', { class: 'muted small pad' }, '마음을 끌어 옮기고, 두 손가락으로 돌리거나 회전 막대로 기울일 수 있어요.'),
   );

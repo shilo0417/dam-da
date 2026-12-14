@@ -8,10 +8,10 @@ export const SQ_SEL = [
   '.notice', '.field', '.stage', '.act', '.kind-btn', '.clip-note', '.sheet', '.dialog', '.ach-pop', '.empty-cell', '.rec-item', '.cal-day',
   '.empty-note', '.font-sample', '.ach-item', '.code', '.warn', '.img-cell', '.seat-lock', '.year-card', '.msg', '.inbox-item', '.server-card',
   '.tut-tip', '.edit-dock', '.visit-stage', '.locked-row', '.cat-item', '.cat-lock', '.preset', '.wall-sw', '.floor-sw', '.notice-card',
-  '.visit-room', '.room-host', '.dp-day', '.rotate-phone', '.zoom-card', '.update-card',
+  '.visit-room', '.room-host', '.dp-day', '.rotate-phone', '.zoom-card', '.update-card', '.album-th-img',
 ].join(', ');
 // 안쪽 내용(그림, 캔버스)까지 같은 모양으로 잘라야 하는 것
-const CLIP_SEL = '.img-cell, .room-host, .visit-room, .wall-sw, .floor-sw';
+const CLIP_SEL = '.img-cell, .room-host, .visit-room, .wall-sw, .floor-sw, .album-th-img';
 
 // ?sqpoly: 크롬에서도 사파리용 대신 그리기를 켜서 점검
 export const nativeSq = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('corner-shape', 'squircle') && !/[?&]sqpoly/.test(location.search);

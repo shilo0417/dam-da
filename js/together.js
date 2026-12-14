@@ -21,7 +21,10 @@ function toMember(r) {
   // 남의 이미지는 그 사람 폴더에서 받아 와야 해서, 이미지마다 주인을 적어 둠 (images.js)
   for (const e of els) if (e.img && e.img.id) setImageOwner(e.img.id, r.user_id);
   if (space && space.bgImg && space.bgImg.id) setImageOwner(space.bgImg.id, r.user_id);
-  if (r.room && r.room.items) for (const it of r.room.items) if (it.img) setImageOwner(typeof it.img === 'string' ? it.img : it.img.id, r.user_id);
+  if (r.room && r.room.items) for (const it of r.room.items) {
+    if (it.img) setImageOwner(typeof it.img === 'string' ? it.img : it.img.id, r.user_id);
+    for (const p of it.photos || []) setImageOwner(p, r.user_id); // 앨범 사진 (0.9.13)
+  }
   if (r.nick) nicks()[r.user_id] = r.nick;
   return { id: r.user_id, nick: r.nick, role: r.role, privacy: r.privacy, space, elements: els, room: r.room || null,
     updatedAt: (space && space.updatedAt) || (r.updated_at ? Date.parse(r.updated_at) : 0) };

@@ -398,7 +398,8 @@ export function barsBack(root) {
   for (const el of root.querySelectorAll('.home-head, .bottom-bar')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
 }
 export function dockOut(card, bar, done, to = {}) {
-  if (reduceMotion() || !card || !card.isConnected) { if (bar) bar.remove(); if (card) card.remove(); done && done(); return; }
+  // 움직임 없이 바로 닫을 때도 정리는 한 박자 뒤에: 부른 쪽이 dockOut 다음 줄에서 상태를 바꿔도 정리가 그 상태를 보게 (0.9.12)
+  if (reduceMotion() || !card || !card.isConnected) { if (bar) bar.remove(); if (card) card.remove(); done && queueMicrotask(done); return; }
   const H = card.offsetHeight, dur = 300;
   let a;
   let hbA = null;
