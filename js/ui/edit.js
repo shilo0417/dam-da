@@ -14,6 +14,7 @@ import { tutorialEvent } from './tutorial.js';
 let editing = false;
 let dock = null, bar = null, dockCard = null;
 let lastAllSize = null;
+let editStart = null; // 편집을 열 때의 방식(병/보드판)과 칸
 // 크기 조절은 '내 방'이 열리면 쓸 수 있음. 그 전엔 잠금 + 힌트
 function roomGate(make) {
   if (store.state.room && store.state.room.unlocked) return make();
@@ -31,6 +32,7 @@ export function enterEdit() {
   if (store.isReadOnlyYear(home.year)) { toast('지난해 공간은 보기만 할 수 있어요'); return; }
   editing = true;
   tutorialEvent('edit');
+  { const s0 = store.space(home.year); editStart = { mode: s0.mode, jar: s0.activeJar }; } // 수산시장 도전과제용 (0.9.14)
   syncLayout(); // 지금 놓인 자리를 기준으로 (아무것도 안 바꾸고 취소해도 '저장 안 한 변경' 확인이 뜨지 않게)
   history.begin(home.year);
   home.scene.edit = true; home.scene.selected = null;
@@ -88,6 +90,12 @@ function updHist() {
 export function saveEdit() {
   syncLayout();
   history.commit();
+  // 수산시장: 물고기 15마리 이상 든 병을 보드판으로 바꿔 그대로 저장. 그때 마리 수를 문구에 씀
+  const sp = store.space(home.year);
+  if (editStart && editStart.mode === 'jar' && sp.mode === 'board' && sp.activeJar === editStart.jar && !has('fishmarket')) {
+    const nFish = store.elementsOf(home.year).filter(e => e.jarId === sp.activeJar && e.kind === 'fish' && !e.empty).length;
+    if (nFish >= 15) { store.state.stats.fishmarket = nFish; unlock('fishmarket'); }
+  }
   exit();
   toast('저장했어요');
 }

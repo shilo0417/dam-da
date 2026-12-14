@@ -27,6 +27,8 @@ export const ACH = {
   fullJar: { name: '가득 찬 첫 병', text: '유리병을 처음으로 가득 채웠어요. 반짝반짝 꽉 찼네요!', open: true, unlock: '내 방 꾸미기, 크기 조절, 확대/축소' },
   fullBoard: { name: '가득 찬 첫 보드판', text: '보드판을 처음으로 빈틈없이 채웠어요. 빼곡해요!', open: true, unlock: '내 방 꾸미기, 크기 조절, 확대/축소' },
   room2: { name: '방이 넓어졌어요', text: '가득 찬 병이 둘. 방이 한 칸 넓어졌어요.', unlock: '방 2단' },
+  // 문구의 마리 수는 달성한 순간의 수 (stats.fishmarket에 저장)
+  fishmarket: { name: '수산시장 개장', get text() { return `물고기 ${(store.state.stats && store.state.stats.fishmarket) || 15}마리가 보드판에 나란히 걸렸어요. 다들 숨 참는 중이에요. 오늘 물건 아주 싱싱합니다!`; } },
   room3: { name: '넓은 방의 주인', text: '가득 찬 병이 셋. 방이 가장 넓어졌어요.', unlock: '방 3단' },
 };
 
@@ -35,7 +37,7 @@ export const ACH_HINTS = {
   pop: '뚜껑을 힘껏 당겨 보면…', spill: '어항을 기울이다 보면…', shake: '폰을 흔들어 보면…', fishsnow: '겨울, 물고기 머리 위에…',
   editor: '편집에서 되돌리기를 여러 번…', dup: '빈자리를 복제해 보면…', fill: '미리 만든 빈자리를 채우면…', night: '화면을 어둡게 바꿔 보면…',
   sound: '소리를 켜 보면…', lying: '누워서 볼 때 불편하다면…', visit: '다른 사람의 공간에 놀러 가면…', textures: '질감을 하나씩 다 입혀 보면…',
-  candy: '사탕을 열어 보면…', season: '설정에서 계절을 불러오면…', destroyer: '뚜껑을 딴 병을 몽땅 비우면…', room2: '병을 더 가득 채우면…', room3: '병을 더, 더 가득 채우면…',
+  candy: '사탕을 열어 보면…', fishmarket: '물고기가 가득한 병을 보드판으로 바꾸면…', season: '설정에서 계절을 불러오면…', destroyer: '뚜껑을 딴 병을 몽땅 비우면…', room2: '병을 더 가득 채우면…', room3: '병을 더, 더 가득 채우면…',
 };
 
 let queue = [], showing = false;
