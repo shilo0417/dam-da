@@ -8,6 +8,10 @@ let CUR_IMG = null; // 액자에 넣은 사진 (그리는 동안만)
 let CUR_IMGS = []; // 앨범 사진들 (대표 사진이 맨 앞, 그리는 동안만, 0.9.13)
 
 export const ROOM_H = 600, FLOOR_Y = 540, ROOM_W1 = 380;
+// 방 상자 (0.9.15): 천장(CEIL_Y)부터 바닥 아래(ROOM_H)까지, 양옆은 방 폭보다 조금 넓게.
+// 화면이 방보다 크면(축소, 키 큰 폰, 넓은 화면) 벽이 끝없이 이어지지 않고 상자 밖은 앱 바탕이 보임 = 미니어처 방
+export const CEIL_Y = -20;
+export function roomBox(RW) { return { x: -12, y: CEIL_Y, w: RW + 24, h: ROOM_H - CEIL_Y, r: 22 }; }
 
 let LINE = false, INK = '#38343a', SEED = 1;
 function setStyle(opt = {}) { LINE = opt.texture === 'line' || opt.texture === 'marker'; INK = opt.dark ? '#EDE6DD' : '#38343a'; }
@@ -358,7 +362,7 @@ export const FURNITURE = {
     },
   },
   frame: {
-    name: '액자', cat: 'wall', mount: 'hang', w: 64, h: 80, photo: true, need: { full: 1 },
+    name: '액자', cat: 'wall', mount: 'hang', w: 64, h: 80, photo: true, album: true, need: { full: 1 },
     presets: [{ name: '언덕', art: 'hill', c: WOOD, bg: '#E3EEF5', a: LEAF, b: MINT }, { name: '하늘 하트', art: 'heart', c: WHITE, bg: '#F1F5F8', a: SKY }, { name: '하트', art: 'heart', c: PINK, bg: '#FBF3F4', a: CORAL }, { name: '담이', art: 'star', c: WOOD, bg: '#FBF5E8', a: BUTTER }, { name: '글씨', art: 'word', c: NIGHT, bg: '#FBF6EE', a: NIGHT }],
     draw(ctx, p) {
       ctx.strokeStyle = '#A8A194'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-18, 16); ctx.lineTo(0, 0); ctx.lineTo(18, 16); ctx.stroke();
@@ -369,23 +373,30 @@ export const FURNITURE = {
   },
   // ── 앨범 (0.9.13): 사진 여러 장 + 대표 사진. 방에서는 대표 사진(사진 줄은 앞의 몇 장)이 보이고, 누르면 펼쳐서 넘겨 봄
   album: {
-    name: '앨범', cat: 'small', mount: 'object', w: 46, h: 40, sizes: [36, 46, 60], hs: [31, 40, 52], photo: true, album: true, need: { full: 1 },
+    name: '앨범', cat: 'small', mount: 'object', w: 46, h: 40, sizes: [36, 46, 60], photo: true, album: true, ratio: true, need: { full: 1 },
+    // 가로세로 비율(표지 모양)과 크기 단계로 실제 크기
+    dims(item) { const S = [0.8, 1, 1.3][item.size ?? 1], r = ratioOf(item), q = Math.sqrt(r); return { w: (42 * q + 4) * S, h: (40 / q) * S }; },
     presets: [{ name: '분홍', c: PINK, bg: '#FBF3F4', a: CORAL }, { name: '하늘', c: SKY, bg: '#F1F5F8', a: BLUE }, { name: '원목', c: WOOD, bg: '#FBF5E8', a: BUTTER }, { name: '민트', c: MINT, bg: '#EFF7F3', a: LEAF }],
-    draw(ctx, p, t, seed, W) {
-      const k = W / 46; ctx.save(); ctx.scale(k, k);
-      box(ctx, -19, -38, 42, 38, 5, shade(p.c, -0.12), { hi: false }); // 뒤표지
-      ctx.fillStyle = '#FBF8F2'; ctx.fillRect(-18, -35, 40, 33); ctx.fillStyle = 'rgba(0,0,0,0.06)'; for (let i = 0; i < 3; i++) ctx.fillRect(-18, -30 + i * 10, 40, 1); // 속지
-      box(ctx, -23, -40, 42, 40, 5, p.c); // 앞표지
-      ctx.fillStyle = shade(p.c, -0.16); ctx.fillRect(-23 + 5, -40, 3, 40); // 묶은 자리
-      ctx.save(); ctx.translate(2, -21); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.roundRect(-14, -13, 28, 26, 2); ctx.fill(); art(ctx, 'heart', 24, 22, p); ctx.restore();
+    draw(ctx, p, t, seed, W, item = {}) {
+      const S = [0.8, 1, 1.3][item.size ?? 1], q = Math.sqrt(ratioOf(item)), cw = 42 * q, ch = 40 / q;
+      ctx.save(); ctx.scale(S, S);
+      const x0 = -cw / 2 - 2;
+      box(ctx, x0 + 4, -ch + 2, cw, ch - 2, 5, shade(p.c, -0.12), { hi: false }); // 뒤표지
+      ctx.fillStyle = '#FBF8F2'; ctx.fillRect(x0 + 5, -ch + 5, cw - 2, ch - 7); ctx.fillStyle = 'rgba(0,0,0,0.06)'; for (let y = -ch + 10; y < -4; y += 10) ctx.fillRect(x0 + 5, y, cw - 2, 1); // 속지
+      box(ctx, x0, -ch, cw, ch, 5, p.c); // 앞표지
+      ctx.fillStyle = shade(p.c, -0.16); ctx.fillRect(x0 + 5, -ch, 3, ch); // 묶은 자리
+      const ww = cw - 16, wh = ch - 14;
+      ctx.save(); ctx.translate(x0 + 4 + cw / 2, -ch / 2); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.roundRect(-ww / 2 - 2, -wh / 2 - 2, ww + 4, wh + 4, 2); ctx.fill(); art(ctx, 'heart', ww, wh, p); ctx.restore();
       ctx.restore();
     },
   },
   photoline: {
-    name: '사진 줄', cat: 'wall', mount: 'wall', w: 190, h: 74, sizes: [130, 190, 260], need: { full: 1 }, album: true,
+    name: '사진 줄', cat: 'wall', mount: 'wall', w: 190, h: 74, sizes: [130, 190, 260], need: { full: 1 }, album: true, ratio: true,
+    dims(item) { const W = [130, 190, 260][item.size ?? 1], ph = 28 / Math.sqrt(ratioOf(item)); return { w: W, h: Math.max(74, 2 * (ph + 22)) }; },
     presets: [{ name: '원목', c: WOOD, pin: '#C9A572', bg: '#FBF5E8', a: BUTTER }, { name: '분홍', c: PINK, pin: CORAL, bg: '#FBF3F4', a: CORAL }, { name: '하늘', c: SKY, pin: BLUE, bg: '#F1F5F8', a: SKY }, { name: '민트', c: MINT, pin: shade(MINT, -0.25), bg: '#EFF7F3', a: LEAF }],
-    draw(ctx, p, t, seed, W) {
-      const n = W < 150 ? 2 : W < 220 ? 3 : 4, x0 = -W / 2 + 6, x1 = W / 2 - 6, sag = 10, y0 = -30;
+    draw(ctx, p, t, seed, W, item = {}) {
+      const q = Math.sqrt(ratioOf(item)), pw = 28 * q, ph = 28 / q;
+      const n = Math.max(1, Math.min(W < 150 ? 2 : W < 220 ? 3 : 4, Math.floor((W - 12) / (pw + 14)))), x0 = -W / 2 + 6, x1 = W / 2 - 6, sag = 10, y0 = -Math.max(30, ph / 2 + 16);
       const yAt = x => y0 + sag * (1 - Math.pow((x - (x0 + x1) / 2) / ((x1 - x0) / 2), 2));
       circle(ctx, x0, y0, 3, '#A8A194', false); circle(ctx, x1, y0, 3, '#A8A194', false);
       ctx.strokeStyle = '#A8A194'; ctx.lineWidth = 1.4; ctx.beginPath();
@@ -393,8 +404,8 @@ export const FURNITURE = {
       for (let i = 0; i < n; i++) {
         const x = x0 + (x1 - x0) * (i + 0.5) / n, y = yAt(x), a = ((i * 37 + seed * 11) % 7 - 3) * 0.035;
         ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-        box(ctx, -17, 2, 34, 42, 2, '#FFFFFF', { hi: false });
-        ctx.save(); ctx.translate(0, 18); art(ctx, 'heart', 28, 28, p, CUR_IMGS.length ? CUR_IMGS[i % CUR_IMGS.length] : undefined); ctx.restore();
+        box(ctx, -pw / 2 - 3, 2, pw + 6, ph + 14, 2, '#FFFFFF', { hi: false });
+        ctx.save(); ctx.translate(0, 5 + ph / 2); art(ctx, 'heart', pw, ph, p, CUR_IMGS.length ? CUR_IMGS[i % CUR_IMGS.length] : undefined); ctx.restore();
         box(ctx, -4, -4, 8, 11, 2, p.pin, { under: false, hi: false }); // 집게
         ctx.restore();
       }
@@ -413,7 +424,7 @@ export const FURNITURE = {
     },
   },
   frameRound: {
-    name: '동그란 액자', cat: 'wall', mount: 'hang', w: 52, h: 52, photo: true, need: { full: 2 },
+    name: '동그란 액자', cat: 'wall', mount: 'hang', w: 52, h: 52, photo: true, album: true, need: { full: 2 },
     presets: [{ name: '담이', art: 'star', c: BUTTER, bg: '#FBF5E8', a: BUTTER }, { name: '하트', art: 'heart', c: WHITE, bg: '#FBF3F4', a: PINK }, { name: '민트 하트', art: 'heart', c: WOOD, bg: '#F1F6F3', a: MINT }],
     draw(ctx, p) {
       ctx.strokeStyle = '#A8A194'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 12); ctx.stroke(); circle(ctx, 0, 0, 3, '#A8A194', false);
@@ -599,7 +610,7 @@ export const CATS = [['furn', '가구'], ['wall', '벽'], ['small', '소품']];
 
 export const SIZE_NAMES = ['작게', '보통', '크게'];
 // 아이템의 가로 길이 (크기 단계가 있으면 그 단계 길이)
-export function itemW(item) { const d = FURNITURE[item.type]; if (!d) return 120; return d.sizes ? d.sizes[item.size ?? 1] : d.w; }
+export function itemW(item) { const d = FURNITURE[item.type]; if (!d) return 120; if (d.dims) return d.dims(item).w; return d.sizes ? d.sizes[item.size ?? 1] : d.w; }
 // 올려 둘 수 있는 면 (뒤집힌 것까지 반영)
 export function itemSurfaces(item) {
   const d = FURNITURE[item.type]; if (!d || !d.surf) return [];
@@ -615,7 +626,7 @@ export function drawFurniture(ctx, item, t = 0, opt = {}) {
   CUR_IMGS = def.album ? albumPhotos(item).map(id => getImage(id)).filter(Boolean) : [];
   ctx.save();
   if (item.flip && !def.photo) ctx.scale(-1, 1);
-  def.draw(ctx, p, t, item.seed || 1, itemW(item));
+  def.draw(ctx, p, t, item.seed || 1, itemW(item), item);
   ctx.restore();
   CUR_IMG = null; CUR_IMGS = [];
 }
@@ -626,6 +637,9 @@ export function albumPhotos(item) {
   return item.img ? [item.img, ...list] : list;
 }
 export const ALBUM_MAX = 20;
+// 앨범/사진 줄 가로세로 비율 (0.9.15)
+export const RATIOS = [['1:1', '1:1'], ['4:3', '4:3'], ['3:4', '3:4'], ['16:9', '16:9'], ['9:16', '9:16']];
+export function ratioOf(item) { const [a, b] = String(item.ratio || '1:1').split(':').map(Number); return a > 0 && b > 0 ? a / b : 1; }
 
 // 아이템이 차지하는 상자 (아이템 원점 기준)
 export function itemBox(item) {
@@ -633,10 +647,10 @@ export function itemBox(item) {
   if (!d) return { x: -60, y: -100, w: 120, h: 100 };
   const w = itemW(item);
   if (d.mount === 'hang') return { x: -w / 2, y: 0, w, h: d.h + 16 };
-  const hh = d.hs ? d.hs[item.size ?? 1] : d.h;
+  const hh = d.dims ? d.dims(item).h : d.hs ? d.hs[item.size ?? 1] : d.h;
   if (d.mount === 'wall') return { x: -w / 2 - (d.pane ? 8 : 0), y: -hh / 2, w: w + (d.pane ? 16 : 0), h: hh };
   if (d.mount === 'rug') return { x: -w / 2, y: -d.h / 2, w, h: d.h };
-  const oh = d.hs ? d.hs[item.size ?? 1] : d.h; // 크기 단계가 있는 소품(앨범)은 높이도 같이
+  const oh = d.dims ? d.dims(item).h : d.hs ? d.hs[item.size ?? 1] : d.h; // 크기, 비율이 있는 소품(앨범)은 높이도 같이
   return { x: -w / 2, y: -oh, w, h: oh };
 }
 
@@ -693,6 +707,15 @@ export function drawRoomBg(ctx, room, RW, opt = {}) {
   ctx.lineWidth = fl === 'thick' ? 5 : fl === 'thin' ? 1.6 : 2.4;
   ctx.beginPath(); ctx.moveTo(-400, FLOOR_Y); ctx.lineTo(RW + 400, FLOOR_Y); ctx.stroke();
   if (fl === 'thin' || fl === 'thick') ctx.fillStyle = 'transparent';
+  // 천장 몰딩: 벽 색보다 살짝 밝은 띠 + 아래 연한 그림자 (축소했을 때만 보임)
+  ctx.fillStyle = shade(wl.c, dark ? 0.1 : 0.05); ctx.fillRect(-400, CEIL_Y, RW + 800, 9);
+  ctx.fillStyle = dark ? 'rgba(0,0,0,0.18)' : 'rgba(56,52,58,0.07)'; ctx.fillRect(-400, CEIL_Y + 9, RW + 800, 3);
 }
+// 상자 바깥 말랑 그림자(같은 색을 어둡게 해 아래로 살짝) + 상자 모양으로 자르기. 다음 그림은 상자 안에만 (restore는 부른 쪽)
+export function roomBoxUnder(ctx, room, RW) {
+  const b = roomBox(RW), wl = wallInfo(room.wall);
+  ctx.fillStyle = shade(wl.c, -0.14); ctx.beginPath(); ctx.roundRect(b.x, b.y + 7, b.w, b.h, b.r); ctx.fill();
+}
+export function roomBoxClip(ctx, RW) { const b = roomBox(RW); ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, b.r); ctx.clip(); }
 
 export function wallIsDark(id) { return id === 'night'; }

@@ -10,7 +10,7 @@ import { pickImage } from './images.js';
 const mb = bytes => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
 
 // 편집 창(방 꾸미기)에서 고른 앨범의 사진 줄: 넣기, 대표로, 빼기
-export function albumRows(sel, rerender, onChange) {
+export function albumRows(sel, rerender, onChange, name = '앨범') {
   const ids = albumPhotos(sel);
   const st = store.state;
   const used = (st.images || []).reduce((a, i) => a + (i.bytes || 0), 0);
@@ -29,8 +29,8 @@ export function albumRows(sel, rerender, onChange) {
   });
   const add = () => {
     const room = ALBUM_MAX - ids.length;
-    if (room <= 0) return toast(`앨범 하나에 ${ALBUM_MAX}장까지 넣을 수 있어요`);
-    pickImage({ title: `앨범에 넣을 사진 (${room}장까지)`, multi: true, max: room }).then(pick => {
+    if (room <= 0) return toast(`${name} 하나에 ${ALBUM_MAX}장까지 넣을 수 있어요`);
+    pickImage({ title: `${name}에 넣을 사진 (${room}장까지)`, multi: true, max: room }).then(pick => {
       if (!pick || !pick.length) return;
       const now = albumPhotos(sel);
       const add = pick.filter(p => !now.includes(p));
@@ -44,11 +44,11 @@ export function albumRows(sel, rerender, onChange) {
       h('div', { class: 'stack' },
         h('div', { class: 'btn-row' },
           h('button', { class: 'btn small', onclick: add }, ids.length ? '사진 더 넣기' : '사진 넣기'),
-          ids.length ? h('button', { class: 'btn small ghost', onclick: () => openAlbum(sel, { title: '앨범' }) }, '펼쳐 보기') : null),
+          ids.length ? h('button', { class: 'btn small ghost', onclick: () => openAlbum(sel, { title: name }) }, '펼쳐 보기') : null),
         ids.length ? strip : null,
         h('p', { class: 'muted small' }, ids.length
           ? `${ids.length}/${ALBUM_MAX}장. 사진을 누르면 대표 사진(방에 보이는 사진)이 돼요.`
-          : `앨범 하나에 ${ALBUM_MAX}장까지, 맨 앞 사진이 대표 사진이에요.`),
+          : `한 장만 넣어도 되고 ${ALBUM_MAX}장까지 넣을 수 있어요. 맨 앞 사진이 대표 사진이에요.`),
         h('p', { class: 'muted small' }, `내 이미지함 ${(st.images || []).length}/${IMAGE_LIMIT}장, 약 ${mb(used)}MB 사용 중`))),
   ];
 }

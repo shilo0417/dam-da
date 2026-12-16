@@ -1,5 +1,5 @@
 // 내 방 장면: 정면에서 본 방. 가구는 바닥에 서고, 물건(병·소품)은 아래 면에 떨어져 얹히고, 액자는 못에 걸려 흔들림
-import { FURNITURE, ROOM_H, FLOOR_Y, ROOM_W1, drawFurniture, drawRoomBg, itemBox, itemSurfaces, itemW, wallIsDark, wallInfo } from '../art/furniture.js';
+import { FURNITURE, ROOM_H, FLOOR_Y, ROOM_W1, CEIL_Y, drawFurniture, drawRoomBg, roomBoxUnder, roomBoxClip, itemBox, itemSurfaces, itemW, wallIsDark, wallInfo } from '../art/furniture.js';
 import { paintContainer, containerView } from '../art/thumb.js';
 import { boardRect } from '../art/containers.js';
 import { store, ROOM_TIERS, containerSpace } from '../store.js';
@@ -193,7 +193,11 @@ export class RoomScene {
     const all = Math.min(this.h / (ROOM_H - 30), this.w / ((this.RW || ROOM_W1) + 10));
     return Math.min(1, all / this.base);
   }
-  baseOy() { return (ROOM_H - 30) - this.h / this.scale + 10; }
+  // 세로 위치: 보통은 바닥을 아래에 붙임. 화면이 방 상자보다 높으면(축소, 키 큰 폰) 상자를 가운데쯤(살짝 아래)에 (0.9.15)
+  baseOy() {
+    const vh = this.h / this.scale, boxH = ROOM_H - CEIL_Y;
+    return Math.max((ROOM_H - 30) - vh + 10, CEIL_Y - (vh - boxH) * 0.55);
+  }
   clampPan() {
     // 세로: 바닥은 아래에 붙여 두고, 확대했을 때만 위로 올려 볼 수 있게
     const b = this.baseOy();
@@ -480,10 +484,11 @@ export class RoomScene {
     const c = this.bgCache && this.bgCache.c || document.createElement('canvas');
     if (c.width !== this.cv.width || c.height !== this.cv.height) { c.width = this.cv.width; c.height = this.cv.height; }
     const x = c.getContext('2d');
-    // 캔버스 전체를 벽 색으로 먼저 (빈 곳이 남으면 이전 프레임 그림이 비쳐 보임)
-    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = wallInfo(this.room.wall).c; x.fillRect(0, 0, c.width, c.height);
+    // 캔버스 전체를 먼저 비움 (방 상자 밖은 앱 바탕이 보이게, 0.9.15)
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
     x.setTransform(this.scale * this.dpr, 0, 0, this.scale * this.dpr, -this.panX * this.scale * this.dpr, -this.oy() * this.scale * this.dpr);
-    drawRoomBg(x, this.room, RW);
+    roomBoxUnder(x, this.room, RW);
+    x.save(); roomBoxClip(x, RW); drawRoomBg(x, this.room, RW); x.restore();
     this.bgCache = { key, c };
     return c;
   }
@@ -515,8 +520,14 @@ export class RoomScene {
     const ctx = this.ctx, S = this.scale * this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.reveal < 1) return this.drawReveal(t);
+    ctx.clearRect(0, 0, this.cv.width, this.cv.height);
     ctx.drawImage(this.bg(), 0, 0);
     ctx.setTransform(S, 0, 0, S, -this.panX * S, -this.oy() * S);
+    ctx.save(); roomBoxClip(ctx, this.RW); // 방 상자 안에만 (밤 어둡게 하기, 빛 번짐이 상자 밖으로 나가지 않게)
+    this._drawIn(t, ctx);
+    ctx.restore();
+  }
+  _drawIn(t, ctx) {
     const sp = this.src.space(this.src.years()[0]);
     const opt = { texture: sp.texture, dark: wallIsDark(this.room.wall) };
     const order = { rug: 0, wall: 1, hang: 2, floor: 3, object: 4 };
