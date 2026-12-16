@@ -1,5 +1,5 @@
 // 한 사람의 공간(유리병 또는 보드판)을 그리고 움직이는 장면
-import { W, H, jarGeom, drawJarBack, drawJarFront, drawJarShadow, drawLid, drawBoard, drawPin, drawTape, boardRect, boardContentW, pointInPoly } from '../art/containers.js';
+import { W, H, jarGeom, drawJarBack, drawJarFront, drawJarShadow, drawLid, drawBoard, drawPin, drawTape, boardRect, boardContentW, pointInPoly, jarWater } from '../art/containers.js';
 import { getSprite, paperColor } from '../art/sprites.js';
 import { elementRadius } from '../art/elements.js';
 import { displayKind, boardStick } from '../palette.js';
@@ -8,6 +8,7 @@ import { Season } from './season.js';
 import { getImage } from '../images.js';
 import { store, normSpace, selectContainer } from '../store.js';
 import { FILL } from '../config.js';
+import { JAR_CAP_MUL } from '../palette.js';
 import { clamp } from '../util.js';
 import { haptic } from '../haptic.js';
 import * as sfx from '../audio.js';
@@ -466,15 +467,18 @@ export class SpaceScene {
       this._mt = 0;
       const l = this.sim.lid, messy = (l && l.state !== 'on') || this.sim.outsideCount().n > 0;
       if (messy !== this._messy) { this._messy = messy; this.opts.onMessy(messy); }
+      // 내 잔이 넘치나이다: 뚜껑은 그대로인데 병보다 마음이 많아 넘쳐서 '다시 담기'가 나옴 (보드판을 키워 채운 뒤 병으로 바꾸면)
+      const nIn = this.sim.items.size + this.sim.fish.size, cap = FILL * (JAR_CAP_MUL[this.space.jarSkin] || 1);
+      if (this.owner && this.opts.onAchieve && !(l && l.state !== 'on') && nIn > cap && (messy || nIn >= cap * 1.5)) this.opts.onAchieve('overflow');
     }
     this.draw(now);
   }
 
   checkSpill() {
-    if (this.space.jarSkin !== 'bowl' && !(this.sim.lid && this.sim.lid.state !== 'on')) return;
+    if (!jarWater(this.space.jarSkin) && !(this.sim.lid && this.sim.lid.state !== 'on')) return;
     const { n, total } = this.sim.outsideCount();
     // 어항을 쏟으면 '대참사', 뚜껑을 딴 병에서 모두 꺼내면 '파괴신'
-    if (total >= 3 && n === total && !this.spilled) { this.spilled = true; this.opts.onAchieve && this.opts.onAchieve(this.space.jarSkin === 'bowl' ? 'spill' : 'destroyer'); }
+    if (total >= 3 && n === total && !this.spilled) { this.spilled = true; this.opts.onAchieve && this.opts.onAchieve(jarWater(this.space.jarSkin) ? 'spill' : 'destroyer'); }
   }
 
   stepBoard(dt) {
@@ -510,7 +514,7 @@ export class SpaceScene {
     this.season.step(dt, v, this.seasonTargets(), jar);
     if (this.mode === 'jar') {
       for (const f of this.sim.fish.values()) {
-        if (this.season.fishFlakes(f.el.id) >= 5 && !this.fishSnow) { this.fishSnow = true; this.opts.onAchieve && this.opts.onAchieve('fishsnow'); }
+        if (this.season.kind !== 'summer' && this.season.fishFlakes(f.el.id) >= 5 && !this.fishSnow) { this.fishSnow = true; this.opts.onAchieve && this.opts.onAchieve('fishsnow'); }
       }
     }
   }
@@ -575,7 +579,7 @@ export class SpaceScene {
         ctx.restore();
       }
       drawJarShadow(ctx, g);
-      drawJarBack(ctx, g, sp.texture, { water: sp.jarSkin === 'bowl' || hasFish, dark, t: now / 1000 });
+      drawJarBack(ctx, g, sp.texture, { water: jarWater(sp.jarSkin) || hasFish, dark, t: now / 1000 });
       // 요소: 아래쪽부터 그려서 위쪽 요소가 앞에 보이게
       const items = [...this.sim.items.values()].filter(it => this.sim.world.bodies.includes(it.body));
       const inside = [], outside = [];

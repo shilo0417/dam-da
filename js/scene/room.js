@@ -1,5 +1,5 @@
 // 내 방 장면: 정면에서 본 방. 가구는 바닥에 서고, 물건(병·소품)은 아래 면에 떨어져 얹히고, 액자는 못에 걸려 흔들림
-import { FURNITURE, ROOM_H, FLOOR_Y, ROOM_W1, CEIL_Y, drawFurniture, drawRoomBg, roomBoxUnder, roomBoxClip, itemBox, itemSurfaces, itemW, wallIsDark, wallInfo } from '../art/furniture.js';
+import { FURNITURE, ROOM_H, FLOOR_Y, ROOM_W1, CEIL_Y, drawFurniture, drawRoomBg, roomBoxUnder, roomBoxClip, itemBox, itemSurfaces, itemW, wallIsDark, wallInfo, drawWallTwinkle } from '../art/furniture.js';
 import { paintContainer, containerView } from '../art/thumb.js';
 import { boardRect } from '../art/containers.js';
 import { store, ROOM_TIERS, containerSpace } from '../store.js';
@@ -7,10 +7,11 @@ import { tilt } from '../tilt.js';
 import { uid, clamp } from '../util.js';
 import * as sfx from '../audio.js';
 import { haptic } from '../haptic.js';
-import { currentSeason } from './season.js';
+import { currentSeason, drawFirefly, fireflyGlow } from './season.js';
 import { drawBuilding, bldGeom, PITCH } from '../art/building.js';
 import { skyPhase } from '../theme.js';
 import { rng } from '../util.js';
+import { Outside } from './outside.js';
 const ZOOM_MAX = 2.6; // 방 확대 최대 배율
 
 const JAR_H = 150; // 병 기본 높이 (방 좌표)
@@ -305,6 +306,7 @@ export class RoomScene {
     }
     if (this.drag && this.drag.edge) { this.panX += this.drag.edge * dt * 260; this.clampPan(); }
     this.stepWeather(dt);
+    if (this.hasBld) this.stepOutside(dt);
   }
 
   // 밤: 방 전체를 푸르스름하게 낮추고, 조명은 따뜻하게 번지고, 병·보드판은 은은하게 빛남
@@ -452,12 +454,12 @@ export class RoomScene {
       const d = FURNITURE[it.type]; if (!d || !d.pane || it.hidden) continue;
       const pn = d.pane(itemW(it)), wx = this.wxOf(it), rate = (kind === 'winter' ? 0.16 : 0.5) * 110 / Math.max(40, pn.w), bottom = pn.y + pn.h;
       wx.acc += dt;
-      while (wx.acc > rate) { wx.acc -= rate; if (wx.parts.length < 30) wx.parts.push(this.flake(kind, pn.x + Math.random() * pn.w, pn.y - 6)); }
+      while (wx.acc > rate) { wx.acc -= rate; if (wx.parts.length < (kind === 'summer' ? 3 : 30)) wx.parts.push(this.flake(kind, pn.x + Math.random() * pn.w, pn.y - 6)); }
       for (const p of wx.parts) { p.y += p.vy * dt; p.x += Math.sin(p.ph + p.y / 14) * p.sw * dt; p.a += p.va * dt; }
       // 창 아래 끝에 닿으면 창틀에 쌓임 (창틀이 없는 동그란 창은 그냥 지나감)
       const land = wx.parts.filter(p => p.y > bottom - 4);
       wx.parts = wx.parts.filter(p => p.y <= bottom - 4 && p.x > pn.x - 8 && p.x < pn.x + pn.w + 8);
-      if (pn.sill != null) for (const p of land) if (wx.pile.length < 18 + pn.w / 5) wx.pile.push({ x: clamp(p.x, pn.x - 4, pn.x + pn.w + 4), c: p.c, a: p.a, s: p.s });
+      if (pn.sill != null && kind !== 'summer') for (const p of land) if (wx.pile.length < 18 + pn.w / 5) wx.pile.push({ x: clamp(p.x, pn.x - 4, pn.x + pn.w + 4), c: p.c, a: p.a, s: p.s });
     }
     for (const p of this.indoor) {
       if (p.rest) { p.life -= dt; continue; }
@@ -470,13 +472,15 @@ export class RoomScene {
   }
   flake(kind, x, y) {
     const R = Math.random;
+    if (kind === 'summer') return { x, y: y + 10 + R() * 40, vy: 3 + R() * 4, sw: 10 + R() * 8, ph: R() * 6, a: 0, va: 0, s: 2 + R(), c: '#FFF6B0', kind, seed: R() * 6 };
     if (kind === 'winter') return { x, y, vy: 18 + R() * 14, sw: 8 + R() * 8, ph: R() * 6, a: 0, va: 0, s: 1.4 + R() * 1.6, c: '#FFFFFF', kind };
     const cols = kind === 'autumn' ? ['#E9B48A', '#E7C58C', '#D9A07E'] : ['#F4C9D2', '#F8DCE2', '#F1BCC8'];
     return { x, y, vy: 16 + R() * 10, sw: 14 + R() * 10, ph: R() * 6, a: R() * 6, va: (R() - 0.5) * 3, s: kind === 'autumn' ? 3.6 + R() * 1.6 : 2.6 + R() * 1.2, c: cols[Math.floor(R() * cols.length)], kind };
   }
   drawFlake(ctx, p) {
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c;
-    if (p.kind === 'winter') { ctx.globalAlpha *= 0.95; ctx.beginPath(); ctx.arc(0, 0, p.s, 0, 7); ctx.fill(); }
+    if (p.kind === 'summer') drawFirefly(ctx, p.s, fireflyGlow(p, performance.now()));
+    else if (p.kind === 'winter') { ctx.globalAlpha *= 0.95; ctx.beginPath(); ctx.arc(0, 0, p.s, 0, 7); ctx.fill(); }
     else if (p.kind === 'autumn') { ctx.beginPath(); ctx.ellipse(0, 0, p.s, p.s * 0.6, 0, 0, 7); ctx.fill(); }
     else { ctx.beginPath(); ctx.ellipse(0, 0, p.s, p.s * 0.7, 0, 0, 7); ctx.fill(); }
     ctx.restore();
@@ -530,7 +534,7 @@ export class RoomScene {
     // 캔버스 전체를 먼저 비움 (방 상자 밖은 앱 바탕이 보이게, 0.9.15)
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
     x.setTransform(this.scale * this.dpr, 0, 0, this.scale * this.dpr, -this.panX * this.scale * this.dpr, -this.oy() * this.scale * this.dpr);
-    if (this.hasBld) drawBuilding(x, RW, this.bldFit().half, this.room, { dark: store.state.settings.theme === 'dark', night: skyPhase() === 'night', season: this.season });
+    if (this.hasBld) drawBuilding(x, RW, this.bldFit().half, this.room, { dark: store.state.settings.theme === 'dark', night: skyPhase() === 'night', season: this.season, noTop: true });
     roomBoxUnder(x, this.room, RW);
     x.save(); roomBoxClip(x, RW); drawRoomBg(x, this.room, RW); x.restore();
     this.bgCache = { key, c };
@@ -567,6 +571,10 @@ export class RoomScene {
     ctx.clearRect(0, 0, this.cv.width, this.cv.height);
     ctx.drawImage(this.bg(), 0, 0);
     ctx.setTransform(S, 0, 0, S, -this.panX * S, -this.oy() * S);
+    if (this.hasBld) { this.phase = skyPhase(); this.drawOutside(ctx, t); }
+    // 건물이 보일 때는 화면 테두리 둥근 모서리를 없애 아래 끝까지 벽이 채워지게 (12-16 작업자)
+    const full = this.hasBld && this.outsideVisible();
+    if (full !== this._full) { this._full = full; this.host.classList.toggle('bld-full', full); } // 꼭대기 장식, 바깥에 내리는 계절 효과 (0.9.19)
     ctx.save(); roomBoxClip(ctx, this.RW); // 방 상자 안에만 (밤 어둡게 하기, 빛 번짐이 상자 밖으로 나가지 않게)
     this._drawIn(t, ctx);
     ctx.restore();
@@ -578,6 +586,7 @@ export class RoomScene {
     const vis = this.items.filter(i => !i.hidden && (i.ref ? this.refAlive(i.ref) : true));
     const list = vis.slice().sort((a, b) => (order[this.mountOf(a)] - order[this.mountOf(b)]) || ((a === this.sel) - (b === this.sel)));
     this.phase = skyPhase();
+    drawWallTwinkle(ctx, this.room, this.RW, t);
     const night = this.phase === 'night', isC = it => it.type === 'jar' || it.type === 'board';
     for (const it of list) if (!night || !isC(it)) this.drawItem(ctx, it, t, opt);
     if (night) this.drawNight(ctx, list, t, opt);
@@ -724,6 +733,7 @@ export class RoomScene {
         if (!it) { this.select(null); return; }
         if (it !== this.sel) { this.select(it); sfx.grab && sfx.grab(); haptic('grab'); }
       }
+      if (!it && !this.editing && this.hasBld) { const p = this.toWorld(e.clientX, e.clientY); if (this.hitTopper(p)) this.knockTopper(); return; }
       if (!it) return;
       const r = this.rtOf(it), m = this.mountOf(it);
       if (m === 'hang') r.av += (Math.random() < 0.5 ? -1 : 1) * 2.4; else r.sqv -= 7;
@@ -807,3 +817,4 @@ export class RoomScene {
   bringFront(it) { const i = this.items.indexOf(it); if (i >= 0) { this.items.splice(i, 1); this.items.push(it); } }
   refreshDrop(it) { if (this.mountOf(it) === 'object') { it.y -= 30; this.dropObject(it); } }
 }
+Object.assign(RoomScene.prototype, Outside);

@@ -41,6 +41,7 @@ export function mountRoom() {
     onSelect: it => dock && renderDock(it),
     onAlbum: it => { const n = (FURNITURE[it.type] || {}).name || '앨범'; if (albumPhotos(it).length) openAlbum(it, { title: n }); else if (!it.type.startsWith('frame')) toast(`편집에서 ${n}에 사진을 넣을 수 있어요`); }, // 사진 없는 액자는 예전처럼 흔들리기만
     onChange: () => {},
+    onAchieve: key => unlock(key),
   });
   room.scene.setItems(R().items);
   store.save();
@@ -292,7 +293,7 @@ function renderBldDock() {
   const sc = room.scene, b = bldOf(R());
   dock.append(h('div', { class: 'dock-inner bld-dock' },
     ...BLD_PARTS.map(([part, lbl, list]) => h('div', { class: 'dock-row' }, h('span', { class: 'dock-lbl' }, lbl),
-      h('div', { class: 'preset-row' }, ...list.map(o => h('button', { class: 'preset' + (b[part] === o.id ? ' on' : ''), onclick: () => {
+      h('div', { class: 'preset-row' }, ...list.filter(o => !o.need || store.state.ach[o.need] || b[part] === o.id).map(o => h('button', { class: 'preset' + (b[part] === o.id ? ' on' : ''), onclick: () => {
         R().bld = { ...bldOf(R()), [part]: o.id }; sc.bgCache = null; renderDock(null);
       } }, bldPreview(part, o.id, R(), 26), h('span', {}, o.name)))))),
     h('p', { class: 'muted small' }, '건물은 방을 가장 작게 줄였을 때 보여요. 저장을 눌러야 그대로 남아요.')));
@@ -344,7 +345,7 @@ function renderDock(sel) {
     }));
   } else if (tab === 'bg') {
     body.className = 'bg-pick';
-    body.append(h('div', { class: 'dock-sub' }, '벽지'), h('div', { class: 'swatch-row' }, ...WALLS.map(w => {
+    body.append(h('div', { class: 'dock-sub' }, '벽지'), h('div', { class: 'swatch-row' }, ...WALLS.filter(w => !w.secret || isOpen(w.need) || R().wall === w.id).map(w => {
       const open = isOpen(w.need);
       return h('button', { class: 'wall-sw' + (R().wall === w.id ? ' on' : '') + (open ? '' : ' locked'), style: `--c:${w.c};--c2:${w.stripe || w.dot || w.lower || w.check || w.c}`, onclick: () => { if (!open) return toast(needText(w.need)); R().wall = w.id; sc.bgCache = null; tone(); renderDock(null); } }, open ? '' : icon('lock'), h('span', {}, w.name));
     })), h('div', { class: 'dock-sub' }, '바닥'), h('div', { class: 'swatch-row' }, ...FLOORS.map(f => {
@@ -361,6 +362,7 @@ function renderDock(sel) {
   } else {
     for (const [type, d] of Object.entries(FURNITURE)) {
       if (d.cat !== tab) continue;
+      if (d.secret && !isOpen(d.need)) continue; // 시크릿 소품은 열리기 전엔 안 보임
       const open = isOpen(d.need);
       body.append(h('button', { class: 'cat-item' + (open ? '' : ' locked'), onclick: () => { if (!open) return toast(needText(d.need)); sc.addItem(type); sfx.tick && sfx.tick(); } },
         open ? preview(type) : h('span', { class: 'cat-lock' }, icon('lock')), h('span', {}, open ? d.name : '?')));

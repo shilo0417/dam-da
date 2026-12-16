@@ -13,6 +13,17 @@ export function attachPile(btn) {
 
   function addOne() {
     const k = kind(); if (!k || reduce() || !btn.isConnected) return;
+    if (k === 'summer') {
+      // 반딧불이: 쌓이지 않고 잠깐 앉아 깜빡이다 날아감 (한 번에 3마리까지)
+      if (layer.querySelectorAll('.pf-summer').length >= 3) return;
+      const R0 = btn.offsetWidth / 2 || 33, x = (Math.random() - 0.5) * R0 * 1.1, top = R0 - Math.sqrt(Math.max(0, R0 * R0 - x * x));
+      const f = document.createElement('i'); f.className = 'pf pf-summer';
+      f.style.cssText = `left:${R0 + x - 4}px;top:${top - 6}px;width:8px;height:8px;animation-delay:${-Math.random() * 2}s`;
+      layer.append(f);
+      f.animate([{ opacity: 0, translate: '6px -16px' }, { opacity: 1, translate: '0 0' }], { duration: 900, easing: 'ease-out' });
+      setTimeout(() => { const a = f.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '-10px -24px' }], { duration: 900, easing: 'ease-in' }); a.onfinish = () => f.remove(); }, 4000 + Math.random() * 4000);
+      return;
+    }
     if (count >= 16) return;
     const R = btn.offsetWidth / 2 || 33;
     // 가운데 칸일수록 잘 쌓이게

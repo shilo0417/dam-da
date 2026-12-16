@@ -1,4 +1,5 @@
-// 시즌 효과: 겨울 눈, 가을 낙엽, 봄 꽃잎. 요소·뚜껑·물고기 머리 위에 내려앉음.
+// 시즌 효과: 겨울 눈, 가을 낙엽, 봄 꽃잎, 여름 반딧불이(0.9.19). 요소·뚜껑·물고기 머리 위에 내려앉음.
+// 반딧불이는 쌓이지 않고 날아다니다 잠깐 앉아 깜빡이고 다시 날아감
 import { store } from '../store.js';
 import { pointInPoly } from '../art/containers.js';
 
@@ -7,9 +8,18 @@ export function currentSeason(d = new Date()) {
   if (m === 12 || m <= 2) return 'winter';
   if (m >= 9) return 'autumn';
   if (m >= 3 && m <= 5) return 'spring';
-  return null;
+  return 'summer';
 }
-export const SEASON_NAMES = { winter: '겨울 눈', autumn: '가을 낙엽', spring: '봄 꽃잎' };
+export const SEASON_NAMES = { winter: '겨울 눈', autumn: '가을 낙엽', spring: '봄 꽃잎', summer: '여름 반딧불이' };
+// 반딧불이 한 마리 그리기 (병, 방, 건물 공용): 원점에 빛 + 깜빡임(0~1)
+export function drawFirefly(ctx, size, glow) {
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 3.2);
+  g.addColorStop(0, `rgba(226,232,90,${0.6 * glow})`); g.addColorStop(1, 'rgba(226,232,90,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, size * 3.2, 0, 6.29); ctx.fill();
+  ctx.fillStyle = `rgba(214,206,48,${0.45 + 0.55 * glow})`; ctx.beginPath(); ctx.arc(0, 0, size * 0.95, 0, 6.29); ctx.fill();
+  ctx.fillStyle = `rgba(255,252,200,${0.35 + 0.65 * glow})`; ctx.beginPath(); ctx.arc(0, 0, size * 0.75, 0, 6.29); ctx.fill();
+}
+export const fireflyGlow = (p, now) => 0.25 + 0.75 * Math.max(0, Math.sin(now / 420 + p.seed * 3));
 
 const MAX = 90;
 
@@ -28,6 +38,7 @@ export class Season {
   // 요소가 움직이거나 눌리면 흩어지며 사라짐.
   step(dt, view, targets, jar) {
     if (!this.on) { this.parts.length = 0; this.warmed = false; return; }
+    if (this.kind === 'summer') return this.stepFireflies(dt, view, targets, jar);
     // 처음 열 때 화면 위쪽에서만 내리기 시작하면, 눈이 아직 덜 내려온 아래쪽이 '잘린 것'처럼 보임
     // → 처음부터 화면 전체에 흩뿌려 둔 채로 시작 (남의 공간에 들어갈 때 등)
     if (!this.warmed) {
@@ -108,6 +119,35 @@ export class Season {
     }
     this.parts = this.parts.filter(p => !p.dead);
   }
+  // 반딧불이: 화면 안을 천천히 떠다니다 가끔 마음 위에 앉아 몇 초 깜빡이고 다시 날아감
+  stepFireflies(dt, view, targets, jar) {
+    const k = dt / 16.7, max = Math.max(6, Math.round(this.max(view) / 7));
+    while (this.parts.length < max) {
+      const p = this.make(view); p.y = view.y0 + Math.random() * (view.y1 - view.y0);
+      if (jar && pointInPoly(p.x, p.y, jar.inner)) continue;
+      this.parts.push(p);
+    }
+    const byId = new Map(targets.map(t => [t.id, t]));
+    for (const p of this.parts) {
+      if (p.stuck) {
+        const t = byId.get(p.stuck); p.rest -= dt;
+        if (!t || p.rest <= 0 || t.moving) { p.stuck = null; p.vy = -0.4; p.cool = 4000; continue; }
+        p.x = t.x + p.lx; p.y = t.y + p.ly; continue;
+      }
+      p.t += 0.01 * k; p.cool = (p.cool || 0) - dt;
+      p.vx += (Math.sin(p.t * 1.7 + p.seed) * 0.01 - p.vx * 0.02) * k; p.vy += (Math.cos(p.t * 1.3 + p.seed * 2) * 0.01 - p.vy * 0.02) * k;
+      p.x += p.vx * k; p.y += p.vy * k;
+      if (p.x < view.x0 + 10) p.vx += 0.02 * k; if (p.x > view.x1 - 10) p.vx -= 0.02 * k;
+      if (p.y < view.y0 + 10) p.vy += 0.02 * k; if (p.y > view.y1 - 20) p.vy -= 0.02 * k;
+      if (jar && pointInPoly(p.x, p.y, jar.inner)) { p.vx *= -1; p.vy *= -1; p.x += p.vx * 3; p.y += p.vy * 3; }
+      if (p.cool > 0) continue;
+      for (const t of targets) {
+        if (t.moving || t.lid) continue;
+        const dx = p.x - t.x, dy = p.y - t.y, rr = t.r * 0.8;
+        if (dy < 0 && dx * dx + dy * dy < rr * rr && Math.random() < 0.02) { p.stuck = t.id; p.lx = dx; p.ly = -Math.sqrt(Math.max(0, rr * rr - dx * dx)) - 2; p.rest = 2500 + Math.random() * 4000; break; }
+      }
+    }
+  }
   land(p, t, lx, top, n, counts) {
     p.stuck = t.id; p.lx = lx;
     p.ly = top - p.size * 0.15 - Math.min(n, 8) * (this.kind === 'winter' ? 0.9 : 0.6);
@@ -120,8 +160,8 @@ export class Season {
     p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; p.vr = (Math.random() - 0.5) * 0.2;
   }
   // 눌리거나 움직인 요소 위의 눈·낙엽을 흩뿌림
-  scatter(id) { for (const p of this.parts) if (p.stuck === id) this.fling(p); }
-  scatterAll() { for (const p of this.parts) if (p.stuck) this.fling(p); }
+  scatter(id) { for (const p of this.parts) if (p.stuck === id) { if (this.kind === 'summer') { p.stuck = null; p.vy = -0.8; p.cool = 3000; } else this.fling(p); } }
+  scatterAll() { for (const p of this.parts) if (p.stuck) { if (this.kind === 'summer') { p.stuck = null; p.vy = -0.8; p.cool = 3000; } else this.fling(p); } }
 
   fishFlakes(id) { let n = 0; for (const p of this.parts) if (p.stuck === id) n++; return n; }
 
@@ -133,6 +173,7 @@ export class Season {
       sway: kind === 'winter' ? 0.25 : 0.7, t: 0, seed: Math.random() * 6, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.04,
       size: kind === 'winter' ? 2.6 + Math.random() * 3.6 : 5 + Math.random() * 4, life: 1,
       hue: Math.random(),
+      ...(kind === 'summer' ? { vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.3, size: 2.2 + Math.random() * 1.2, cool: 2000 + Math.random() * 4000 } : {}),
     };
   }
 
@@ -141,7 +182,8 @@ export class Season {
     for (const p of this.parts) {
       ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
       ctx.translate(p.x, p.y);
-      if (this.kind === 'winter') {
+      if (this.kind === 'summer') drawFirefly(ctx, p.size, fireflyGlow(p, performance.now()));
+      else if (this.kind === 'winter') {
         ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(0, 0, p.size, 0, 6.28); ctx.fill();
       } else if (this.kind === 'autumn') {

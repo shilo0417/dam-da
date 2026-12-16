@@ -1,14 +1,14 @@
 // 편집 모드: 배치·꾸미기, 실행 취소/다시 실행, 복사·붙여넣기·잘라내기·복제. 저장해야 반영됨.
 import { h, $, uid, clamp } from '../util.js';
 import { store, history, YEAR, touch, fillProgress, newContainer, selectContainer, jarReal, FILL } from '../store.js';
-import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind, RANDOM_COLOR, randomColor, RANDOM_BG } from '../palette.js';
+import { PALETTE, KINDS, KIND_ORDER, JAR_SKINS, BOARD_SKINS, TEXTURES, OPACITY, displayKind, RANDOM_COLOR, randomColor, RANDOM_BG, kindsFor, JAR_CAP_MUL } from '../palette.js';
 import { icon, toast, confirmBox, segmented, toggle, sheet, dockSheet, dockIn, dockOut, homeBars, barsBack, backGuard } from './kit.js';
 import { home, refreshHome } from './home.js';
-import { kindIcon, openEditRecord, deleteRecord } from './add.js';
+import { kindIcon, openEditRecord, deleteRecord, skinPicker } from './add.js';
 import { pickImage } from './images.js';
 import { FACE_TYPES } from '../art/elements.js';
 import { boardRect, BOARD_H_MIN, BOARD_H_MAX } from '../art/containers.js';
-import { unlock, has } from '../ach.js';
+import { unlock, has, checkSecrets } from '../ach.js';
 import { tutorialEvent } from './tutorial.js';
 
 let editing = false;
@@ -96,6 +96,7 @@ export function saveEdit() {
     const nFish = store.elementsOf(home.year).filter(e => e.jarId === sp.activeJar && e.kind === 'fish' && !e.empty).length;
     if (nFish >= 15) { store.state.stats.fishmarket = nFish; unlock('fishmarket'); }
   }
+  checkSecrets();
   exit();
   toast('저장했어요');
 }
@@ -170,7 +171,7 @@ function opacityCtrl(value, onSet) {
 // ---------- 선택한 요소 ----------
 function inspector(el) {
   const sp = store.space(home.year);
-  const kinds = KIND_ORDER.filter(k => KINDS[k].modes.includes(sp.mode));
+  const kinds = kindsFor(sp.mode);
   const shown = displayKind(el.kind, sp.mode);
   const set = patch => change(() => Object.assign(store.state.elements[el.id], patch), { rebuildScene: 'kind' in patch || 'size' in patch });
   const lay = sp.mode === 'board' ? sp.board.layout[el.id] : null;
@@ -182,7 +183,7 @@ function inspector(el) {
   const dupN = h('input', { type: 'number', min: 1, max: 30, value: 5, class: 'field num', 'aria-label': '복제 개수' });
   const wrap = h('div', { class: 'dock-inner' },
     h('div', { class: 'dock-head' },
-      kindIcon(shown, el.color, 40),
+      kindIcon(shown, el.color, 40, null, el.skin),
       h('div', { class: 'dock-title' }, el.empty ? '빈자리' : (el.title || el.body || '').slice(0, 20) || '(제목 없음)'),
       h('button', { class: 'icon-btn', 'aria-label': '선택 해제', onclick: () => { home.scene.select(null); } }, icon('x'))),
     h('div', { class: 'dock-actions' },
@@ -195,6 +196,7 @@ function inspector(el) {
     h('div', { class: 'dup-row' }, h('span', { class: 'muted small' }, '복제 개수'), dupN, h('span', { class: 'muted small' }, '개 (꾸밈만 같은 빈자리)')),
     row('모양', h('div', { class: 'kinds' }, kinds.map(k => h('button', { class: 'kind-btn' + (k === shown ? ' on' : ''), onclick: () => set({ kind: k }) }, kindIcon(k, el.color, 30), h('span', {}, KINDS[k].name))))),
     row('색', swatches(el.color, c => set({ color: c === RANDOM_COLOR ? randomColor(el.color) : c }))),
+    (() => { const pk = skinPicker(shown, el.skin, el.color, v => set({ skin: v })); return pk ? row('스킨', pk) : null; })(),
     sp.face && !['postit', 'fish'].includes(shown) ? row('표정', segmented(FACE_TYPES, el.faceType || 'auto', v => set({ faceType: v === 'auto' ? undefined : v }))) : null,
     row('크기', roomGate(() => sizeCtrl(el.size, v => set({ size: v })))),
     row('이미지', h('div', { class: 'stack' },
@@ -207,7 +209,7 @@ function inspector(el) {
   return wrap;
 }
 function act(ic, label, fn, disabled) { return h('button', { class: 'act', disabled: !!disabled, onclick: fn }, icon(ic), h('span', {}, label)); }
-const styleOf = el => ({ color: el.color, size: el.size, img: el.img ? { ...el.img } : null, kind: el.kind });
+const styleOf = el => ({ color: el.color, size: el.size, img: el.img ? { ...el.img } : null, kind: el.kind, skin: el.skin });
 
 function paste(target) {
   if (!clip) return;
@@ -259,12 +261,13 @@ export function trackTexture(v) {
 function spacePanel() {
   const sp = store.space(home.year);
   const setSp = (patch, rebuildScene = true) => change(() => Object.assign(store.space(home.year), patch), { rebuildScene });
-  const kinds = KIND_ORDER.filter(k => KINDS[k].modes.includes(sp.mode));
+  const kinds = kindsFor(sp.mode);
   // 칸마다 따로 꾸밈: '모든 마음 한꺼번에'도 지금 보고 있는 병(보드판)의 마음만
   const els = store.elementsOf(home.year).filter(e => e.jarId === sp.activeJar);
   const word = sp.mode === 'board' ? '보드판' : '병';
   const roomOpen = !!store.state.room.unlocked;
   const boardSkins = Object.entries(BOARD_SKINS).filter(([k, v]) => !v.locked || has(v.locked));
+  const jarSkins = Object.entries(JAR_SKINS).filter(([k, v]) => !v.locked || has(v.locked) || sp.jarSkin === k);
   const bgImgCtl = h('div', { class: 'stack' },
     h('div', { class: 'img-pick' },
       h('button', { class: 'btn small', onclick: () => pickImage({ title: '배경 이미지' }).then(ids => ids && ids[0] && setSp({ bgImg: { id: ids[0], op: sp.bgImg ? sp.bgImg.op : OPACITY.weak } }, false)) }, sp.bgImg ? '배경 이미지 바꾸기' : '배경 이미지 넣기'),
@@ -302,7 +305,7 @@ function spacePanel() {
     row('칸', roomGate(() => h('div', { class: 'btn-row' },
       h('button', { class: 'btn small', onclick: () => addContainer('jar') }, '새 병'),
       h('button', { class: 'btn small', onclick: () => addContainer('board') }, '새 보드판'),
-      sp.jars.length > 1 && !store.elementsOf(home.year).some(e => e.jarId === sp.activeJar) ? h('button', { class: 'btn small ghost', onclick: () => removeEmpty() }, `빈 ${word} 치우기`) : null))),
+      sp.jars.length > 1 && !store.elementsOf(home.year).some(e => e.jarId === sp.activeJar) ? h('button', { class: 'btn small danger', onclick: () => removeEmpty() }, `빈 ${word} 치우기`) : null))),
     // 병과 보드판 사이를 오갈 때는 한 번 물어봄 (병끼리, 보드판끼리는 그냥 바뀜)
     row('방식', segmented([['jar', '유리병'], ['board', '보드판']], sp.mode, v => {
       if (v === sp.mode) return;
@@ -311,7 +314,7 @@ function spacePanel() {
         : ['병으로 바꿀까요?', '보드판에 하나하나 예쁘게 붙여 둔 마음들이 병 속으로 와르르 쏟아져요. 병에서는 다들 제멋대로 굴러다닐 거예요. 붙여 둔 자리는 다시 보드판으로 돌아오면 볼 수 있어요.', '와르르 넣을래요', '보드판에 둘래요'];
       confirmBox(msg[1], { title: msg[0], ok: msg[2], cancel: msg[3] }).then(ok => { if (ok) setSp({ mode: v }); else renderDock(); });
     })),
-    sp.mode === 'jar' ? row('병', segmented(Object.entries(JAR_SKINS).map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; const a = s2.jars.find(j => j.id === s2.activeJar); if (a) a.layout = {}; }, { rebuildScene: true })))
+    sp.mode === 'jar' ? row('병', segmented(jarSkins.map(([k, v]) => [k, v.name]), sp.jarSkin, v => change(() => { const s2 = store.space(home.year); s2.jarSkin = v; const a = s2.jars.find(j => j.id === s2.activeJar); if (a) a.layout = {}; }, { rebuildScene: true })))
       : row('보드판', segmented(boardSkins.map(([k, v]) => [k, v.name]), sp.boardSkin, v => setSp({ boardSkin: v }))),
     // 질감은 내 공간 전체 설정: 방이 열리면 방 꾸미기에서 (여기선 뺌)
     roomOpen ? null : row('질감', segmented(Object.entries(TEXTURES).map(([k, v]) => [k, v.name]), sp.texture, v => { trackTexture(v); setSp({ texture: v }); })),

@@ -16,7 +16,7 @@ export function getSprite(el, kind, px, opt = {}) {
   const r = elementRadius(el);
   const q = Math.max(0.5, Math.ceil(px * 4) / 4); // 배율을 0.25 단위로 묶어 캐시 효율 (올림: 필요보다 작게 그려 늘어나 뿌예지지 않게)
   const img = el.img ? getImage(el.img.id) : null;
-  const key = [gen, el.id, kind, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, opt.label || 'plain', el.faceType || '', opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0, opt.xeyes ? 1 : 0].join('|');
+  const key = [gen, el.id, kind, el.skin || '', r, el.color, el.size, el.title, el.body, el.img ? el.img.id + el.img.op : '', !!img, opt.texture, opt.face, opt.label || 'plain', el.faceType || '', opt.locked, opt.variant || 0, q, opt.unwrapped ? 1 : 0, opt.noText ? 1 : 0, opt.dim || 0, store.state.settings.font, opt.flip ? 1 : 0, opt.xeyes ? 1 : 0].join('|');
   let c = cache.get(key);
   if (c) { cache.delete(key); cache.set(key, c); return c; }
   if (opt.peek) return null; // 이미 그려 둔 것만 (없으면 새로 그리지 않음, 0.9.11)

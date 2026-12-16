@@ -148,6 +148,8 @@ textarea.field { resize: vertical; min-height: 96px; }
 .pf-winter { background: #fff; border-radius: 50%; }
 .pf-autumn { border-radius: 50% 0; }
 .pf-spring { border-radius: 50% 0 50% 50%; }
+.pf-summer { border-radius: 50%; background: #FFFAC8; box-shadow: 0 0 6px 3px rgba(250,244,150,.55); animation: pfBlink 2.2s ease-in-out infinite; }
+@keyframes pfBlink { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 
 /* 편집 모드 */
 body.editing .home-head, body.editing .bottom-bar, body.editing .local-chip, body.editing .notice { display: none; }
@@ -775,6 +777,7 @@ html.tut-on .sheet-x { display: none; }
 .edit-dock { border-radius: 33px 33px 0 0; }
 .visit-stage { border-radius: 36px; }
 .room-host { border-radius: 36px; }
+.room-host.bld-full { border-radius: 0 !important; clip-path: none !important; } /* 건물이 보일 때는 아래 끝까지 벽 (0.9.19) */
 .locked-row { border-radius: 21px; }
 .cat-item { border-radius: 24px; }
 .cat-lock { border-radius: 21px; }

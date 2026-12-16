@@ -1,5 +1,5 @@
 // 전체 목록용 작은 미리보기 (물리 없이 차곡차곡 쌓인 모양으로)
-import { W, H, jarGeom, jarBounds, drawJarBack, drawJarFront, drawLid, drawBoard, drawPin, drawTape, boardRect, pointInPoly } from './containers.js';
+import { W, H, jarGeom, jarBounds, drawJarBack, drawJarFront, drawLid, drawBoard, drawPin, drawTape, boardRect, pointInPoly, jarWater } from './containers.js';
 import { getSprite } from './sprites.js';
 import { elementRadius } from './elements.js';
 import { displayKind, boardStick } from '../palette.js';
@@ -69,7 +69,7 @@ export function paintContainer(ctx, space, els, px, { privacy = 'all', dark = fa
     const list = show.filter(e => e.jarId === jar.id);
     const lay = Object.keys(jar.layout || {}).length >= list.length * 0.8 ? jar.layout : packJar(g, list);
     const hasFish = list.some(e => displayKind(e.kind, 'jar') === 'fish');
-    drawJarBack(ctx, g, space.texture, { water: space.jarSkin === 'bowl' || hasFish, dark });
+    drawJarBack(ctx, g, space.texture, { water: jarWater(space.jarSkin) || hasFish, dark });
     const sorted = list.filter(e => lay[e.id]).sort((a, b) => lay[b.id].y - lay[a.id].y);
     for (const e of sorted) {
       const L = lay[e.id], kind = displayKind(e.kind, 'jar');

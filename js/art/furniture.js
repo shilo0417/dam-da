@@ -604,6 +604,41 @@ export const FURNITURE = {
       ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -22, 16, -2.6, -1.9); ctx.stroke();
     },
   },
+  // ↓ 시크릿 소품 (0.9.19): 숨은 도전과제를 달성하기 전에는 목록에 안 보임
+  miniAquarium: {
+    name: '미니 수족관', cat: 'small', mount: 'object', w: 74, h: 50, need: { ach: 'fishmarket' }, secret: true,
+    presets: [{ name: '나무 틀', c: WALNUT }, { name: '하양 틀', c: WHITE }],
+    draw(ctx, p, t) {
+      const tw = typeof t === 'number' ? t : (t && t.now) || 0;
+      box(ctx, -37, -8, 74, 8, 3, p.c);
+      ctx.fillStyle = 'rgba(170,210,236,0.6)'; ctx.fillRect(-34, -46, 68, 38);
+      ctx.fillStyle = '#EBD9AE'; ctx.beginPath(); ctx.moveTo(-34, -8); for (let x = -34; x <= 34; x += 6) ctx.lineTo(x, -13 + Math.sin(x / 8) * 1.5); ctx.lineTo(34, -8); ctx.fill();
+      ctx.strokeStyle = '#7CC79A'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (const [x, hh, ph] of [[-26, 22, 0], [24, 16, 2]]) { ctx.beginPath(); ctx.moveTo(x, -11); for (let k = 1; k <= 5; k++) ctx.lineTo(x + Math.sin(k + ph + tw / 700) * 2.5, -11 - hh * k / 5); ctx.stroke(); }
+      for (const [c, sp, y, ph] of [[PEACH, 900, -30, 0], [BLUE, 1300, -22, 2]]) {
+        const fx = Math.sin(tw / sp + ph) * 20, dir = Math.cos(tw / sp + ph) > 0 ? -1 : 1;
+        ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(fx, y, 5.5, 3.8, 0, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(fx + dir * 4.5, y); ctx.lineTo(fx + dir * 9, y - 3.5); ctx.lineTo(fx + dir * 9, y + 3.5); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-29, -42); ctx.lineTo(-29, -20); ctx.stroke();
+      box(ctx, -36, -50, 72, 5, 2, p.c, { under: false, hi: false });
+      if (LINE) { ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(-34, -46, 68, 38); }
+    },
+  },
+  miniGacha: {
+    name: '미니 뽑기 기계', cat: 'small', mount: 'object', w: 40, h: 66, need: { ach: 'sweet' }, secret: true,
+    presets: [{ name: '빨강', c: '#EE7480' }, { name: '민트', c: '#7FCFB2' }],
+    draw(ctx, p) {
+      poly(ctx, [[-15, -26], [15, -26], [18, 0], [-18, 0]], p.c);
+      circle(ctx, 0, -15, 5, '#F4EFE6', false);
+      box(ctx, -6, -8, 12, 6, 2, shade(p.c, -0.35), { under: false, hi: false });
+      ctx.fillStyle = 'rgba(205,228,240,0.6)'; ctx.beginPath(); ctx.arc(0, -44, 18, 0, 7); ctx.fill();
+      for (const [x, y, c] of [[-8, -36, PINK], [5, -34, BUTTER], [-2, -45, SKY], [8, -46, MINT], [-9, -50, LILAC], [2, -54, PEACH]]) circle(ctx, x, y, 4.2, c, false);
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -44, 13, -2.6, -1.9); ctx.stroke();
+      ctx.fillStyle = p.c; ctx.beginPath(); ctx.ellipse(0, -62, 9, 5, 0, Math.PI, 0); ctx.fill();
+      if (LINE) { ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -44, 18, 0, 7); ctx.stroke(); }
+    },
+  },
 };
 
 export const CATS = [['furn', '가구'], ['wall', '벽'], ['small', '소품']];
@@ -665,7 +700,11 @@ export const WALLS = [
   { id: 'pink', name: '분홍 체크', c: '#F9F4F3', check: '#F4ECEA', need: { full: 2 } },
   { id: 'lilac', name: '라일락', c: '#F5F3F6', need: { full: 3 } },
   { id: 'gray', name: '연회색', c: '#F3F2EF', need: { full: 3 } },
-  { id: 'night', name: '밤하늘', c: '#3E4260', stars: true, need: { ach: 'night' } },
+  // 0.9.19: 밤하늘은 '별 헤는 밤'(별로 가득 찬 보드판) 보상으로 옮김, 별 더 많이 + 반짝임
+  { id: 'night', name: '밤하늘', c: '#3E4260', stars: 3, twinkle: true, need: { ach: 'starnight' }, secret: true },
+  { id: 'deepsea', name: '심해 바다', c: '#1E3A57', sea: true, need: { ach: 'fishmarket' }, secret: true },
+  { id: 'candy', name: '분홍 줄무늬', c: '#F7A3C0', stripe: '#F27FA8', wide: true, need: { ach: 'sweet' }, secret: true },
+  { id: 'galaxy', name: '은하수', c: '#1C1D3C', stars: 2, milky: true, twinkle: true, need: { ach: 'genesis' }, secret: true },
 ];
 export const FLOORS = [
   { id: 'thin', name: '가는 선', need: { full: 1 } },
@@ -678,21 +717,39 @@ export const FLOORS = [
 export function wallInfo(id) { return WALLS.find(w => w.id === id) || WALLS[0]; }
 
 export function drawRoomBg(ctx, room, RW, opt = {}) {
-  const wl = wallInfo(room.wall), dark = wl.id === 'night';
+  const wl = wallInfo(room.wall), dark = wallIsDark(wl.id);
   // 벽지는 방 위쪽으로 넉넉히(TOP까지). 넓은 방을 축소해 보면 키 큰 화면에서 방 위쪽이 -400보다 더 위까지 보임 (0.9.9)
   // 예전엔 거기가 비어 있어 이전 프레임 그림이 남아 벽지 위쪽이 물결처럼 번져 보였음
   const TOP = -2600;
   ctx.fillStyle = wl.c; ctx.fillRect(-400, TOP, RW + 800, ROOM_H + 400 - TOP);
   ctx.save(); ctx.beginPath(); ctx.rect(-400, TOP, RW + 800, FLOOR_Y - TOP); ctx.clip();
-  if (wl.stripe) { ctx.fillStyle = wl.stripe; for (let x = -400; x < RW + 400; x += 36) ctx.fillRect(x, TOP, 14, FLOOR_Y - TOP); }
+  if (wl.stripe) { ctx.fillStyle = wl.stripe; const st = wl.wide ? 48 : 36, sw = wl.wide ? 22 : 14; for (let x = -400; x < RW + 400; x += st) ctx.fillRect(x, TOP, sw, FLOOR_Y - TOP); }
+  if (wl.sea) {
+    // 심해: 위는 조금 밝고 아래로 갈수록 깊게 + 위에서 내려오는 빛줄기 + 물방울
+    const g = ctx.createLinearGradient(0, CEIL_Y, 0, FLOOR_Y); g.addColorStop(0, '#2E5E80'); g.addColorStop(1, '#122338');
+    ctx.fillStyle = g; ctx.fillRect(-400, CEIL_Y, RW + 800, FLOOR_Y - CEIL_Y);
+    ctx.fillStyle = '#2E5E80'; ctx.fillRect(-400, TOP, RW + 800, CEIL_Y - TOP);
+    ctx.fillStyle = 'rgba(180,225,255,0.05)';
+    for (let x = -300; x < RW + 400; x += 170) { ctx.beginPath(); ctx.moveTo(x, CEIL_Y); ctx.lineTo(x + 60, CEIL_Y); ctx.lineTo(x + 170, FLOOR_Y); ctx.lineTo(x + 40, FLOOR_Y); ctx.closePath(); ctx.fill(); }
+    ctx.strokeStyle = 'rgba(200,235,255,0.28)'; ctx.lineWidth = 1.4;
+    const Rb = rng('bubbles'); for (let i = 0; i < 70; i++) { ctx.beginPath(); ctx.arc(-400 + Rb() * (RW + 800), CEIL_Y + Rb() * (FLOOR_Y - CEIL_Y), 1.5 + Rb() * 4, 0, 7); ctx.stroke(); }
+  }
+  if (wl.milky) {
+    // 은하수: 비스듬한 빛 띠 + 띠를 따라 촘촘한 별
+    ctx.save(); ctx.translate(RW / 2, (CEIL_Y + FLOOR_Y) / 2); ctx.rotate(-0.5);
+    for (const [w2, a] of [[260, 0.09], [170, 0.12], [90, 0.16]]) { const g = ctx.createLinearGradient(0, -w2, 0, w2); g.addColorStop(0, 'rgba(180,160,255,0)'); g.addColorStop(0.5, `rgba(214,200,255,${a})`); g.addColorStop(1, 'rgba(180,160,255,0)'); ctx.fillStyle = g; ctx.fillRect(-1600, -w2, 3200, w2 * 2); }
+    const Rm = rng('milky'); ctx.fillStyle = 'rgba(255,248,230,0.85)';
+    for (let i = 0; i < 520; i++) { const x = (Rm() - 0.5) * 3000, y = (Rm() + Rm() + Rm() - 1.5) * 120; ctx.globalAlpha = 0.3 + Rm() * 0.6; ctx.beginPath(); ctx.arc(x, y, 0.5 + Rm() * 1.2, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1; ctx.restore();
+  }
   if (wl.dot) { ctx.fillStyle = wl.dot; for (let y = -380, r = 0; y > TOP; y -= 30, r--) for (let x = -400 + (Math.abs(r) % 2) * 18; x < RW + 400; x += 36) { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); }
     for (let y = -380, r = 0; y < FLOOR_Y; y += 30, r++) for (let x = -400 + (r % 2) * 18; x < RW + 400; x += 36) { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); } }
   if (wl.check) { ctx.fillStyle = wl.check; ctx.globalAlpha = 0.6; for (let x = -400; x < RW + 400; x += 40) ctx.fillRect(x, TOP, 18, FLOOR_Y - TOP); for (let y = -400; y > TOP; y -= 40) ctx.fillRect(-400, y, RW + 800, 18); for (let y = -360; y < FLOOR_Y; y += 40) ctx.fillRect(-400, y, RW + 800, 18); ctx.globalAlpha = 1; }
   if (wl.lower) { ctx.fillStyle = wl.lower; ctx.fillRect(-400, FLOOR_Y - 150, RW + 800, 150); ctx.fillStyle = shade(wl.lower, 0.12); ctx.fillRect(-400, FLOOR_Y - 154, RW + 800, 8); }
   if (wl.stars) {
     ctx.fillStyle = 'rgba(255,244,200,0.8)';
-    const R = rng('stars'); for (let i = 0; i < 90; i++) { ctx.beginPath(); ctx.arc(-400 + R() * (RW + 800), -400 + R() * (FLOOR_Y + 380), 0.8 + R() * 1.4, 0, 7); ctx.fill(); }
-    const R2 = rng('stars-top'); for (let i = 0; i < 200; i++) { ctx.beginPath(); ctx.arc(-400 + R2() * (RW + 800), TOP + R2() * (-400 - TOP), 0.8 + R2() * 1.4, 0, 7); ctx.fill(); }
+    const R = rng('stars'), K = typeof wl.stars === 'number' ? wl.stars : 1; for (let i = 0; i < 90 * K; i++) { ctx.beginPath(); ctx.arc(-400 + R() * (RW + 800), -400 + R() * (FLOOR_Y + 380), 0.8 + R() * 1.4, 0, 7); ctx.fill(); }
+    const R2 = rng('stars-top'); for (let i = 0; i < 200 * K; i++) { ctx.beginPath(); ctx.arc(-400 + R2() * (RW + 800), TOP + R2() * (-400 - TOP), 0.8 + R2() * 1.4, 0, 7); ctx.fill(); }
   }
   ctx.restore();
   // 바닥: 기본은 한 줄. 마루·타일·카펫은 아래쪽을 채움
@@ -718,4 +775,19 @@ export function roomBoxUnder(ctx, room, RW) {
 }
 export function roomBoxClip(ctx, RW) { const b = roomBox(RW); ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, b.r); ctx.clip(); }
 
-export function wallIsDark(id) { return id === 'night'; }
+export function wallIsDark(id) { return id === 'night' || id === 'deepsea' || id === 'galaxy'; }
+// 반짝이는 별 (매 프레임 위에 덧그림, 바탕 그림은 그대로 둔 채): 밤하늘, 은하수 (0.9.19)
+export function drawWallTwinkle(ctx, room, RW, t) {
+  const wl = wallInfo(room.wall); if (!wl.twinkle) return;
+  const R = rng('twinkle' + wl.id), n = Math.round((RW + 200) / 9);
+  for (let i = 0; i < n; i++) {
+    const x = -100 + R() * (RW + 200), y = CEIL_Y + 10 + R() * (FLOOR_Y - CEIL_Y - 30), ph = R() * 6.28, sp = 700 + R() * 900, big = R() < 0.25;
+    const a = Math.max(0, Math.sin(t / sp + ph));
+    if (a < 0.05) continue;
+    ctx.globalAlpha = a * 0.95; ctx.fillStyle = '#FFF6D6';
+    if (big) {
+      const k = 2.2 + a * 2.5; ctx.beginPath(); ctx.moveTo(x, y - k * 1.6); ctx.quadraticCurveTo(x, y, x + k * 1.6, y); ctx.quadraticCurveTo(x, y, x, y + k * 1.6); ctx.quadraticCurveTo(x, y, x - k * 1.6, y); ctx.quadraticCurveTo(x, y, x, y - k * 1.6); ctx.fill();
+    } else { ctx.beginPath(); ctx.arc(x, y, 1 + a * 1.1, 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}

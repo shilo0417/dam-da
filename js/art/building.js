@@ -13,7 +13,7 @@ export const SLAB = 20;         // 지붕 판 두께 (판에 수직)
 export const EAVE_Y = CEIL_Y - 16; // 건물 끝에서 지붕 아래 선 높이
 // 꼭대기 장식: 2.6배로 그리고 지붕 뒤에서 솟게 (12-16 작업자: 2배 크게, 지붕 뒤로)
 export const TOP_S = 2.6;
-const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 60, belfry: 78, spire: 84, star: 50, tree: 56 };
+const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 60, belfry: 78, spire: 84, star: 50, tree: 56, telescope: 58 };
 const topH = kind => (TOP_UNITS[kind] || 56) * TOP_S + 8;
 
 export const BLD_WALLS = [
@@ -49,6 +49,8 @@ export const BLD_TOPS = [
   { id: 'spire', name: '뾰족탑' },
   { id: 'star', name: '별' },
   { id: 'tree', name: '트리' },
+  // 숨은 도전과제 '넷째 날'로 열림. 고르면 지붕 바깥 하늘이 오로라 밤하늘로 (0.9.19)
+  { id: 'telescope', name: '천체 망원경', need: 'genesis' },
 ];
 export const BLD_DEFAULT = { wall: 'white', roof: 'white', win: 'round', top: 'cross' };
 export const bldOf = room => ({ ...BLD_DEFAULT, ...((room && room.bld) || {}) });
@@ -61,7 +63,9 @@ export function bldGeom(RW, half, top = 'cross') {
   return { cx, half, apexY, k, innerApex: apexY + k, topY: apexY + k * 0.6 - topH(top) };
 }
 // 지붕 위 선(바깥) y
-const roofY = (g, x) => g.apexY + Math.abs(x - g.cx) * TAN;
+export const roofY = (g, x) => g.apexY + Math.abs(x - g.cx) * TAN;
+// 꼭대기 장식 받침 점 (장식은 여기서 TOP_S배로 그림)
+export const topBase = g => ({ x: g.cx, y: g.apexY + g.k * 0.6 });
 
 const NIGHT = '#2B2935';
 function col(c, o) { return o.dark ? mix(c, NIGHT, 0.5) : c; }
@@ -70,7 +74,9 @@ export function drawBuilding(ctx, RW, half, room, o = {}) {
   const b = bldOf(room), W = find(BLD_WALLS, b.wall), Rf = find(BLD_ROOFS, b.roof);
   const g = bldGeom(RW, half, b.top), { cx } = g;
   const wc = col(W.c, o), rc = col(Rf.c, o);
-  const L = cx - half - 200, R = cx + half + 200, yb = ROOM_H + 14;
+  // 방 아래(둥근 모서리 밑)까지 벽이 끝없이 이어지게 (12-16 작업자: 아래가 끊겨 보임)
+  const L = cx - half - 200, R = cx + half + 200, yb = ROOM_H + 4000;
+  if (b.top === 'telescope') auroraSky(ctx, g, L, R, o);
   // 벽 (박공 포함): 지붕 아래 선 밑 전부
   ctx.save();
   ctx.beginPath(); ctx.moveTo(L, roofY(g, L) + g.k); ctx.lineTo(cx, g.innerApex); ctx.lineTo(R, roofY(g, R) + g.k); ctx.lineTo(R, yb); ctx.lineTo(L, yb); ctx.closePath();
@@ -79,26 +85,71 @@ export function drawBuilding(ctx, RW, half, room, o = {}) {
   // 지붕 아래 그늘 (벽에 살짝)
   ctx.strokeStyle = 'rgba(56,52,58,0.06)'; ctx.lineWidth = 10; ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(L, roofY(g, L) + g.k + 4); ctx.lineTo(cx, g.innerApex + 4); ctx.lineTo(R, roofY(g, R) + g.k + 4); ctx.stroke();
-  // 아래 기초
-  ctx.fillStyle = shade(wc, -0.07); ctx.fillRect(L, ROOM_H + 2, R - L, 14);
   ctx.restore();
   // 박공 창
   const gh = CEIL_Y - g.innerApex;
   // 지붕과 방 사이(박공)를 넉넉히 채우는 크기: 박공 높이의 약 2/3 (12-16 작업자: 창이 너무 작음)
   const WH = { round: 62, arch: 66, arch2: 62, square: 58, bell: 62 };
   if (b.win !== 'none' && gh > 40) gableWindow(ctx, b.win, cx, CEIL_Y - gh * 0.44, Math.min(2.6, gh * 0.66 / (WH[b.win] || 62)), wc, o);
-  // 꼭대기 장식 (지붕 판보다 먼저: 지붕 뒤에서 솟은 모습)
-  ctx.save(); ctx.translate(cx, g.apexY + g.k * 0.6); ctx.scale(TOP_S, TOP_S); topper(ctx, b.top, 0, 0, rc, wc, o); ctx.restore();
-  // 지붕 판: 가운데 선을 두께만큼 굵게 그어서 위아래 선이 평행 (꼭대기는 둥글게)
-  const mid = d => [[L, roofY(g, L) + g.k / 2 + d], [cx, g.apexY + g.k / 2 + d], [R, roofY(g, R) + g.k / 2 + d]];
+  // 꼭대기 장식 (지붕 판보다 먼저: 지붕 뒤에서 솟은 모습). noTop이면 방 화면이 매 프레임 따로 그림(흔들림, 눈 쌓임)
+  if (!o.noTop) { ctx.save(); ctx.translate(cx, g.apexY + g.k * 0.6); ctx.scale(TOP_S, TOP_S); topper(ctx, b.top, 0, 0, rc, wc, o); ctx.restore(); }
+  roofSlab(ctx, g, L, R, rc);
+  // 계절: 지붕 위 눈 (방 화면에서는 내리는 눈이 직접 쌓임 → 미리보기에서만)
+  if (o.season === 'winter' && !o.noTop) snowRoof(ctx, g, L, R);
+  return g;
+}
+// 지붕 판: 가운데 선을 두께만큼 굵게 그어서 위아래 선이 평행 (꼭대기는 둥글게)
+function roofSlab(ctx, g, L, R, rc) {
+  const cx = g.cx, mid = d => [[L, roofY(g, L) + g.k / 2 + d], [cx, g.apexY + g.k / 2 + d], [R, roofY(g, R) + g.k / 2 + d]];
   const stroke = (pts, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); };
   stroke(mid(4), SLAB, shade(rc, -0.13));
   stroke(mid(0), SLAB, rc);
   stroke(mid(-SLAB * 0.3), SLAB * 0.18, 'rgba(255,255,255,0.16)'); // 위쪽 아주 연한 빛
-  // 계절: 지붕 위 눈
-  if (o.season === 'winter') snowRoof(ctx, g, L, R);
-  // 꼭대기 장식
+}
+// 매 프레임: 꼭대기 장식(흔들림, 반응) + 그 앞을 덮는 꼭대기 근처 지붕 판만 다시 (0.9.19)
+// fx: { ang(흔들림 각), flash(0~1, 별 반짝), lights(0~1, 트리 전구), tele(망원경 고개), t }
+export function drawTopLayer(ctx, RW, half, room, o = {}, fx = {}) {
+  const b = bldOf(room), Rf = find(BLD_ROOFS, b.roof), W = find(BLD_WALLS, b.wall);
+  const g = bldGeom(RW, half, b.top), rc = col(Rf.c, o), wc = col(W.c, o), p = topBase(g);
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(fx.ang || 0); ctx.scale(TOP_S, TOP_S); topper(ctx, b.top, 0, 0, rc, wc, { ...o, fx }); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(g.cx - 160, g.apexY - 40, 320, 140); ctx.clip(); roofSlab(ctx, g, g.cx - 400, g.cx + 400, rc); ctx.restore();
   return g;
+}
+// 장식 윗면 높이 지도 (장식 좌표, 받침 점 기준): 내리는 눈이 장식 위에 앉을 자리. 모양마다 한 번만 계산
+const _mask = new Map();
+export function topperMask(kind) {
+  if (_mask.has(kind)) return _mask.get(kind);
+  const S = 4, w = 120, hgt = 110, c = document.createElement('canvas'); c.width = w * S; c.height = hgt * S;
+  const x = c.getContext('2d'); x.scale(S, S); x.translate(w / 2, 100);
+  topper(x, kind, 0, 0, '#888888', '#999999', {});
+  const d = x.getImageData(0, 0, c.width, c.height).data, ys = [];
+  for (let i = 0; i < w * 2; i++) {
+    const px = Math.round((i / 2) * S); let top = null;
+    for (let py = 0; py < c.height; py++) if (d[(py * c.width + px) * 4 + 3] > 40) { top = py / S - 100; break; }
+    ys.push(top != null && top < -2 ? top : null); // 받침(지붕 판에 가려지는 곳)은 빼고
+  }
+  const m = { x0: -w / 2, step: 0.5, ys };
+  _mask.set(kind, m);
+  return m;
+}
+// 오로라 밤하늘 (천체 망원경을 고르면 지붕 바깥 하늘)
+function auroraSky(ctx, g, L, R, o) {
+  const top = g.apexY - 3000, bot = g.apexY + 400;
+  const sky = ctx.createLinearGradient(0, g.apexY - 700, 0, g.apexY + 200);
+  sky.addColorStop(0, '#141733'); sky.addColorStop(0.6, '#23264D'); sky.addColorStop(1, '#3A3463');
+  ctx.fillStyle = sky; ctx.fillRect(L, top, R - L, bot - top);
+  const Rs = rng('aurora-stars'); ctx.fillStyle = 'rgba(255,250,225,0.85)';
+  for (let i = 0; i < (R - L) / 6; i++) { ctx.globalAlpha = 0.3 + Rs() * 0.6; ctx.beginPath(); ctx.arc(L + Rs() * (R - L), g.apexY - 700 + Rs() * 800, 0.6 + Rs() * 1.3, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  // 커튼처럼 드리운 빛 띠 세 겹
+  for (const [base, amp, len, ph, c1] of [[-210, 40, 190, 0, '120,235,170'], [-150, 32, 150, 2.2, '100,215,230'], [-270, 46, 170, 4.1, '190,140,240']]) {
+    for (let x = L; x < R; x += 6) {
+      const y0 = g.apexY + base + Math.sin(x / 140 + ph) * amp + Math.sin(x / 47 + ph * 2) * 10;
+      const gr = ctx.createLinearGradient(0, y0, 0, y0 + len);
+      gr.addColorStop(0, `rgba(${c1},0)`); gr.addColorStop(0.35, `rgba(${c1},${0.36 + 0.14 * Math.sin(x / 33 + ph)})`); gr.addColorStop(1, `rgba(${c1},0)`);
+      ctx.fillStyle = gr; ctx.fillRect(x, y0, 6.5, len);
+    }
+  }
 }
 
 function wallTex(ctx, W, c, x, y, w, h) {
@@ -164,7 +215,7 @@ function topper(ctx, kind, x, y, rc, wc, o) {
   else if (kind === 'belfry') {
     const c = shade(wc, -0.02);
     rr(c, [x - 15, y - 34, 4, 34, 2], [x + 11, y - 34, 4, 34, 2]);
-    bellShape(ctx, x, y - 20, 0.7, col('#B89A62', o));
+    ctx.save(); ctx.translate(x, y - 28); ctx.rotate((o.fx && o.fx.bell) || 0); ctx.translate(-x, -(y - 28)); bellShape(ctx, x, y - 20, 0.7, col('#B89A62', o)); ctx.restore();
     ctx.fillStyle = shade(rc, -0.13); ctx.beginPath(); ctx.moveTo(x - 22, y - 30); ctx.quadraticCurveTo(x - 12, y - 46, x, y - 60); ctx.quadraticCurveTo(x + 12, y - 46, x + 22, y - 30); ctx.closePath(); ctx.fill();
     ctx.fillStyle = rc; ctx.beginPath(); ctx.moveTo(x - 22, y - 33); ctx.quadraticCurveTo(x - 12, y - 49, x, y - 63); ctx.quadraticCurveTo(x + 12, y - 49, x + 22, y - 33); ctx.closePath(); ctx.fill();
     rr(dark, [x - 1.5, y - 76, 3, 14, 1.5], [x - 5, y - 72, 10, 3, 1.5]);
@@ -179,7 +230,19 @@ function topper(ctx, kind, x, y, rc, wc, o) {
     const cy = y - 30, r1 = 18, r2 = 8, c = col('#EFCB70', o);
     const path = dy => { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? r2 : r1; ctx.lineTo(x + Math.cos(a) * r, cy + dy + Math.sin(a) * r); } ctx.closePath(); };
     rr(dark, [x - 3, y - 14, 6, 16, 3]);
-    ctx.fillStyle = shade(c, -0.14); path(2.5); ctx.fill(); ctx.fillStyle = c; path(0); ctx.fill();
+    const fl = (o.fx && o.fx.flash) || 0;
+    if (fl > 0) { const gg = ctx.createRadialGradient(x, cy, 0, x, cy, 40); gg.addColorStop(0, `rgba(255,236,150,${0.7 * fl})`); gg.addColorStop(1, 'rgba(255,236,150,0)'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, cy, 40, 0, 7); ctx.fill(); }
+    ctx.fillStyle = shade(c, -0.14); path(2.5); ctx.fill(); ctx.fillStyle = fl > 0 ? mix(c, '#FFF8D8', fl * 0.7) : c; path(0); ctx.fill();
+  } else if (kind === 'telescope') {
+    // 천체 망원경: 세 다리 + 하늘을 향한 통 (fx.tele: 고개 돌림)
+    const leg = col('#8C6E55', o), tube = col('#6F7FB0', o), brass = col('#D9B56A', o), a = -0.62 + ((o.fx && o.fx.tele) || 0);
+    ctx.strokeStyle = leg; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+    for (const ex of [-13, 0, 13]) { ctx.beginPath(); ctx.moveTo(x, y - 24); ctx.lineTo(x + ex, y); ctx.stroke(); }
+    ctx.save(); ctx.translate(x, y - 28); ctx.rotate(a);
+    rr(tube, [-16, -6, 44, 12, 6]); rr(shade(tube, 0.12), [26, -8, 10, 16, 4]);
+    rr(brass, [-2, -7, 4, 14, 2]); rr(brass, [-20, -3.5, 6, 7, 2]);
+    ctx.restore();
+    rr(dark, [x - 4, y - 30, 8, 8, 3]);
   } else if (kind === 'tree') {
     const cy = y - 6;
     ctx.fillStyle = col('#9C7B5E', o); ctx.fillRect(x - 3, cy - 6, 6, 8);
@@ -188,7 +251,12 @@ function topper(ctx, kind, x, y, rc, wc, o) {
       ctx.fillStyle = col('#76A585', o); ctx.beginPath(); ctx.moveTo(x - w / 2, cy + yy); ctx.lineTo(x, cy + yy - hh); ctx.lineTo(x + w / 2, cy + yy); ctx.closePath(); ctx.fill();
     }
     ctx.fillStyle = col('#EFCB70', o); ctx.beginPath(); ctx.arc(x, cy - 46, 4, 0, 7); ctx.fill();
-    for (const [dx, dy, c] of [[-8, -9, '#E07F7F'], [6, -20, '#EFCB70'], [-3, -27, '#8CB8DE'], [10, -6, '#E8A8C4']]) { ctx.fillStyle = col(c, o); ctx.beginPath(); ctx.arc(x + dx, cy + dy, 2.4, 0, 7); ctx.fill(); }
+    const li = (o.fx && o.fx.lights) || 0, tt = (o.fx && o.fx.t) || 0;
+    [[-8, -9, '#E07F7F'], [6, -20, '#EFCB70'], [-3, -27, '#8CB8DE'], [10, -6, '#E8A8C4']].forEach(([dx, dy, c], i) => {
+      const on = li > 0 ? (Math.floor(tt / 160) + i) % 2 : 1;
+      if (li > 0 && on) { ctx.fillStyle = 'rgba(255,240,180,0.5)'; ctx.beginPath(); ctx.arc(x + dx, cy + dy, 5, 0, 7); ctx.fill(); }
+      ctx.fillStyle = li > 0 && !on ? shade(c, -0.35) : col(c, o); ctx.beginPath(); ctx.arc(x + dx, cy + dy, 2.4, 0, 7); ctx.fill();
+    });
   }
 }
 

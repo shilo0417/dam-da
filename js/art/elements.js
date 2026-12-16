@@ -1,7 +1,7 @@
 // 요소(종이 별·구슬·사탕·물고기·포스트잇)를 코드로 그립니다.
 // 구조: 모양(색 바꿈) + 질감 스킨 + 선 디테일 + 얹는 것(표정·글씨·이미지)
 import { rng, shade, mix, luminance, cut, chars, cutTitle } from '../util.js';
-import { colorHex, KINDS } from '../palette.js';
+import { colorHex, KINDS, skinOf, JAR_R_MUL } from '../palette.js';
 
 import { BASE_R } from '../config.js';
 export { BASE_R }; // '보통' 크기 반지름 (월드 단위). config.js에서 FILL에 맞춰 정해짐
@@ -111,6 +111,7 @@ function postitPath(ctx, r, s, amp) {
 
 // 모양의 바깥 경로 (질감·클립 공용)
 export function shapePath(ctx, kind, r, s, amp) {
+  if (s.skin && SKIN_PATH[s.skin]) return SKIN_PATH[s.skin](ctx, r, s, amp);
   switch (kind) {
     case 'star': starPath(ctx, s.starPts || (s.starPts = starPts(r, s, amp * 0.5))); break;
     case 'marble': blob(ctx, r * 0.92, s, amp * 0.6); break;
@@ -294,7 +295,7 @@ function paintBase(ctx, kind, r, s, base, texture, paper) {
 
 function inkOutline(ctx, kind, r, s, variant, texture) {
   if (texture !== 'line') return;
-  const s2 = { R: rng(s.seed + 'v' + variant), p1: s.p1 + variant * 0.4, p2: s.p2, p3: s.p3 + variant * 0.3 };
+  const s2 = { R: rng(s.seed + 'v' + variant), p1: s.p1 + variant * 0.4, p2: s.p2, p3: s.p3 + variant * 0.3, skin: s.skin };
   if (kind === 'star') s2.starPts = s.starPts.map(([x, y]) => [x + (s2.R() - 0.5) * 0.8, y + (s2.R() - 0.5) * 0.8]);
   shapePath(ctx, kind, r * 1.0, s2, 0.025);
   ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
@@ -530,7 +531,8 @@ function splitTwo(t) {
 function imageIn(ctx, kind, r, s, img, op, texture) {
   if (!img) return;
   ctx.save();
-  if (kind === 'candy') blob(ctx, r * 0.66, s, 0.02);
+  if (s.skin) shapePath(ctx, kind, r, s, 0.02);
+  else if (kind === 'candy') blob(ctx, r * 0.66, s, 0.02);
   else if (kind === 'fish') fishBody(ctx, r, s, 0.02); // 몸통 전체 (꼬리, 등지느러미는 원래 색)
   else shapePath(ctx, kind, r, s, 0.02);
   ctx.clip();
@@ -542,6 +544,223 @@ function imageIn(ctx, kind, r, s, img, op, texture) {
   ctx.restore();
 }
 
+
+// ---------- 마음 스킨 (0.9.19) ----------
+// 모양(물리 반지름)은 기본 모양과 같고 그림만 바뀜. shapePath가 s.skin을 보고 이 경로를 씀 → 질감(말랑/수채/크레용/손그림)도 그대로 입혀짐
+const _polyCache = new Map();
+function polyStar(n, ro, ri, rot = -Math.PI / 2, smooth = 3, dx = 0, dy = 0) {
+  const key = [n, ro, ri, rot, smooth, dx, dy].join();
+  let P = _polyCache.get(key);
+  if (!P) {
+    const pts = [];
+    for (let i = 0; i < n * 2; i++) { const a = rot + (i * Math.PI) / n, rr = i % 2 ? ri : ro; pts.push([dx + Math.cos(a) * rr, dy + Math.sin(a) * rr]); }
+    P = chaikin(pts, smooth);
+    if (_polyCache.size > 400) _polyCache.clear();
+    _polyCache.set(key, P);
+  }
+  return P;
+}
+function ptsPath(ctx, P, fresh = true) { if (fresh) ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
+function heartPath(ctx, r, cx = 0, cy = 0) {
+  ctx.moveTo(cx, cy + r * 0.62);
+  ctx.bezierCurveTo(cx - r * 0.9, cy + r * 0.05, cx - r * 0.62, cy - r * 0.72, cx, cy - r * 0.3);
+  ctx.bezierCurveTo(cx + r * 0.62, cy - r * 0.72, cx + r * 0.9, cy + r * 0.05, cx, cy + r * 0.62);
+  ctx.closePath();
+}
+const SKIN_PATH = {
+  // 물고기
+  angel(ctx, r) {
+    ctx.beginPath(); ctx.moveTo(-r * 0.78, 0);
+    ctx.quadraticCurveTo(-r * 0.45, -r * 0.5, -r * 0.05, -r * 0.98);
+    ctx.quadraticCurveTo(r * 0.2, -r * 0.45, r * 0.58, -r * 0.08);
+    ctx.lineTo(r * 0.58, r * 0.08);
+    ctx.quadraticCurveTo(r * 0.2, r * 0.45, -r * 0.05, r * 0.98);
+    ctx.quadraticCurveTo(-r * 0.45, r * 0.5, -r * 0.78, 0); ctx.closePath();
+  },
+  puffer(ctx, r) { ctx.beginPath(); ctx.ellipse(-r * 0.06, 0, r * 0.7, r * 0.66, 0, 0, 6.29); },
+  stripe(ctx, r, s, amp) { fishBody(ctx, r, s, amp); },
+  shrimp(ctx, r) {
+    // C자로 말린 몸: 머리(왼쪽 위)에서 등을 따라 오른쪽으로 돌아 꼬리(아래)까지 점점 가늘게
+    const cx = r * 0.05, cy = r * 0.02, R = r * 0.5, a0 = Math.PI * 1.05, a1 = Math.PI * 2.55, N = 24;
+    const w = t => r * (0.3 - t * 0.17);
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) { const t = i / N, a = a0 + (a1 - a0) * t, rr = R + w(t); const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    for (let i = N; i >= 0; i--) { const t = i / N, a = a0 + (a1 - a0) * t, rr = R - w(t) * 0.8; ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    ctx.closePath();
+    // 머리 (둥글게)
+    ctx.moveTo(-r * 0.28 + r * 0.34, -r * 0.1); ctx.ellipse(-r * 0.4, -r * 0.1, r * 0.34, r * 0.3, -0.3, 0, 6.29);
+  },
+  crab(ctx, r) {
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.14, r * 0.72, r * 0.46, 0, 0, 6.29);
+    for (const sx of [-1, 1]) { ctx.moveTo(sx * r * 0.78 + r * 0.22, -r * 0.42); ctx.arc(sx * r * 0.78, -r * 0.42, r * 0.22, 0, 6.29); }
+  },
+  // 사탕
+  swirl(ctx, r) { ctx.beginPath(); ctx.arc(-r * 0.04, -r * 0.14, r * 0.72, 0, 6.29); },
+  ball(ctx, r) { ctx.beginPath(); ctx.arc(-r * 0.04, -r * 0.16, r * 0.68, 0, 6.29); },
+  heart(ctx, r) { ctx.beginPath(); heartPath(ctx, r * 1.08, -r * 0.04, -r * 0.1); },
+  bear(ctx, r) {
+    ctx.beginPath();
+    const C = (x, y, rr) => { ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, 6.29); };
+    C(-r * 0.27, -r * 0.7, r * 0.15); C(r * 0.27, -r * 0.7, r * 0.15);
+    C(0, -r * 0.42, r * 0.36);
+    ctx.moveTo(r * 0.44, r * 0.2); ctx.ellipse(0, r * 0.2, r * 0.44, r * 0.48, 0, 0, 6.29);
+    C(-r * 0.44, r * 0.02, r * 0.16); C(r * 0.44, r * 0.02, r * 0.16);
+    C(-r * 0.26, r * 0.66, r * 0.19); C(r * 0.26, r * 0.66, r * 0.19);
+  },
+  eye(ctx, r) { ctx.beginPath(); ctx.arc(0, 0, r * 0.74, 0, 6.29); },
+  // 종이 별
+  sparkle(ctx, r) { ptsPath(ctx, polyStar(4, r * 0.98, r * 0.3, -Math.PI / 2, 3)); },
+  shooting(ctx, r) { ptsPath(ctx, polyStar(5, r * 0.84, r * 0.42, -Math.PI / 2, 3, -r * 0.14, -r * 0.1)); },
+  lucky(ctx, r) { ptsPath(ctx, polyStar(5, r * 0.92, r * 0.62, -Math.PI / 2, 4, 0, r * 0.04)); },
+  six(ctx, r) { ptsPath(ctx, polyStar(6, r * 0.92, r * 0.56, -Math.PI / 2, 3)); },
+};
+const FISH_TAIL_SKINS = ['angel', 'stripe', 'puffer'];
+// 몸 뒤에 먼저 그리는 것 (꼬리, 다리, 막대, 꼬리별)
+function skinUnder(ctx, sk, r, s, base, texture, paper, t) {
+  const line = texture === 'line', soft = texture === 'soft';
+  const fillC = line ? mix(paper, base, 0.55) : shade(base, -0.06);
+  const stroke = () => { if (line) { ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke(); } };
+  ctx.lineCap = 'round';
+  if (FISH_TAIL_SKINS.includes(sk)) {
+    ctx.save(); if (sk === 'puffer') { ctx.translate(r * 0.08, 0); ctx.scale(0.75, 0.75); }
+    fishTail(ctx, r, t); ctx.fillStyle = fillC; ctx.fill(); stroke(); ctx.restore();
+  }
+  if (sk === 'shrimp') {
+    // 더듬이 두 가닥 + 꼬리 부채 + 작은 다리
+    ctx.strokeStyle = line ? INK : shade(base, -0.18); ctx.lineWidth = Math.max(1, r * 0.04);
+    ctx.beginPath(); ctx.moveTo(-r * 0.62, -r * 0.22); ctx.quadraticCurveTo(-r * 1.0, -r * 0.5, -r * 0.7, -r * 0.98); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-r * 0.58, -r * 0.28); ctx.quadraticCurveTo(-r * 0.7, -r * 0.8, -r * 0.3, -r * 1.0); ctx.stroke();
+    ctx.lineWidth = Math.max(1, r * 0.05);
+    for (let i = 0; i < 4; i++) { const x = -r * 0.32 + i * r * 0.16; ctx.beginPath(); ctx.moveTo(x, r * 0.12); ctx.lineTo(x - r * 0.05, r * 0.34); ctx.stroke(); }
+    ctx.fillStyle = fillC; ctx.beginPath();
+    const tx = -r * 0.2, ty = r * 0.46;
+    ctx.moveTo(tx + r * 0.08, ty - r * 0.04); ctx.quadraticCurveTo(tx - r * 0.25, ty + r * 0.05, tx - r * 0.3, ty + r * 0.3);
+    ctx.quadraticCurveTo(tx - r * 0.05, ty + r * 0.22, tx + r * 0.12, ty + r * 0.08); ctx.closePath(); ctx.fill(); stroke();
+  }
+  if (sk === 'crab') {
+    ctx.strokeStyle = line ? INK : shade(base, -0.12); ctx.lineWidth = Math.max(1.2, r * 0.09);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const y = r * (0.12 + i * 0.16); ctx.beginPath(); ctx.moveTo(sx * r * 0.5, y); ctx.quadraticCurveTo(sx * r * 0.88, y + r * 0.02, sx * r * 0.96, y + r * 0.22); ctx.stroke();
+    }
+    // 집게 팔
+    ctx.lineWidth = Math.max(1.4, r * 0.11);
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * r * 0.42, -r * 0.08); ctx.lineTo(sx * r * 0.7, -r * 0.3); ctx.stroke(); }
+    // 눈 줄기
+    ctx.lineWidth = Math.max(1, r * 0.06); ctx.strokeStyle = line ? INK : shade(base, -0.1);
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * r * 0.18, -r * 0.2); ctx.lineTo(sx * r * 0.2, -r * 0.42); ctx.stroke(); }
+  }
+  if (['swirl', 'ball', 'heart'].includes(sk)) {
+    // 막대 (흰 종이 막대)
+    ctx.strokeStyle = line ? INK : '#F4EFE6'; ctx.lineWidth = r * (line ? 0.16 : 0.13);
+    ctx.beginPath(); ctx.moveTo(-r * 0.04, -r * 0.1); ctx.lineTo(r * 0.34, r * 0.98); ctx.stroke();
+    if (line) { ctx.strokeStyle = '#F4EFE6'; ctx.lineWidth = r * 0.1; ctx.stroke(); }
+    else if (soft) { ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = r * 0.04; ctx.beginPath(); ctx.moveTo(r * 0.04, -r * 0.05); ctx.lineTo(r * 0.42, r * 0.9); ctx.stroke(); }
+  }
+  if (sk === 'shooting') {
+    // 꼬리: 같은 색이 옅어지며 오른쪽 아래로
+    for (const [k, w, dy] of [[1, 0.2, 0], [0.75, 0.12, -0.24], [0.75, 0.12, 0.24]]) {
+      const g = ctx.createLinearGradient(-r * 0.1, -r * 0.05, r * 0.95, r * 0.75);
+      const c = mix(base, '#ffffff', 0.25);
+      g.addColorStop(0, c); g.addColorStop(1, c + '00');
+      ctx.strokeStyle = g; ctx.lineWidth = r * w; ctx.globalAlpha = 0.85 * k;
+      ctx.beginPath(); ctx.moveTo(-r * 0.05 + dy * r * 0.3, -r * 0.05 - dy * r * 0.3); ctx.lineTo(r * 0.95 + dy * r * 0.3, r * 0.75 - dy * r * 0.3); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+// 몸 위에 그리는 무늬, 눈
+function skinDetail(ctx, sk, r, s, base, texture, xeyes) {
+  const line = texture === 'line', soft = texture === 'soft';
+  const dark = shade(base, -0.16), eyeC = inkOn(base);
+  const eye = (x, y, k = 1) => {
+    if (xeyes) return xEye(ctx, x, y, r * 0.09 * k, eyeC);
+    ctx.fillStyle = eyeC; ctx.beginPath(); ctx.ellipse(x, y, r * 0.075 * k, r * 0.1 * k, -0.1, 0, 6.29); ctx.fill();
+  };
+  const clipTo = fn => { ctx.save(); SKIN_PATH[sk](ctx, r, s, 0.015); ctx.clip(); fn(); ctx.restore(); };
+  const shine = (x, y, w, hgt, a = -0.6) => { ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.beginPath(); ctx.ellipse(x, y, w, hgt, a, 0, 6.29); ctx.fill(); };
+  switch (sk) {
+    case 'angel':
+      clipTo(() => { ctx.fillStyle = line ? 'rgba(56,52,58,0.25)' : dark; ctx.globalAlpha = line ? 1 : 0.55; for (const x of [-r * 0.32, r * 0.08]) ctx.fillRect(x, -r, r * 0.14, r * 2); ctx.globalAlpha = 1; });
+      eye(-r * 0.52, -r * 0.08); break;
+    case 'puffer':
+      // 가시 (몸 둘레 짧은 삼각) + 밝은 배 + 동그란 입
+      ctx.fillStyle = line ? INK : dark;
+      for (let i = 0; i < 11; i++) { const a = -2.6 + i * 0.5, x = -r * 0.06 + Math.cos(a) * r * 0.68, y = Math.sin(a) * r * 0.64; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(0, -r * 0.05); ctx.lineTo(r * 0.12, 0); ctx.lineTo(0, r * 0.05); ctx.closePath(); ctx.fill(); ctx.restore(); }
+      clipTo(() => { ctx.fillStyle = mix(base, '#ffffff', 0.45); ctx.beginPath(); ctx.ellipse(-r * 0.06, r * 0.5, r * 0.6, r * 0.32, 0, 0, 6.29); ctx.fill(); });
+      eye(-r * 0.4, -r * 0.18, 1.25);
+      ctx.strokeStyle = eyeC; ctx.lineWidth = Math.max(1, r * 0.04); ctx.beginPath(); ctx.arc(-r * 0.66, r * 0.08, r * 0.05, 0, 6.29); ctx.stroke();
+      break;
+    case 'stripe':
+      clipTo(() => {
+        for (const x of [-r * 0.36, r * 0.16]) {
+          if (!line) { ctx.fillStyle = dark; ctx.globalAlpha = 0.5; ctx.fillRect(x - r * 0.04, -r, r * 0.26, r * 2); ctx.globalAlpha = 1; }
+          ctx.fillStyle = '#FFFFFF'; ctx.globalAlpha = 0.9; ctx.fillRect(x, -r, r * 0.17, r * 2); ctx.globalAlpha = 1;
+        }
+      });
+      eye(-r * 0.56, -r * 0.1); break;
+    case 'shrimp':
+      // 마디 줄
+      clipTo(() => {
+        ctx.strokeStyle = line ? 'rgba(56,52,58,0.45)' : dark; ctx.globalAlpha = line ? 1 : 0.6; ctx.lineWidth = Math.max(1, r * 0.045);
+        const cx = r * 0.05, cy = r * 0.02;
+        for (let i = 1; i < 6; i++) { const a = Math.PI * 1.05 + (Math.PI * 1.5) * (i / 6); ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r * 0.3, cy + Math.sin(a) * r * 0.3); ctx.lineTo(cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.9); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      });
+      eye(-r * 0.5, -r * 0.18); break;
+    case 'crab':
+      // 집게 홈 + 눈
+      ctx.fillStyle = soft || !line ? mix(base, '#ffffff', 0.0) : base;
+      for (const sx of [-1, 1]) {
+        ctx.save(); ctx.fillStyle = line ? '#FBF8F2' : shade(base, 0.12); ctx.beginPath(); ctx.moveTo(sx * r * 0.78, -r * 0.42); ctx.lineTo(sx * r * 0.98, -r * 0.62); ctx.lineTo(sx * r * 1.02, -r * 0.42); ctx.closePath(); ctx.fill(); ctx.restore();
+        ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(sx * r * 0.2, -r * 0.46, r * 0.11, 0, 6.29); ctx.fill();
+        if (xeyes) xEye(ctx, sx * r * 0.2, -r * 0.46, r * 0.06, ON_LIGHT);
+        else { ctx.fillStyle = ON_LIGHT; ctx.beginPath(); ctx.arc(sx * r * 0.21, -r * 0.45, r * 0.055, 0, 6.29); ctx.fill(); }
+      }
+      if (!line) shine(-r * 0.36, -r * 0.04, r * 0.14, r * 0.07);
+      break;
+    case 'swirl':
+      clipTo(() => {
+        ctx.strokeStyle = '#FFFFFF'; ctx.globalAlpha = 0.7; ctx.lineWidth = r * 0.1; ctx.lineCap = 'round';
+        ctx.beginPath(); for (let i = 0; i <= 60; i++) { const a = i * 0.21, rr = r * 0.03 + i * r * 0.0115; const x = -r * 0.04 + Math.cos(a) * rr, y = -r * 0.14 + Math.sin(a) * rr; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+        ctx.globalAlpha = 1;
+      });
+      break;
+    case 'ball':
+      clipTo(() => {
+        ctx.strokeStyle = '#FFFFFF'; ctx.globalAlpha = 0.6; ctx.lineWidth = r * 0.1;
+        for (const k of [-0.3, 0.08, 0.46]) { ctx.beginPath(); ctx.ellipse(-r * 0.04, -r * 0.16 + k * r, r * 0.82, r * 0.22, 0, 0, Math.PI); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      });
+      shine(-r * 0.28, -r * 0.42, r * 0.13, r * 0.08); break;
+    case 'heart':
+      ctx.strokeStyle = '#FFFFFF'; ctx.globalAlpha = 0.55; ctx.lineWidth = r * 0.07; ctx.beginPath(); heartPath(ctx, r * 0.72, -r * 0.04, -r * 0.08); ctx.stroke(); ctx.globalAlpha = 1;
+      shine(-r * 0.36, -r * 0.4, r * 0.11, r * 0.07); break;
+    case 'bear':
+      // 반투명 젤리 느낌: 밝은 배 + 주둥이 + 눈
+      clipTo(() => { ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.ellipse(0, r * 0.25, r * 0.26, r * 0.3, 0, 0, 6.29); ctx.fill(); });
+      ctx.fillStyle = mix(base, '#ffffff', 0.35); ctx.beginPath(); ctx.ellipse(0, -r * 0.3, r * 0.15, r * 0.11, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = eyeC; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * r * 0.14, -r * 0.5, r * 0.045, r * 0.06, 0, 0, 6.29); ctx.fill(); }
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.35, r * 0.05, r * 0.035, 0, 0, 6.29); ctx.fill();
+      shine(-r * 0.22, -r * 0.62, r * 0.07, r * 0.045); break;
+    case 'eye':
+      clipTo(() => {
+        ctx.fillStyle = '#FFFFFF'; ctx.globalAlpha = 0.5;
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, a, a + 0.32); ctx.closePath(); ctx.fill(); }
+        ctx.globalAlpha = 1;
+      });
+      shine(-r * 0.34, -r * 0.4, r * 0.16, r * 0.09); break;
+    case 'lucky':
+      // 접힌 종이별: 가운데에서 오목한 곳으로 접힌 결
+      ctx.strokeStyle = line ? 'rgba(56,52,58,0.35)' : dark; ctx.globalAlpha = line ? 1 : 0.4; ctx.lineWidth = Math.max(0.8, r * 0.035); ctx.lineCap = 'round';
+      for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i + 0.5) * (Math.PI * 2 / 5); ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.26, r * 0.04 + Math.sin(a) * r * 0.26); ctx.lineTo(Math.cos(a) * r * 0.55, r * 0.04 + Math.sin(a) * r * 0.55); ctx.stroke(); }
+      ctx.globalAlpha = 1; break;
+    case 'sparkle': if (!line) shine(-r * 0.08, -r * 0.4, r * 0.06, r * 0.14, 0); break;
+  }
+}
+// 표정을 올리는 스킨 (생물은 자기 눈이 있어서 빼고, 물고기 스킨도 빼고)
+const FACE_SKINS = ['swirl', 'ball', 'heart', 'eye', 'sparkle', 'shooting', 'lucky', 'six'];
+
 // ---------- 하나의 요소를 원점 중심으로 그리기 ----------
 // opt: { texture, face, font, paper, img (HTMLImage|null), variant, t(애니메이션 시간), locked, unwrapped }
 export function drawElement(ctx, el, kind, r, opt) {
@@ -552,6 +771,8 @@ export function drawElement(ctx, el, kind, r, opt) {
   const base = colorHex(el.color);
   const paper = opt.paper || '#FBF8F2';
   if (kind === 'star') s.starPts = starPts(r, s, 0.03);
+  const sk = skinOf(el, kind);
+  if (sk) return drawSkinned(ctx, el, kind, sk, r, s, base, texture, paper, opt);
 
   ctx.save();
   if (opt.flip) ctx.scale(-1, 1);
@@ -580,11 +801,32 @@ export function drawElement(ctx, el, kind, r, opt) {
   if (opt.text !== false) textOn(ctx, el, kind, r, base, opt.font || "'Gowun Dodum'", opt.locked, opt.flip ? -1 : 1, opt.label);
 }
 
+function drawSkinned(ctx, el, kind, sk, r, s, base, texture, paper, opt) {
+  s.skin = sk;
+  ctx.save();
+  if (opt.flip) ctx.scale(-1, 1);
+  skinUnder(ctx, sk, r, s, base, texture, paper, opt.t || 0);
+  paintBase(ctx, kind, r, s, base, texture, paper);
+  imageIn(ctx, kind, r, s, opt.img, opt.imgOp ?? 0.6, texture);
+  skinDetail(ctx, sk, r, s, base, texture, opt.xeyes);
+  inkOutline(ctx, kind, r, s, opt.variant || 0, texture);
+  if (opt.face && FACE_SKINS.includes(sk) && !opt.noFace) {
+    // 롤리팝은 사탕 머리(위쪽) 가운데에, 별똥별은 별 가운데에
+    ctx.save(); if (['swirl', 'ball', 'heart'].includes(sk)) ctx.translate(-r * 0.04, -r * 0.12); else if (sk === 'shooting') ctx.translate(-r * 0.14, -r * 0.08);
+    face(ctx, sk === 'shooting' ? r * 0.8 : r, seedObj(el.id + 'face'), 'star', texture, base, el.faceType); ctx.restore();
+  }
+  ctx.restore();
+  if (opt.text !== false) textOn(ctx, el, kind, r, base, opt.font || "'Gowun Dodum'", opt.locked, opt.flip ? -1 : 1, opt.label);
+}
+
+// 수족관처럼 마음을 작게 담는 병: 병 번호 → 배율 (store.normSpace가 채움)
+export const JAR_RK = new Map();
+export function setJarRk(jarId, skin) { const k = JAR_R_MUL[skin]; if (k) JAR_RK.set(jarId, k); else JAR_RK.delete(jarId); }
 // 요소가 차지하는 반지름 (그림 기준)
 export function elementRadius(el, scale = 1) {
   const SZ = { s: 0.78, m: 1, l: 1.28 };
   const f = typeof el.size === 'number' ? el.size : SZ[el.size] || 1;
-  return BASE_R * f * scale;
+  return BASE_R * f * scale * (JAR_RK.get(el.jarId) || 1);
 }
 // 그림 상자의 반쪽 크기 (꼬리·포장 끝 포함)
 export function spriteExtent(kind) { return kind === 'candy' ? 1.18 : kind === 'fish' ? 1.15 : kind === 'postit' ? 1.05 : 1.05; }

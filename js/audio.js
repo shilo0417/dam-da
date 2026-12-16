@@ -116,4 +116,6 @@ export function grab() { if (!store.state.settings.sound || !budget()) return; s
 export function chime() {
   [880, 1108, 1318].forEach((f, i) => tone({ f, dur: 0.35, vol: 0.14, delay: i * 0.07 }));
 }
+// 종탑 종: 맑은 종소리 두 번 (0.9.19)
+export function bell() { [[1046, 0], [1318, 0.02], [784, 0.32], [988, 0.34]].forEach(([f, d]) => tone({ f, dur: 0.9, vol: 0.12, delay: d })); }
 export function tick() { tone({ f: 1800, type: 'sine', dur: 0.03, vol: 0.08 }); }

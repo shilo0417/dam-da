@@ -1,24 +1,24 @@
 // 선행 담기: + 버튼 → 모양 고르기 → 제목/내용 쓰기. 빈 요소 채우기와 수정도 여기서.
 import { h, $, ymd, chars, uid, prettyDate, titleLen, cutTitle } from '../util.js';
 import { store, YEAR, addElement, fillElement, updateElement, deleteElement } from '../store.js';
-import { KINDS, KIND_ORDER, PALETTE, colorHex, displayKind, RANDOM_COLOR, randomColor, RANDOM_BG } from '../palette.js';
+import { KINDS, KIND_ORDER, PALETTE, colorHex, displayKind, RANDOM_COLOR, randomColor, RANDOM_BG, kindsFor, SKINS } from '../palette.js';
 import { sheet, toast, confirmBox, icon, pushLayer, pickDate, segmented } from './kit.js';
 import { drawElement, FACE_TYPES, starOutline } from '../art/elements.js';
 import { fontFamily, paperColor } from '../art/sprites.js';
 import { home } from './home.js';
-import { unlock } from '../ach.js';
+import { unlock, has } from '../ach.js';
 import { tutorialEvent } from './tutorial.js';
 import * as sfx from '../audio.js';
 import { haptic } from '../haptic.js';
 
 const BODY_MAX = 300;
 
-export function kindIcon(kind, color, size = 56, texture) {
+export function kindIcon(kind, color, size = 56, texture, skin) {
   const c = h('canvas', { class: 'kind-ico', width: size * 2, height: size * 2, style: { width: size + 'px', height: size + 'px' } });
   const ctx = c.getContext('2d');
   ctx.translate(size, size); ctx.scale(2, 2);
   const sp = store.space(home.year);
-  drawElement(ctx, { id: 'icon-' + kind, color, title: '', body: '', size: 'm' }, kind, size * 0.36, { texture: texture || sp.texture, face: sp.face && kind !== 'postit', font: fontFamily(), paper: paperColor(), text: false });
+  drawElement(ctx, { id: 'icon-' + kind, color, title: '', body: '', size: 'm', kind, skin }, kind, size * 0.36, { texture: texture || sp.texture, face: sp.face && kind !== 'postit', font: fontFamily(), paper: paperColor(), text: false });
   return c;
 }
 
@@ -42,7 +42,7 @@ export function emptyStarIcon(size = 84, color) {
 export function openAdd() {
   if (store.isReadOnlyYear(home.year)) { toast('지난해 공간은 보기만 할 수 있어요'); return; }
   const sp = store.space(home.year);
-  const kinds = KIND_ORDER.filter(k => KINDS[k].modes.includes(sp.mode));
+  const kinds = kindsFor(sp.mode);
   const empties = store.elementsOf(home.year).filter(e => e.empty);
   const fab = $('#fab').getBoundingClientRect();
   const wrap = h('div', { class: 'picker' });
@@ -83,8 +83,21 @@ function pickEmpty() {
   tutorialEvent('emptyPick');
 }
 
-export function openFill(el) { openForm({ kind: el.kind, fillId: el.id, color: el.color, size: el.size, faceType: el.faceType }); }
-export function openEditRecord(el) { openForm({ kind: el.kind, editId: el.id, color: el.color, size: el.size, title: el.title, body: el.body, date: el.date, faceType: el.faceType }); }
+export function openFill(el) { openForm({ kind: el.kind, fillId: el.id, color: el.color, size: el.size, faceType: el.faceType, skin: el.skin }); }
+export function openEditRecord(el) { openForm({ kind: el.kind, editId: el.id, color: el.color, size: el.size, title: el.title, body: el.body, date: el.date, faceType: el.faceType, skin: el.skin }); }
+
+// 마음 스킨 고르기 줄: 이 모양의 스킨이 열렸을 때만 (기본 모양 + 스킨들). 열리기 전엔 null
+export function skinPicker(kind, cur, color, onPick) {
+  const d = SKINS[kind]; if (!d || !has(d.ach)) return null;
+  const row = h('div', { class: 'kinds skin-row', role: 'radiogroup', 'aria-label': '스킨' });
+  const draw = v => {
+    row.innerHTML = '';
+    for (const [id, name] of [['', '기본'], ...d.list]) row.append(h('button', { class: 'kind-btn skin-btn' + ((v || '') === id ? ' on' : ''), role: 'radio', 'aria-checked': String((v || '') === id), 'aria-label': name, onclick: () => { onPick(id || undefined); draw(id); } },
+      kindIcon(kind, color, 30, null, id || undefined), h('span', {}, name)));
+  };
+  draw(cur);
+  return row;
+}
 
 export async function deleteRecord(el) {
   const ok = await confirmBox('이 마음을 지울까요? 지우면 되돌릴 수 없어요.', { ok: '지우기', danger: true });
@@ -121,6 +134,7 @@ export function openForm(o) {
     kind: o.kind, color: o.color || (draft && draft.color) || sp.lastColor || 'butter', size: o.size || 'm',
     title: o.title ?? (draft ? draft.title : ''), body: o.body ?? (draft ? draft.body : ''), date: o.date || ymd(),
     faceType: o.faceType || (draft && draft.faceType) || 'auto',
+    skin: o.skin || (draft && draft.skin) || (!o.editId && !o.fillId && sp.lastSkin && sp.lastSkin[o.kind]) || undefined,
   };
   // 색 '랜덤'이면 미리 하나 뽑아 두고 미리보기에도 그 색으로 (보이는 색 그대로 담김). 랜덤을 다시 누르면 다시 뽑음
   let rolled = randomColor();
@@ -132,7 +146,7 @@ export function openForm(o) {
     const k = displayKind(data.kind, sp.mode);
     const c = h('canvas', { width: 220, height: 220, style: { width: '110px', height: '110px' } });
     const ctx = c.getContext('2d'); ctx.translate(110, 110); ctx.scale(2, 2);
-    drawElement(ctx, { id: o.editId || o.fillId || 'preview', color: realColor(), title: data.title, body: data.body, size: 'm', kind: k, faceType: data.faceType }, k, 36, { texture: sp.texture, face: sp.face, label: sp.label, font: fontFamily(), paper: paperColor() });
+    drawElement(ctx, { id: o.editId || o.fillId || 'preview', color: realColor(), title: data.title, body: data.body, size: 'm', kind: k, faceType: data.faceType, skin: data.skin }, k, 36, { texture: sp.texture, face: sp.face, label: sp.label, font: fontFamily(), paper: paperColor() });
     preview.append(c);
   };
   const colors = h('div', { class: 'palette', role: 'radiogroup', 'aria-label': '색' });
@@ -140,7 +154,15 @@ export function openForm(o) {
     colors.innerHTML = '';
     const isR = data.color === RANDOM_COLOR;
     colors.append(h('button', { class: 'swatch rand' + (isR ? ' on' : ''), style: { '--c': RANDOM_BG }, 'aria-label': '랜덤', title: '랜덤', role: 'radio', 'aria-checked': String(isR), onclick: () => { if (isR) rolled = randomColor(rolled); data.color = RANDOM_COLOR; drawColors(); drawPrev(); saveDraft(); } }));
-    for (const p of PALETTE) colors.append(h('button', { class: 'swatch' + (p.id === data.color ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, role: 'radio', 'aria-checked': String(p.id === data.color), onclick: () => { data.color = p.id; drawColors(); drawPrev(); saveDraft(); } }));
+    for (const p of PALETTE) colors.append(h('button', { class: 'swatch' + (p.id === data.color ? ' on' : ''), style: { '--c': p.hex }, 'aria-label': p.name, role: 'radio', 'aria-checked': String(p.id === data.color), onclick: () => { data.color = p.id; drawColors(); drawPrev(); drawSkins(); saveDraft(); } }));
+  };
+  // 스킨 (열린 경우에만, 색 바로 아래)
+  const skinBox = h('div', { class: 'form-row skin-form-row' });
+  const drawSkins = () => {
+    skinBox.innerHTML = '';
+    const pk = skinPicker(displayKind(o.kind, sp.mode), data.skin, realColor(), v => { data.skin = v; drawPrev(); saveDraft(); });
+    skinBox.hidden = !pk || isFill;
+    if (pk) skinBox.append(h('label', { class: 'lbl' }, '스킨'), pk);
   };
   // 표정: 기본은 랜덤(마음마다 정해진 표정), 골라도 됨. 표정을 끈 공간·표정이 없는 모양(포스트잇·물고기)은 숨김
   const showFace = sp.face && !['postit', 'fish'].includes(displayKind(o.kind, sp.mode));
@@ -180,12 +202,13 @@ export function openForm(o) {
     err.textContent = '';
     drawPrev(); saveDraft();
   };
-  const saveDraft = () => { if (!isFill && !isEdit) { st.draft = { kind: data.kind, color: data.color, title: data.title, body: data.body, faceType: data.faceType }; store.save(); } };
+  const saveDraft = () => { if (!isFill && !isEdit) { st.draft = { kind: data.kind, color: data.color, title: data.title, body: data.body, faceType: data.faceType, skin: data.skin }; store.save(); } };
   titleIn.addEventListener('input', upd); bodyIn.addEventListener('input', upd);
   const submit = h('button', { class: 'btn primary wide', onclick: () => doSave() }, isEdit ? '고치기' : '담기');
   const body = h('div', { class: 'form' },
     preview,
     isFill ? null : h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '색'), colors),
+    skinBox,
     faces && !isFill ? h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '표정'), faces) : null,
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '제목', titleCount), titleIn, titleNote),
     h('div', { class: 'form-row' }, h('label', { class: 'lbl' }, '내용', bodyCount), bodyIn),
@@ -193,7 +216,7 @@ export function openForm(o) {
     h('p', { class: 'muted small' }, '제목과 내용 중 하나만 써도 돼요.'),
     // 오류 문구는 늘 보이는 아래 '담기' 버튼 바로 위에 (전에는 창 맨 아래라 화면 밖에 떠서 반응이 없어 보였음)
     h('div', { class: 'form-foot' }, err, submit));
-  drawColors(); upd();
+  drawColors(); drawSkins(); upd();
   const layer = sheet(body, { title: isEdit ? '마음 고치기' : isFill ? '빈자리 채우기' : KINDS[o.kind].name + '에 담기', cls: 'form-sheet' });
   tutorialEvent('form');
   if (o.from) flyIn(o.from, preview);
@@ -205,11 +228,11 @@ export function openForm(o) {
       submit.classList.remove('shake'); void submit.offsetWidth; submit.classList.add('shake');
       titleIn.scrollIntoView({ block: 'center', behavior: 'smooth' }); titleIn.focus({ preventScroll: true }); return;
     }
-    if (isEdit) { updateElement(o.editId, { title: data.title.trim(), body: data.body.trim(), date: data.date, color: realColor(), faceType: data.faceType === 'auto' ? undefined : data.faceType }); toast('고쳤어요'); }
+    if (isEdit) { updateElement(o.editId, { title: data.title.trim(), body: data.body.trim(), date: data.date, color: realColor(), faceType: data.faceType === 'auto' ? undefined : data.faceType, skin: data.skin }); toast('고쳤어요'); }
     else if (isFill) { fillElement(o.fillId, data); unlock('fill'); toast('빈자리를 채웠어요'); }
     else {
-      sp.lastColor = data.color;
-      addElement({ kind: data.kind, color: realColor(), title: data.title.trim(), body: data.body, date: data.date, faceType: data.faceType }, home.year);
+      sp.lastColor = data.color; sp.lastSkin = { ...(sp.lastSkin || {}), [data.kind]: data.skin || null };
+      addElement({ kind: data.kind, color: realColor(), title: data.title.trim(), body: data.body, date: data.date, faceType: data.faceType, skin: data.skin }, home.year);
       st.draft = null; store.save();
       sfx.stick(); haptic('drop');
     }

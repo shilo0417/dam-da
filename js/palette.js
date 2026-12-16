@@ -4,12 +4,12 @@ export const PALETTE = [
   { id: 'peach', hex: '#FAB88E', name: '복숭아' },
   { id: 'pink', hex: '#FDA2B2', name: '분홍' },
   { id: 'coral', hex: '#F7848E', name: '산호' },
-  { id: 'lilac', hex: '#BCA6E6', name: '라일락' },
+  { id: 'lilac', hex: '#BEA2F5', name: '라일락' },
   { id: 'sky', hex: '#8CC3F8', name: '하늘' },
-  { id: 'blue', hex: '#86A9E8', name: '파랑' },
-  { id: 'mint', hex: '#95D3BD', name: '민트' },
-  { id: 'leaf', hex: '#94D080', name: '잎' },
-  { id: 'sand', hex: '#DEC087', name: '모래' },
+  { id: 'blue', hex: '#7AA6F4', name: '파랑' },
+  { id: 'mint', hex: '#81E7C3', name: '민트' },
+  { id: 'leaf', hex: '#95DE7C', name: '잎' },
+  { id: 'sand', hex: '#EAC47B', name: '모래' },
   { id: 'cloud', hex: '#D6D1C6', name: '구름' },
   { id: 'night', hex: '#4B4F6B', name: '밤' },
 ];
@@ -45,17 +45,41 @@ export function boardStick(kind) {
   return { pin: 0.55 };
 }
 
+// secret: 숨은 도전과제로 열리는 것. 열리기 전에는 고르는 줄에 아예 안 보임 (0.9.19)
 export const JAR_SKINS = {
   mason: { name: '메이슨 자', lid: 'mason' },
   cork: { name: '코르크 편지병', lid: 'cork' },
   bowl: { name: '어항', lid: null },
+  aquarium: { name: '수족관', lid: null, locked: 'fishmarket', secret: true },
+  gacha: { name: '캔디 뽑기 기계', lid: 'gacha', locked: 'sweet', secret: true },
 };
 export const BOARD_SKINS = {
   cork: { name: '코르크 보드' },
   white: { name: '화이트보드' },
   chalk: { name: '초록 칠판' },
   grid: { name: '모눈 노트', locked: 'editor' },
+  space: { name: '우주', locked: 'starnight', secret: true },
 };
+// 수족관은 가로로 길고 40개까지: 마음을 조금 작게 (넓이 기준 40개가 들어가게)
+export const JAR_CAP_MUL = { aquarium: 2 };
+export const JAR_R_MUL = { aquarium: 0.72 };
+
+// 마음 스킨 (0.9.19): 모양마다 숨은 도전과제로 열림. 열린 스킨이 있으면 담기/꾸미기에서 색 바로 아래에 '스킨' 줄이 나옴
+export const SKINS = {
+  fish: { ach: 'fishmarket', list: [['angel', '엔젤피시'], ['puffer', '복어'], ['stripe', '줄무늬 물고기'], ['shrimp', '새우'], ['crab', '꽃게']] },
+  candy: { ach: 'sweet', list: [['swirl', '소용돌이 롤리팝'], ['ball', '동글 롤리팝'], ['heart', '하트 롤리팝'], ['bear', '곰 젤리'], ['eye', '눈깔사탕']] },
+  star: { ach: 'genesis', list: [['sparkle', '반짝 별'], ['shooting', '별똥별'], ['lucky', '통통 종이별'], ['six', '여섯 뿔 별']] },
+};
+// 이 마음의 스킨 (없거나 모양과 안 맞으면 null)
+export function skinOf(el, kind) {
+  const k = kind || el.kind, d = SKINS[k];
+  return d && el.skin && d.list.some(([id]) => id === el.skin) ? el.skin : null;
+}
+// 보드판에도 물고기를 담을 수 있게 됨 (수산시장 이후). ach.js에서 켬
+export const UNLOCKS = { boardFish: false };
+export function kindsFor(mode) {
+  return KIND_ORDER.filter(k => KINDS[k].modes.includes(mode) || (mode === 'board' && k === 'fish' && UNLOCKS.boardFish));
+}
 export const TEXTURES = {
   soft: { name: '말랑' },
   smooth: { name: '매끈' },

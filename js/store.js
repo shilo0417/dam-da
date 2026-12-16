@@ -2,6 +2,8 @@
 // 2단계에서 서버(Supabase)를 붙일 때는 이 파일의 save/load와 actions만 서버 호출로 바꾸면 되도록 나눠 두었습니다.
 import { kv } from './db.js';
 import { uid, ymd, debounce, givenName } from './util.js';
+import { setJarRk } from './art/elements.js';
+import { JAR_CAP_MUL } from './palette.js';
 
 const KEY = 'state-v1';
 const listeners = new Set();
@@ -37,6 +39,7 @@ export function normSpace(sp) {
   a.kind = sp.mode === 'board' ? 'board' : 'jar';
   a.skin = a.kind === 'board' ? sp.boardSkin : sp.jarSkin;
   a.board = sp.board;
+  for (const j of sp.jars) setJarRk(j.id, j.kind === 'jar' ? j.skin : null);
   return sp;
 }
 // 보고 있는 칸 바꾸기
@@ -178,12 +181,13 @@ export const BOARD_CAPACITY = FILL;
 // 보드판은 방이 열린 뒤(크기 조절을 쓸 수 있게 된 뒤) 판 넓이만큼 늘어남: 기본 판의 2배 넓이면 40개 (5개 단위로 내림, 최소 FILL) (0.9.8)
 // 넓이는 art/containers.js의 boardRect와 같은 셈 (W=360, H=600: 판 가로 (W-28)×w, 세로 H×h-84)
 export function containerCap(j) {
+  if (j && j.kind === 'jar') return FILL * (JAR_CAP_MUL[j.skin] || 1); // 수족관은 40개
   if (!j || j.kind !== 'board' || !(store.state.room && store.state.room.unlocked)) return FILL;
   const b = j.board || {}, ratio = ((600 * (b.h || 1) - 84) * (b.w || 1)) / (600 - 84);
   return Math.max(FILL, Math.floor(FILL * ratio / 5) * 5);
 }
 export function capacityOf(sp) {
-  if (sp.mode !== 'board') return JAR_CAPACITY[sp.jarSkin] || FILL;
+  if (sp.mode !== 'board') return FILL * (JAR_CAP_MUL[sp.jarSkin] || 1);
   return containerCap(sp.jars.find(j => j.id === sp.activeJar) || sp.jars[sp.jars.length - 1]);
 }
 
@@ -200,7 +204,7 @@ export function fullCounts() {
   for (const y of Object.keys(store.state.years)) {
     const year = +y, sp = store.space(year), cap = FILL;
     // 큰 보드판은 FILL개마다 하나씩 '가득'으로 셈 (판을 키워 한 판에 모아도 방이 똑같이 넓어지게)
-    for (const j of sp.jars) { const n = jarReal(j.id, year); if (j.kind === 'board') board += Math.floor(n / cap); else if (n >= cap) jar++; }
+    for (const j of sp.jars) { const n = jarReal(j.id, year); if (j.kind === 'board') board += Math.floor(n / cap); else jar += JAR_CAP_MUL[j.skin] ? Math.floor(n / cap) : n >= cap ? 1 : 0; }
   }
   return { jar, board };
 }
@@ -249,6 +253,7 @@ export function addElement(data, year = YEAR()) {
     date: data.date || ymd(), createdAt: Date.now(), year, jarId: jar.id, empty: !!data.empty,
   };
   if (data.faceType && data.faceType !== 'auto') el.faceType = data.faceType;
+  if (data.skin) el.skin = data.skin;
   store.state.elements[el.id] = el;
   selectContainer(store.space(year), jar.id);
   touch(year); store.emit('elements');
