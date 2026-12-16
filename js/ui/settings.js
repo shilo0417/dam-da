@@ -19,6 +19,7 @@ import { demoMembers } from '../demo.js';
 import { imgStore } from '../db.js';
 import { VERSION } from '../version.js';
 import { DEVICE_WORD } from '../device.js';
+import { drawThumb } from '../art/thumb.js';
 import { canHaptic, haptic } from '../haptic.js';
 
 function item(ic, label, right, onclick, sub) {
@@ -76,6 +77,7 @@ export function openSettings() {
         item('sun', '시즌 효과', season ? toggle(s.season, v => { setSetting('season', v); applyLook(); if (v) unlock('season'); }) : h('span', { class: 'muted small' }, '지금은 없음'), null, season ? `지금: ${SEASON_NAMES[season]}` : '봄, 가을, 겨울에 나타나요')),
       section('내 공간',
         item('lock', '공개 범위', h('span', { class: 'muted small' }, privacyText(s.privacy, store.space().mode).name), () => openPrivacy()),
+        item('people', '전체 목록에 보일 모습', h('span', { class: 'muted small' }, (SHOWS.find(x => x[0] === (st.room.show || 'recent')) || SHOWS[0])[1]), () => openShow(), '모임 전체 목록에서 내 자리에 보이는 그림이에요'),
         item('image', '내 이미지함', h('span', { class: 'muted small' }, `${st.images.length}/30`), () => openImages()),
         item('trophy', '도전과제', h('span', { class: 'muted small' }, `${Object.keys(st.ach).length}/${Object.keys(ACH).length}`), () => openAch())),
       section('내 정보',
@@ -164,6 +166,39 @@ function openFonts() {
   render();
   body.append(sample, h('div', { class: 'set-sec' }, h('h2', {}, '글씨체'), list));
   page('글씨체', body);
+}
+
+// 전체 목록에서 내 자리에 보일 모습 (0.9.17): 방 정보(room.show, room.showJar)에 저장해서 모임 사람들에게도 같이 감
+const SHOWS = [
+  ['recent', '최근 병', '가장 최근에 마음을 담은 유리병(보드판)이 보여요'],
+  ['pick', '대표 병', '내가 고른 유리병(보드판) 하나가 늘 보여요'],
+  ['home', '내 집', '내 집(건물과 방 안)이 작게 보여요. 방이 2단계로 넓어지면 고를 수 있어요'],
+];
+function openShow() {
+  const R = store.state.room;
+  const body = h('div', { class: 'privacy' });
+  const render = () => {
+    body.innerHTML = '';
+    body.append(h('p', { class: 'muted' }, '모임 전체 목록에서 내 자리에 무엇을 보여 줄지 골라요. 마음이 얼마나 보이는지는 공개 범위를 따라요.'));
+    for (const [k, name, desc] of SHOWS) {
+      const locked = k === 'home' && !(R.unlocked && (R.tier || 1) >= 2);
+      body.append(h('button', { class: 'priv-opt' + ((R.show || 'recent') === k ? ' on' : '') + (locked ? ' locked' : ''), onclick: () => {
+        if (locked) { toast('가득 찬 병이 2개가 되어 방이 넓어지면 고를 수 있어요'); return; }
+        R.show = k; if (k === 'pick' && !R.showJar) R.showJar = store.space().activeJar; store.save(); render();
+      } }, h('div', {}, h('b', {}, name, locked ? ' 🔒' : ''), h('small', {}, desc)), h('span', { class: 'radio' })));
+    }
+    if ((R.show || 'recent') === 'pick') {
+      const sp = store.space(), list = h('div', { class: 'show-jars' });
+      sp.jars.forEach((j, i) => {
+        const c = h('canvas', { class: 'show-jar-c' });
+        list.append(h('button', { class: 'show-jar' + (R.showJar === j.id ? ' on' : ''), onclick: () => { R.showJar = j.id; store.save(); render(); } }, c, h('span', {}, j.kind === 'board' ? `${i + 1}번째 (보드판)` : `${i + 1}번째 병`)));
+        requestAnimationFrame(() => drawThumb(c, sp, store.elementsOf(YEAR()), { jarId: j.id, dark: store.state.settings.theme === 'dark' }));
+      });
+      body.append(h('div', { class: 'set-sec' }, h('h2', {}, '대표로 보일 병'), list));
+    }
+  };
+  render();
+  page('전체 목록에 보일 모습', body);
 }
 
 function openPrivacy() {

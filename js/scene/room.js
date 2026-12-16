@@ -8,6 +8,7 @@ import { uid, clamp } from '../util.js';
 import * as sfx from '../audio.js';
 import { haptic } from '../haptic.js';
 import { currentSeason } from './season.js';
+import { drawBuilding, bldGeom, PITCH } from '../art/building.js';
 import { skyPhase } from '../theme.js';
 import { rng } from '../util.js';
 const ZOOM_MAX = 2.6; // 방 확대 최대 배율
@@ -46,6 +47,7 @@ export class RoomScene {
     this.running = false;
     this._onDown = e => this.down(e); this._onMove = e => this.move(e); this._onUp = e => this.up(e);
     this.cv.addEventListener('pointerdown', this._onDown);
+    this.cv.addEventListener('wheel', e => this.wheel(e), { passive: false });
     window.addEventListener('pointermove', this._onMove);
     window.addEventListener('pointerup', this._onUp);
     window.addEventListener('pointercancel', this._onUp);
@@ -176,8 +178,9 @@ export class RoomScene {
     if (grown) { this.cv.width = cw; this.cv.height = ch; this.cv.style.width = cw / dpr + 'px'; this.cv.style.height = ch / dpr + 'px'; }
     // 세로를 방 높이에 맞추고, 1단 방이 가로에 다 들어오도록
     const prev = this.scale;
+    const wasBld = this.hasBld && this._bf && this.zoom && this.zoom <= this._bf.z * 1.03; // 건물 단계였으면 크기가 바뀌어도 건물 단계 그대로
     this.base = Math.min(r.height / (ROOM_H - 30), r.width / (ROOM_W1 + 10));
-    this.zoom = clamp(this.zoom || 1, this.zoomMin(), ZOOM_MAX);
+    this.zoom = wasBld ? this.zoomMin() : !this.zoom && this.wide ? this.homeZ() : clamp(this.zoom || 1, this.zoomMin(), ZOOM_MAX); // 넓은 화면은 방이 위아래에 닿는 크기가 기본
     this.scale = this.base * this.zoom;
     this.clampPan();
     // 편집 창을 끄는 동안엔 크기가 매 프레임 바뀜: 그림 캐시는 끝난 뒤 한 번만 새로 (매번 비우면 다시 그리느라 깜빡임)
@@ -187,21 +190,61 @@ export class RoomScene {
     // 캔버스를 새로 만들었으면 지워졌으므로 바로 다시 그림 (아니면 다음 프레임에 그림: 한 프레임에 두 번 그리지 않게)
     if (grown || !this.running) { try { this.draw(performance.now()); } catch (e) { /* 준비 전 */ } }
   }
+  // 내 집(건물)은 방이 2단계로 넓어진 뒤부터 (0.9.17)
+  get hasBld() { return (this.room.tier || 1) >= 2; }
+  // 건물 단계 축소: 2단계 방(가로 1.5배)이 화면 가로에 꼭 맞는 정도까지. 3단계도 같은 배율이라 옆으로 밀어 봄.
+  // 지붕과 꼭대기 장식까지 세로로 다 들어오게 조금 더 줄일 수 있음 (가로가 넓은 패드는 더 많이).
+  // half: 건물 반 폭. 이 배율에서 보이는 넓이보다 넉넉히 넓게 → 건물 양 끝은 화면에 안 나옴
+  bldFit() {
+    const key = [this.w, this.h, this.base, this.RW, PITCH, this.wide, (this.room.bld || {}).top].join('|');
+    if (this._bf && this._bf.key === key) return this._bf;
+    const top = (this.room.bld || {}).top;
+    // 넓은 화면(패드, 펼친 폴드, PC): 가장 넓은 3단계 방이 가로에 꽉 차는 배율에서 시작, 건물 전체가 세로로 들어오게 (12-16 작업자)
+    let z = Math.min(1, (this.w / (ROOM_W1 * (this.wide ? 2 : 1.5) + 10)) / this.base), half = 0;
+    for (let i = 0; i < 8; i++) {
+      const s = this.base * z, vw = this.w / s, vh = this.h / s;
+      half = Math.max(this.RW / 2, vw / 2) + 60;
+      const need = (ROOM_H + 16) - bldGeom(this.RW, half, top).topY + 14;
+      if (vh >= need - 0.5) break;
+      z *= vh / need;
+    }
+    const s = this.base * z; half = Math.max(this.RW / 2, this.w / s / 2) + 60;
+    return (this._bf = { key, z, half });
+  }
+  // 걸리는 단계: 폰은 1배(처음 방 화면). 넓은 화면은 방(천장~바닥)이 화면 위아래에 꼭 닿는 크기 (12-16 작업자)
+  // 넓은 화면에서 그 크기가 가장 작게 줄인 것과 거의 같으면 걸림 없음
+  stopZ() {
+    if (!this.wide) return this.hasBld ? 1 : null;
+    const z = (this.h / (ROOM_H + 6 - CEIL_Y)) / this.base;
+    return !this.hasBld || z > this.bldFit().z * 1.05 ? z : null;
+  }
+  // 넓은 화면의 기본 크기: 방(천장~바닥)이 화면 위아래에 꼭 닿는 크기. 방이 넓어지는 단계와 상관없이 같음 (12-16 작업자)
+  homeZ() { return this.wide ? (this.h / (ROOM_H + 6 - CEIL_Y)) / this.base : 1; }
+  // 넓은 화면(패드, 펼친 폴드, PC): 창의 짧은 쪽이 600 이상. 폰은 360~430이라 편집 창으로 방 칸이 납작해져도 그대로 폰
+  get wide() { return Math.min(window.innerWidth, window.innerHeight) >= 600; }
   // 두 손가락 확대·축소: 처음 방 크기(1배)보다 작게는 넓어진 방 전체가 한눈에 들어올 때까지만
   zoomMin() {
     if (!this.base) return 1;
-    const all = Math.min(this.h / (ROOM_H - 30), this.w / ((this.RW || ROOM_W1) + 10));
+    if (this.wide) return this.hasBld ? Math.min(this.bldFit().z, this.homeZ()) : this.homeZ(); // 넓은 화면 1단계 방은 더 줄이지 않음
+    if (this.hasBld) return this.bldFit().z;
+    const all = Math.min(this.h / (ROOM_H - 30 - CEIL_Y + 8), // 천장까지 다 보이게 (0.9.16)
+      this.w / ((this.RW || ROOM_W1) + 10));
     return Math.min(1, all / this.base);
   }
-  // 세로 위치: 보통은 바닥을 아래에 붙임. 화면이 방 상자보다 높으면(축소, 키 큰 폰) 상자를 가운데쯤(살짝 아래)에 (0.9.15)
+  // 보이는 맨 위: 건물이면 꼭대기 장식, 아니면 천장
+  topLimit() { return this.hasBld ? bldGeom(this.RW, this.bldFit().half, (this.room.bld || {}).top).topY - 6 : CEIL_Y; }
+  // 지금 건물 단계(가장 작게 줄인 상태)인지
+  get atBld() { return this.hasBld && this.zoom <= this.zoomMin() * 1.03; }
+  // 세로 위치: 보통은 바닥을 아래에 붙임. 화면이 방(건물)보다 높으면 가운데쯤에 (0.9.15, 0.9.17)
   baseOy() {
-    const vh = this.h / this.scale, boxH = ROOM_H - CEIL_Y;
-    return Math.max((ROOM_H - 30) - vh + 10, CEIL_Y - (vh - boxH) * 0.55);
+    const vh = this.h / this.scale, top = this.topLimit(), boxH = ROOM_H + 16 - top;
+    return Math.max(this.wide ? ROOM_H + 6 - vh : (ROOM_H - 30) - vh + 10, top - (vh - boxH) * (this.hasBld ? 0.5 : 0.55)); // 넓은 화면은 바닥 아래 끝까지 보이게
   }
   clampPan() {
     // 세로: 바닥은 아래에 붙여 두고, 확대했을 때만 위로 올려 볼 수 있게
     const b = this.baseOy();
-    this.panY = (this.zoom || 1) <= 1.001 ? 0 : clamp(this.panY || 0, Math.min(0, 6 - b), 0);
+    // 넓은 화면에서 건물이 있으면 1배 이하에서도 위아래로 밀어 지붕을 봄
+    this.panY = (this.zoom || 1) <= 1.001 && !(this.hasBld && this.wide) ? 0 : clamp(this.panY || 0, Math.min(0, (this.hasBld ? this.topLimit() : CEIL_Y - 8) - b), 0);
     const vw = this.w / this.scale, RW = this.RW;
     if (RW <= vw) this.panX = -(vw - RW) / 2; else this.panX = clamp(this.panX, -10, RW - vw + 10);
   }
@@ -479,7 +522,7 @@ export class RoomScene {
   }
 
   bg() {
-    const RW = this.RW, key = [this.room.wall, this.room.floor, RW, this.w, this.h, this.panX.toFixed(1), this.scale.toFixed(4), this.oy().toFixed(1)].join('|');
+    const RW = this.RW, bk = this.hasBld ? JSON.stringify([this.room.bld || 0, this.bldFit().half, PITCH, skyPhase(), store.state.settings.theme, this.season]) : '', key = [this.room.wall, this.room.floor, RW, bk, this.w, this.h, this.panX.toFixed(1), this.scale.toFixed(4), this.oy().toFixed(1)].join('|');
     if (this.bgCache && this.bgCache.key === key) return this.bgCache.c;
     const c = this.bgCache && this.bgCache.c || document.createElement('canvas');
     if (c.width !== this.cv.width || c.height !== this.cv.height) { c.width = this.cv.width; c.height = this.cv.height; }
@@ -487,6 +530,7 @@ export class RoomScene {
     // 캔버스 전체를 먼저 비움 (방 상자 밖은 앱 바탕이 보이게, 0.9.15)
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
     x.setTransform(this.scale * this.dpr, 0, 0, this.scale * this.dpr, -this.panX * this.scale * this.dpr, -this.oy() * this.scale * this.dpr);
+    if (this.hasBld) drawBuilding(x, RW, this.bldFit().half, this.room, { dark: store.state.settings.theme === 'dark', night: skyPhase() === 'night', season: this.season });
     roomBoxUnder(x, this.room, RW);
     x.save(); roomBoxClip(x, RW); drawRoomBg(x, this.room, RW); x.restore();
     this.bgCache = { key, c };
@@ -623,7 +667,11 @@ export class RoomScene {
     if (this.ptrs && this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pinch && this.ptrs.size >= 2) {
       const [a, b] = this.pinchPts(), r = this.cv.getBoundingClientRect(), P = this.pinch;
-      const z = clamp(P.z0 * Math.hypot(b.x - a.x, b.y - a.y) / P.d0, this.zoomMin() * 0.94, ZOOM_MAX * 1.06);
+      const raw = P.z0 * Math.hypot(b.x - a.x, b.y - a.y) / P.d0;
+      const S = this.stopZ(), z = clamp(this.hasBld && S ? this.detent(raw, P.z0, S) : raw, this.zoomMin() * 0.94, ZOOM_MAX * 1.06);
+      const held = this.hasBld && S && z === S && raw !== S;
+      if (held && !P.held) haptic('tick');
+      P.held = held;
       this.zoom = z; this.scale = this.base * z;
       const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
       // 두 손가락 가운데의 그 자리가 손가락을 따라오게
@@ -658,7 +706,10 @@ export class RoomScene {
       if (this.ptrs.size < 2) {
         this.pinch = null;
         // 범위를 살짝 넘겨 놓았으면 스르르 제자리로
-        const z = clamp(this.zoom, this.zoomMin(), ZOOM_MAX);
+        let z = clamp(this.zoom, this.zoomMin(), ZOOM_MAX);
+        // 건물이 있으면 1배(처음 방)와 건물 사이 어중간한 크기로 남지 않게 가까운 쪽으로 (0.9.17)
+        const zm = this.zoomMin(), S = this.stopZ();
+        if (this.hasBld && S && z > zm + 1e-3 && z < S - 1e-3) z = (z - zm) < (S - zm) * 0.5 ? zm : S;
         if (z !== this.zoom) this.animZoom(z);
       }
       return;
@@ -689,6 +740,23 @@ export class RoomScene {
     }
   }
 
+  // PC 마우스 휠: 굴리면 위아래(넓은 방은 옆으로도), Ctrl+휠(노트북 터치패드 두 손가락 확대)은 확대/축소 (0.9.17)
+  wheel(e) {
+    if (this.reveal < 1) return;
+    e.preventDefault();
+    if (e.ctrlKey) {
+      this.zoom = clamp(this.zoom * Math.exp(-e.deltaY * 0.004), this.zoomMin(), ZOOM_MAX); this.scale = this.base * this.zoom; this.clampPan();
+      clearTimeout(this._wt); this._wt = setTimeout(() => { const zm = this.zoomMin(), z = this.zoom, S = this.stopZ(); if (this.hasBld && S && z > zm + 1e-3 && z < S - 1e-3) this.animZoom((z - zm) < (S - zm) * 0.5 ? zm : S); }, 220);
+      return;
+    }
+    this.panY = (this.panY || 0) + e.deltaY / this.scale; this.panX += e.deltaX / this.scale; this.clampPan();
+  }
+  // 1배(처음 방 크기)에 걸리는 느낌: 지나가려면 손가락을 조금 더 움직여야 함 (0.9.17)
+  detent(raw, z0, S = 1) {
+    const G = 0.14, r = raw / S;
+    if (z0 >= S * 0.999) return S * (r >= 1 ? r : r > 1 - G ? 1 : r / (1 - G));
+    return S * (r <= 1 ? r : r < 1 + G ? 1 : r / (1 + G));
+  }
   animZoom(to) {
     const from = this.zoom, t0 = performance.now(), r = this.cv.getBoundingClientRect();
     const cx = this.w / 2, cy = this.h / 2, wx = cx / this.scale + this.panX, wy = cy / this.scale + this.oy();

@@ -879,3 +879,10 @@ body.update-on .home .notice { opacity: 0; pointer-events: none; transition: opa
 .album-count { text-align: center; font-size: 14px; opacity: .65; }
 .album-page .page-body { display: flex; flex-direction: column; }
 .album-page .album-view { flex: 1; }
+
+/* 0.9.17 전체 목록에 보일 모습: 대표 병 고르기 */
+.show-jars { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.show-jar { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 16px; background: var(--card); border: 2px solid transparent; font-size: .86em; color: var(--ink2); }
+.show-jar.on { border-color: var(--ink); color: var(--ink); }
+.show-jar-c { width: 64px; height: 90px; }
+.priv-opt.locked { opacity: .55; }

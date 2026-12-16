@@ -1,0 +1,232 @@
+// 내 집(교회 건물) (0.9.17): 방이 2단계로 넓어지면 축소했을 때 방 위로 지붕과 박공(지붕 아래 세모 벽)이 보임.
+// - 건물 양옆 끝은 화면에 나오지 않게 넉넉히 넓게 (끝없이 이어지는 느낌). 지붕은 30도, 위아래 선이 평행한 판
+// - 기본은 하양에서 명암만 다르게. 3단계에서 벽면/지붕/창문/장식을 고를 수 있음 (room.bld)
+// 말랑 규칙: 선 없이 면, 아래에 같은 색을 조금 어둡게 한 면을 살짝 아래로
+import { shade, mix, rng } from '../util.js';
+import { ROOM_H, CEIL_Y } from './furniture.js';
+
+export let PITCH = 20; // 12-16 작업자: 30 → 20
+let TAN = Math.tan(PITCH * Math.PI / 180), COS = Math.cos(PITCH * Math.PI / 180);
+// 시안/점검용: 지붕 각도 바꾸기
+export function setPitch(d) { PITCH = d; TAN = Math.tan(d * Math.PI / 180); COS = Math.cos(d * Math.PI / 180); }
+export const SLAB = 20;         // 지붕 판 두께 (판에 수직)
+export const EAVE_Y = CEIL_Y - 16; // 건물 끝에서 지붕 아래 선 높이
+// 꼭대기 장식: 2.6배로 그리고 지붕 뒤에서 솟게 (12-16 작업자: 2배 크게, 지붕 뒤로)
+export const TOP_S = 2.6;
+const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 60, belfry: 78, spire: 84, star: 50, tree: 56 };
+const topH = kind => (TOP_UNITS[kind] || 56) * TOP_S + 8;
+
+export const BLD_WALLS = [
+  { id: 'white', name: '하양', c: '#F6F4F0' },
+  { id: 'board', name: '세로 판자', c: '#F3F1EC', tex: 'vboard' },
+  { id: 'cream', name: '크림', c: '#F3EBDD' },
+  { id: 'gray', name: '연회색', c: '#E7E6E2' },
+  { id: 'wood', name: '나무 판자', c: '#DEC9AC', tex: 'hboard' },
+  { id: 'stone', name: '돌벽', c: '#E2DDD4', tex: 'stone' },
+];
+export const BLD_ROOFS = [
+  { id: 'white', name: '하양', c: '#E9E6E1' },
+  { id: 'gray', name: '연회색', c: '#D3D2CF' },
+  { id: 'slate', name: '푸른 슬레이트', c: '#AEB6C3' },
+  { id: 'charcoal', name: '짙은 회색', c: '#77777C' },
+  { id: 'clay', name: '붉은 기와', c: '#C99582' },
+  { id: 'teal', name: '청록', c: '#7FA9A6' },
+  { id: 'wood', name: '나무', c: '#BBA389' },
+];
+export const BLD_WINS = [
+  { id: 'round', name: '둥근 창' },
+  { id: 'arch', name: '아치 창' },
+  { id: 'arch2', name: '아치 창 둘' },
+  { id: 'square', name: '네모 창' },
+  { id: 'bell', name: '종 창' },
+  { id: 'none', name: '없음' },
+];
+export const BLD_TOPS = [
+  { id: 'cross', name: '십자가' },
+  { id: 'crossBall', name: '공 십자가' },
+  { id: 'woodCross', name: '나무 십자가' },
+  { id: 'belfry', name: '종탑' },
+  { id: 'spire', name: '뾰족탑' },
+  { id: 'star', name: '별' },
+  { id: 'tree', name: '트리' },
+];
+export const BLD_DEFAULT = { wall: 'white', roof: 'white', win: 'round', top: 'cross' };
+export const bldOf = room => ({ ...BLD_DEFAULT, ...((room && room.bld) || {}) });
+const find = (list, id) => list.find(x => x.id === id) || list[0];
+
+// 건물 모양 숫자: half = 방 가운데에서 건물 끝까지 (화면에 끝이 안 나오게 부른 쪽에서 넉넉히)
+export function bldGeom(RW, half, top = 'cross') {
+  const cx = RW / 2, apexY = EAVE_Y - half * TAN;
+  const k = SLAB / COS;               // 판 두께를 세로로 잰 값
+  return { cx, half, apexY, k, innerApex: apexY + k, topY: apexY + k * 0.6 - topH(top) };
+}
+// 지붕 위 선(바깥) y
+const roofY = (g, x) => g.apexY + Math.abs(x - g.cx) * TAN;
+
+const NIGHT = '#2B2935';
+function col(c, o) { return o.dark ? mix(c, NIGHT, 0.5) : c; }
+
+export function drawBuilding(ctx, RW, half, room, o = {}) {
+  const b = bldOf(room), W = find(BLD_WALLS, b.wall), Rf = find(BLD_ROOFS, b.roof);
+  const g = bldGeom(RW, half, b.top), { cx } = g;
+  const wc = col(W.c, o), rc = col(Rf.c, o);
+  const L = cx - half - 200, R = cx + half + 200, yb = ROOM_H + 14;
+  // 벽 (박공 포함): 지붕 아래 선 밑 전부
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(L, roofY(g, L) + g.k); ctx.lineTo(cx, g.innerApex); ctx.lineTo(R, roofY(g, R) + g.k); ctx.lineTo(R, yb); ctx.lineTo(L, yb); ctx.closePath();
+  ctx.fillStyle = wc; ctx.fill(); ctx.clip();
+  wallTex(ctx, W, wc, L, g.innerApex, R - L, yb - g.innerApex);
+  // 지붕 아래 그늘 (벽에 살짝)
+  ctx.strokeStyle = 'rgba(56,52,58,0.06)'; ctx.lineWidth = 10; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(L, roofY(g, L) + g.k + 4); ctx.lineTo(cx, g.innerApex + 4); ctx.lineTo(R, roofY(g, R) + g.k + 4); ctx.stroke();
+  // 아래 기초
+  ctx.fillStyle = shade(wc, -0.07); ctx.fillRect(L, ROOM_H + 2, R - L, 14);
+  ctx.restore();
+  // 박공 창
+  const gh = CEIL_Y - g.innerApex;
+  // 지붕과 방 사이(박공)를 넉넉히 채우는 크기: 박공 높이의 약 2/3 (12-16 작업자: 창이 너무 작음)
+  const WH = { round: 62, arch: 66, arch2: 62, square: 58, bell: 62 };
+  if (b.win !== 'none' && gh > 40) gableWindow(ctx, b.win, cx, CEIL_Y - gh * 0.44, Math.min(2.6, gh * 0.66 / (WH[b.win] || 62)), wc, o);
+  // 꼭대기 장식 (지붕 판보다 먼저: 지붕 뒤에서 솟은 모습)
+  ctx.save(); ctx.translate(cx, g.apexY + g.k * 0.6); ctx.scale(TOP_S, TOP_S); topper(ctx, b.top, 0, 0, rc, wc, o); ctx.restore();
+  // 지붕 판: 가운데 선을 두께만큼 굵게 그어서 위아래 선이 평행 (꼭대기는 둥글게)
+  const mid = d => [[L, roofY(g, L) + g.k / 2 + d], [cx, g.apexY + g.k / 2 + d], [R, roofY(g, R) + g.k / 2 + d]];
+  const stroke = (pts, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); };
+  stroke(mid(4), SLAB, shade(rc, -0.13));
+  stroke(mid(0), SLAB, rc);
+  stroke(mid(-SLAB * 0.3), SLAB * 0.18, 'rgba(255,255,255,0.16)'); // 위쪽 아주 연한 빛
+  // 계절: 지붕 위 눈
+  if (o.season === 'winter') snowRoof(ctx, g, L, R);
+  // 꼭대기 장식
+  return g;
+}
+
+function wallTex(ctx, W, c, x, y, w, h) {
+  if (W.tex === 'vboard') { ctx.fillStyle = shade(c, -0.035); for (let xx = Math.floor(x / 18) * 18; xx < x + w; xx += 18) ctx.fillRect(xx, y, 2, h); }
+  if (W.tex === 'hboard') { ctx.fillStyle = shade(c, -0.05); for (let yy = ROOM_H; yy > y; yy -= 16) ctx.fillRect(x, yy, w, 2); }
+  if (W.tex === 'stone') {
+    const R = rng('bld-stone');
+    for (let r = 0, yy = ROOM_H; yy > y - 30; yy -= 24, r++) for (let xx = x - (r % 2) * 22; xx < x + w; xx += 40 + R() * 10) {
+      ctx.fillStyle = shade(c, (R() - 0.5) * 0.07); ctx.beginPath(); ctx.roundRect(xx + 2, yy - 22, 36 + R() * 8, 20, 7); ctx.fill();
+    }
+  }
+}
+
+function glass(o) { return o.night ? '#F2DC9C' : o.dark ? '#5B6273' : '#CFDBE3'; }
+function gableWindow(ctx, kind, x, y, s, wc, o) {
+  const trim = shade(wc, wc === '#F6F4F0' ? -0.05 : 0.05), under = shade(trim, -0.12), gl = glass(o);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  const arch = (ax, ay, w, h) => { ctx.beginPath(); ctx.moveTo(ax - w / 2, ay + h / 2); ctx.lineTo(ax - w / 2, ay - h / 2 + w / 2); ctx.arc(ax, ay - h / 2 + w / 2, w / 2, Math.PI, 0); ctx.lineTo(ax + w / 2, ay + h / 2); ctx.closePath(); };
+  const framed = (shape, bars) => {
+    ctx.fillStyle = under; ctx.save(); ctx.translate(0, 3); shape(7); ctx.fill(); ctx.restore();
+    ctx.fillStyle = trim; shape(7); ctx.fill();
+    ctx.fillStyle = gl; shape(0); ctx.fill();
+    ctx.fillStyle = trim; bars && bars();
+  };
+  if (kind === 'round') framed(p => { ctx.beginPath(); ctx.arc(0, 0, 24 + p, 0, 7); }, () => { ctx.fillRect(-2, -24, 4, 48); ctx.fillRect(-24, -2, 48, 4); });
+  else if (kind === 'arch') framed(p => arch(0, 4, 26 + p * 2, 52 + p * 2), () => { ctx.fillRect(-1.5, -20, 3, 50); ctx.fillRect(-13, 6, 26, 3); });
+  else if (kind === 'arch2') for (const ax of [-17, 17]) framed(p => arch(ax, 6, 22 + p * 2, 48 + p * 2), () => { ctx.fillRect(ax - 1.5, -16, 3, 46); ctx.fillRect(ax - 11, 8, 22, 3); });
+  else if (kind === 'square') framed(p => { ctx.beginPath(); ctx.roundRect(-20 - p, -22 - p, 40 + p * 2, 44 + p * 2, 4 + p * 0.5); }, () => { ctx.fillRect(-1.5, -22, 3, 44); ctx.fillRect(-20, -1.5, 40, 3); });
+  else if (kind === 'bell') {
+    framed(p => arch(0, 4, 34 + p * 2, 54 + p * 2), null);
+    ctx.fillStyle = o.dark ? '#3A3846' : shade(wc, -0.22); arch(0, 4, 34, 54); ctx.fill();
+    bellShape(ctx, 0, -8, 1, '#B89A62');
+  }
+  ctx.restore();
+}
+function bellShape(ctx, x, y, s, c) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = shade(c, -0.25); ctx.fillRect(-1, -12, 2, 8);
+  const p = dy => { ctx.beginPath(); ctx.moveTo(-11, 12 + dy); ctx.quadraticCurveTo(-10, -6 + dy, 0, -6 + dy); ctx.quadraticCurveTo(10, -6 + dy, 11, 12 + dy); ctx.closePath(); };
+  ctx.fillStyle = shade(c, -0.15); p(2); ctx.fill(); ctx.fillStyle = c; p(0); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 13, 3, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+function snowRoof(ctx, g, L, R) {
+  const Rn = rng('bld-snow');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  const n = 60;
+  for (let i = 0; i <= n; i++) { const x = L + (R - L) * i / n; ctx.lineTo(x, roofY(g, x) - 5 - Rn() * 4 - (Math.abs(x - g.cx) < 20 ? 2 : 0)); }
+  for (let i = n; i >= 0; i--) { const x = L + (R - L) * i / n; ctx.lineTo(x, roofY(g, x) + 3); }
+  ctx.closePath(); ctx.fill();
+}
+
+// 꼭대기 장식: (x, y)가 지붕 꼭대기
+function topper(ctx, kind, x, y, rc, wc, o) {
+  const dark = shade(rc, -0.3), metal = col('#A79E92', o);
+  const rr = (c, ...rs) => { ctx.fillStyle = shade(c, -0.14); ctx.beginPath(); for (const [a, b, w, h, r] of rs) ctx.roundRect(a, b + 2.5, w, h, r); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); for (const [a, b, w, h, r] of rs) ctx.roundRect(a, b, w, h, r); ctx.fill(); };
+  const cross = (cx, cy, s, c) => rr(c, [cx - 3.2 * s, cy - 40 * s, 6.4 * s, 40 * s, 3 * s], [cx - 12 * s, cy - 30 * s, 24 * s, 6.4 * s, 3 * s]);
+  if (kind === 'cross') { rr(dark, [x - 4, y - 14, 8, 16, 3]); cross(x, y - 12, 1, metal); }
+  else if (kind === 'crossBall') { rr(dark, [x - 3, y - 12, 6, 14, 3]); ctx.fillStyle = shade(metal, -0.14); ctx.beginPath(); ctx.arc(x, y - 16 + 2, 7, 0, 7); ctx.fill(); ctx.fillStyle = metal; ctx.beginPath(); ctx.arc(x, y - 16, 7, 0, 7); ctx.fill(); cross(x, y - 21, 1, metal); }
+  else if (kind === 'woodCross') { rr(col('#D8D0C2', o), [x - 9, y - 16, 18, 18, 4]); cross(x, y - 14, 1.15, col('#B65E50', o)); }
+  else if (kind === 'belfry') {
+    const c = shade(wc, -0.02);
+    rr(c, [x - 15, y - 34, 4, 34, 2], [x + 11, y - 34, 4, 34, 2]);
+    bellShape(ctx, x, y - 20, 0.7, col('#B89A62', o));
+    ctx.fillStyle = shade(rc, -0.13); ctx.beginPath(); ctx.moveTo(x - 22, y - 30); ctx.quadraticCurveTo(x - 12, y - 46, x, y - 60); ctx.quadraticCurveTo(x + 12, y - 46, x + 22, y - 30); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = rc; ctx.beginPath(); ctx.moveTo(x - 22, y - 33); ctx.quadraticCurveTo(x - 12, y - 49, x, y - 63); ctx.quadraticCurveTo(x + 12, y - 49, x + 22, y - 33); ctx.closePath(); ctx.fill();
+    rr(dark, [x - 1.5, y - 76, 3, 14, 1.5], [x - 5, y - 72, 10, 3, 1.5]);
+  } else if (kind === 'spire') {
+    const c = shade(wc, -0.03);
+    rr(c, [x - 15, y - 40, 30, 42, 3]);
+    ctx.fillStyle = col('#5E5A63', o); ctx.beginPath(); ctx.moveTo(x - 6, y - 14); ctx.lineTo(x - 6, y - 26); ctx.arc(x, y - 26, 6, Math.PI, 0); ctx.lineTo(x + 6, y - 14); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shade(rc, -0.13); ctx.beginPath(); ctx.moveTo(x - 19, y - 38); ctx.lineTo(x, y - 80); ctx.lineTo(x + 19, y - 38); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = rc; ctx.beginPath(); ctx.moveTo(x - 19, y - 41); ctx.lineTo(x, y - 82); ctx.lineTo(x + 19, y - 41); ctx.closePath(); ctx.fill();
+    cross(x, y - 80, 0.45, metal);
+  } else if (kind === 'star') {
+    const cy = y - 30, r1 = 18, r2 = 8, c = col('#EFCB70', o);
+    const path = dy => { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? r2 : r1; ctx.lineTo(x + Math.cos(a) * r, cy + dy + Math.sin(a) * r); } ctx.closePath(); };
+    rr(dark, [x - 3, y - 14, 6, 16, 3]);
+    ctx.fillStyle = shade(c, -0.14); path(2.5); ctx.fill(); ctx.fillStyle = c; path(0); ctx.fill();
+  } else if (kind === 'tree') {
+    const cy = y - 6;
+    ctx.fillStyle = col('#9C7B5E', o); ctx.fillRect(x - 3, cy - 6, 6, 8);
+    for (const [w, hh, yy] of [[36, 20, -4], [28, 18, -17], [18, 16, -28]]) {
+      ctx.fillStyle = col('#5E8E6D', o); ctx.beginPath(); ctx.moveTo(x - w / 2, cy + yy + 2.5); ctx.lineTo(x, cy + yy - hh + 2.5); ctx.lineTo(x + w / 2, cy + yy + 2.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = col('#76A585', o); ctx.beginPath(); ctx.moveTo(x - w / 2, cy + yy); ctx.lineTo(x, cy + yy - hh); ctx.lineTo(x + w / 2, cy + yy); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = col('#EFCB70', o); ctx.beginPath(); ctx.arc(x, cy - 46, 4, 0, 7); ctx.fill();
+    for (const [dx, dy, c] of [[-8, -9, '#E07F7F'], [6, -20, '#EFCB70'], [-3, -27, '#8CB8DE'], [10, -6, '#E8A8C4']]) { ctx.fillStyle = col(c, o); ctx.beginPath(); ctx.arc(x + dx, cy + dy, 2.4, 0, 7); ctx.fill(); }
+  }
+}
+
+// 고르기 칸에 쓰는 작은 미리보기 (그 부분만)
+export function bldPreview(part, id, room, size = 52) {
+  const c = document.createElement('canvas'); c.width = c.height = size * 2; c.className = 'fur-prev';
+  const x = c.getContext('2d'); const b = { ...bldOf(room), [part]: id };
+  const W = find(BLD_WALLS, b.wall), Rf = find(BLD_ROOFS, b.roof);
+  x.scale(size * 2 / 120, size * 2 / 120);
+  if (part === 'wall') { x.fillStyle = W.c; x.beginPath(); x.roundRect(12, 12, 96, 96, 18); x.fill(); x.save(); x.clip(); wallTex(x, W, W.c, 12, 12, 96, 96); x.restore(); x.fillStyle = shade(W.c, -0.13); x.fillRect(12, 104, 96, 4); }
+  else if (part === 'roof') { x.lineJoin = 'round'; x.lineWidth = 18; x.strokeStyle = shade(Rf.c, -0.13); x.beginPath(); x.moveTo(6, 96); x.lineTo(60, 64); x.lineTo(114, 96); x.stroke(); x.strokeStyle = Rf.c; x.beginPath(); x.moveTo(6, 92); x.lineTo(60, 60); x.lineTo(114, 92); x.stroke(); }
+  else if (part === 'win') { x.fillStyle = W.c; x.beginPath(); x.roundRect(10, 10, 100, 100, 18); x.fill(); if (id !== 'none') gableWindow(x, id, 60, 62, 1.15, W.c, {}); else { x.fillStyle = shade(W.c, -0.2); x.font = '22px sans-serif'; x.textAlign = 'center'; x.fillText('—', 60, 68); } }
+  else if (part === 'top') { x.save(); x.translate(0, 8); x.lineJoin = 'round'; x.lineWidth = 12; x.strokeStyle = Rf.c; x.beginPath(); x.moveTo(20, 118); x.lineTo(60, 96); x.lineTo(100, 118); x.stroke(); topper(x, id, 60, 96, Rf.c, W.c, {}); x.restore(); }
+  return c;
+}
+
+// 전체 목록 미니어처: 건물 겉모습만 (방 자리에 문과 창). 눌러 들어가야 방이 보임 (12-16 작업자)
+export function drawFacade(ctx, RW, room, o = {}) {
+  const b = bldOf(room), W = find(BLD_WALLS, b.wall), wc = col(W.c, o);
+  const x0 = -12, x1 = RW + 12, w = x1 - x0, cx = RW / 2;
+  ctx.fillStyle = wc; ctx.fillRect(x0 - 2, CEIL_Y - 30, w + 4, ROOM_H - CEIL_Y + 30);
+  ctx.save(); ctx.beginPath(); ctx.rect(x0 - 2, CEIL_Y - 30, w + 4, ROOM_H - CEIL_Y + 30); ctx.clip(); wallTex(ctx, W, wc, x0 - 2, CEIL_Y - 30, w + 4, ROOM_H - CEIL_Y + 30); ctx.restore();
+  ctx.fillStyle = shade(wc, -0.07); ctx.fillRect(x0 - 2, ROOM_H + 2, w + 4, 14);
+  // 문 (아치, 나무)
+  const dw = 120, dh = 210, dy = ROOM_H + 2, door = col('#B48A64', o), trim = shade(wc, -0.06);
+  const arch = (ax, top, ww, hh) => { ctx.beginPath(); ctx.moveTo(ax - ww / 2, top + hh); ctx.lineTo(ax - ww / 2, top + ww / 2); ctx.arc(ax, top + ww / 2, ww / 2, Math.PI, 0); ctx.lineTo(ax + ww / 2, top + hh); ctx.closePath(); };
+  ctx.fillStyle = trim; arch(cx, dy - dh - 14, dw + 28, dh + 14); ctx.fill();
+  ctx.fillStyle = shade(door, -0.14); arch(cx, dy - dh + 4, dw, dh - 4); ctx.fill();
+  ctx.fillStyle = door; arch(cx, dy - dh, dw, dh - 4); ctx.fill();
+  ctx.fillStyle = shade(door, -0.12); ctx.fillRect(cx - 2, dy - dh + dw / 2, 4, dh - dw / 2);
+  ctx.fillStyle = shade(door, -0.35); ctx.beginPath(); ctx.arc(cx - 14, dy - dh * 0.42, 5, 0, 7); ctx.arc(cx + 14, dy - dh * 0.42, 5, 0, 7); ctx.fill();
+  // 양옆 아치 창 (방 넓이만큼 몇 개)
+  const n = Math.max(1, Math.round((RW - 200) / 220)), gl = glass(o);
+  for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
+    const x = cx + side * (dw / 2 + 70 + i * ((RW / 2 - dw / 2 - 90) / n) + 40);
+    ctx.fillStyle = shade(trim, -0.1); arch(x, 120 + 4, 76, 190); ctx.fill();
+    ctx.fillStyle = trim; arch(x, 120, 76, 190); ctx.fill();
+    ctx.fillStyle = gl; arch(x, 132, 56, 166); ctx.fill();
+    ctx.fillStyle = trim; ctx.fillRect(x - 2.5, 140, 5, 158); ctx.fillRect(x - 28, 220, 56, 5);
+  }
+}

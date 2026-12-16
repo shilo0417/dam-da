@@ -10,7 +10,7 @@ let CUR_IMGS = []; // 앨범 사진들 (대표 사진이 맨 앞, 그리는 동�
 export const ROOM_H = 600, FLOOR_Y = 540, ROOM_W1 = 380;
 // 방 상자 (0.9.15): 천장(CEIL_Y)부터 바닥 아래(ROOM_H)까지, 양옆은 방 폭보다 조금 넓게.
 // 화면이 방보다 크면(축소, 키 큰 폰, 넓은 화면) 벽이 끝없이 이어지지 않고 상자 밖은 앱 바탕이 보임 = 미니어처 방
-export const CEIL_Y = -20;
+export const CEIL_Y = -110; // 0.9.17: 조금 더 높게 (긴 창을 맨 위(y 40)에 걸어도 위 끝 -58과 넉넉히 떨어지게)
 export function roomBox(RW) { return { x: -12, y: CEIL_Y, w: RW + 24, h: ROOM_H - CEIL_Y, r: 22 }; }
 
 let LINE = false, INK = '#38343a', SEED = 1;

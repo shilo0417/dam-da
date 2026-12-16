@@ -5,6 +5,7 @@ import { demoMembers, member } from '../demo.js';
 import { page, sheet, toast, icon, pushLayer, backGuard } from './kit.js';
 import * as together from '../together.js';
 import { drawThumb } from '../art/thumb.js';
+import { drawHomeThumb } from '../art/homethumb.js';
 import { SpaceScene } from '../scene/space.js';
 import { openZoom } from './zoom.js';
 import { unlock } from '../ach.js';
@@ -19,7 +20,7 @@ import { albumPhotos, FURNITURE } from '../art/furniture.js';
 
 function meAsMember(year) {
   const st = store.state;
-  return { id: 'me', name: st.me.name, nick: st.me.nick, privacy: 'all', space: store.space(year), elements: store.elementsOf(year), me: true };
+  return { id: 'me', name: st.me.name, nick: st.me.nick, privacy: 'all', space: store.space(year), elements: store.elementsOf(year), room: st.room, me: true };
 }
 
 // 서버 모임: 실제 모임 사람들 (공개 범위만큼만 서버가 보내 줌, together.js). 체험(시험용): 데모 회원
@@ -56,7 +57,10 @@ export function openCommunity(year = YEAR()) {
     }
     requestAnimationFrame(() => body.querySelectorAll('canvas[data-mid]').forEach(c => {
       const m = list.find(x => x.id === c.dataset.mid); if (!m) return;
-      drawThumb(c, m.space, m.elements, { privacy: m.me ? 'all' : m.privacy, dark: st.settings.theme === 'dark' });
+      // 무엇을 보여 줄지는 그 사람이 정함 (설정 '전체 목록에 보일 모습', 방 정보에 같이 저장, 0.9.17)
+      const rm = m.room, show = rm && rm.show, priv = m.me ? 'all' : m.privacy, dark = st.settings.theme === 'dark';
+      if (show === 'home' && rm.unlocked && (rm.tier || 1) >= 2 && priv !== 'private') { c.classList.add('home-thumb'); drawHomeThumb(c, rm, m.space, m.elements, { privacy: priv, dark, year }); }
+      else drawThumb(c, m.space, m.elements, { privacy: priv, dark, jarId: show === 'pick' && rm.showJar && m.space.jars && m.space.jars.some(j => j.id === rm.showJar) ? rm.showJar : null });
     }));
   };
   render();
@@ -115,8 +119,8 @@ export function openVisit(m, year = YEAR(), ownPast = false) {
     ownPast ? h('span') : h('button', { class: 'fab fab-chat', 'aria-label': m.nick + '에게 메시지', onclick: () => openChat(m) }, icon('chat')),
     h('button', { class: 'bar-btn', onclick: () => closeAllLayers() }, icon('home'), h('span', {}, '내 공간')));
   const note = ownPast ? h('div', { class: 'visit-note' }, `${year}년 공간, 보기만 할 수 있어요`)
-    : m.privacy === 'shape' ? h('div', { class: 'visit-note' }, '마음만 공개된 공간이에요. 내용은 잠겨 있어요')
-      : m.privacy === 'jar' ? h('div', { class: 'visit-note' }, m.space.mode === 'board' ? '보드판만 공개된 공간이에요' : '병만 공개된 공간이에요') : null;
+    : m.privacy === 'shape' ? h('div', { class: 'visit-note' }, '마음까지만 공개된 공간이에요. 내용은 잠겨 있어요')
+      : m.privacy === 'jar' ? h('div', { class: 'visit-note' }, '유리병/보드판만 공개된 공간이에요') : null;
   const body = h('div', { class: 'visit' }, stage, note, bar);
   let scene, roomSc = null;
   // 방까지 연 사람은 방부터 보여 줌 (병을 누르면 그 병으로, 왼쪽 위 '방'으로 돌아옴)

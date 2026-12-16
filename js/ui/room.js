@@ -1,5 +1,6 @@
 // 내 방: 병을 가득 채우면 열리는 공간. 병·보드판과 가구를 놓고 꾸밈
 import { h, $ } from '../util.js';
+import { BLD_WALLS, BLD_ROOFS, BLD_WINS, BLD_TOPS, bldOf, bldPreview } from '../art/building.js';
 import { store, fullCount, fullCounts, ROOM_TIERS, capacityOf, YEAR, selectContainer, FILL } from '../store.js';
 import { TEXTURES } from '../palette.js';
 import { trackTexture } from './edit.js';
@@ -183,7 +184,7 @@ const ROOM_TOUR = [
 export function onTier(tier) {
   unlock(tier >= 3 ? 'room3' : 'room2');
   if (room.scene) { room.scene.clampPan(); room.scene.bgCache = null; }
-  toast('방이 넓어졌어요! 옆으로 밀어서 둘러보세요');
+  toast(tier >= 3 ? '방이 가장 넓어졌어요! 가장 작게 줄인 뒤 편집을 누르면 건물도 꾸밀 수 있어요' : '방이 넓어졌어요! 두 손가락으로 줄여 보면 우리 집이 보여요');
   updateHead();
 }
 
@@ -195,7 +196,7 @@ const hist = { stack: [], i: -1, t: 0 };
 // 질감은 내 공간 전체(모든 해)에 같이
 const texMap = () => Object.fromEntries(store.years().map(y => [y, store.space(y).texture]));
 const setTexAll = v => { for (const y of store.years()) store.space(y).texture = typeof v === 'string' ? v : (v[y] || store.space(y).texture); };
-const snap = () => JSON.stringify({ items: room.scene.items, wall: R().wall, floor: R().floor, tex: texMap() }, (k, v) => typeof v === 'number' ? Math.round(v * 2) / 2 : v);
+const snap = () => JSON.stringify({ items: room.scene.items, wall: R().wall, floor: R().floor, bld: R().bld || null, tex: texMap() }, (k, v) => typeof v === 'number' ? Math.round(v * 2) / 2 : v);
 function histReset() { hist.stack = [snap()]; hist.i = 0; updHist(); }
 function histCheck() {
   clearTimeout(hist.t);
@@ -212,7 +213,7 @@ function histGo(d) {
   const j = hist.i + d; if (j < 0 || j >= hist.stack.length) return;
   clearTimeout(hist.t);
   hist.i = j; const st = JSON.parse(hist.stack[j]), sc = room.scene;
-  R().wall = st.wall; R().floor = st.floor; if (st.tex) { setTexAll(st.tex); sc.invalidate(); }
+  R().wall = st.wall; R().floor = st.floor; R().bld = st.bld || undefined; if (st.tex) { setTexAll(st.tex); sc.invalidate(); }
   sc.sel = null; sc.setItems(st.items); sc.bgCache = null; tone(); renderDock(null);
   // 되돌린 상태가 자리 잡으며 숫자가 조금 달라져도 새 단계로 치지 않게
   setTimeout(() => { if (room.editing && hist.i === j) hist.stack[j] = snap(); }, 700);
@@ -228,11 +229,15 @@ export function isRoomEditing() { return room.editing; }
 
 export function enterRoomEdit() {
   if (room.editing || room.unlocking || document.body.classList.contains('editing')) return;
-  room.editing = true;
   const sc = room.scene;
-  backup = JSON.stringify({ items: R().items, wall: R().wall, floor: R().floor, tex: texMap() });
+  // 건물 단계(가장 작게 줄인 상태)에서 편집: 3단계 방이면 건물 꾸미기, 아니면 방 꾸미기로 (0.9.17)
+  const atBld = sc.atBld;
+  room.bmode = atBld && (R().tier || 1) >= 3;
+  if (atBld && !room.bmode) { toast('방이 가장 넓어지면 건물도 꾸밀 수 있어요'); sc.animZoom(sc.stopZ() || 1); }
+  room.editing = true;
+  backup = JSON.stringify({ items: R().items, wall: R().wall, floor: R().floor, bld: R().bld || null, tex: texMap() });
   sc.setItems(JSON.parse(JSON.stringify(R().items)));
-  sc.editing = true; sc.sel = null;
+  sc.editing = !room.bmode; sc.sel = null;
   roomBars = homeBars(home.el);
   document.body.classList.add('editing', 'room-editing');
   bar = h('div', { class: 'edit-bar' },
@@ -240,7 +245,7 @@ export function enterRoomEdit() {
     h('div', { class: 'edit-hist' },
       h('button', { class: 'icon-btn', id: 'roomUndo', 'aria-label': '실행 취소', onclick: () => histGo(-1) }, icon('undo')),
       h('button', { class: 'icon-btn', id: 'roomRedo', 'aria-label': '다시 실행', onclick: () => histGo(1) }, icon('redo'))),
-    h('span', { class: 'edit-label' }, '방 꾸미기'),
+    h('span', { class: 'edit-label' }, room.bmode ? '건물 꾸미기' : '방 꾸미기'),
     h('button', { class: 'btn primary small', onclick: () => exitRoomEdit(true) }, '저장'));
   const ds = dockSheet(); dock = ds.body; dockCard = ds.card; dockCard.classList.add('room-dock');
   home.el.append(bar, dockCard);
@@ -257,8 +262,9 @@ function exitRoomEdit(save) {
   const sc = room.scene;
   document.removeEventListener('pointerup', onEditInput, true); document.removeEventListener('change', onEditInput, true);
   clearTimeout(hist.t); hist.stack = []; hist.i = -1;
-  if (save) { R().items = sc.items; toast('방을 저장했어요'); }
-  else { const b = JSON.parse(backup); R().wall = b.wall; R().floor = b.floor; if (b.tex) { setTexAll(b.tex); sc.invalidate(); } }
+  if (save) { R().items = sc.items; toast(room.bmode ? '건물을 저장했어요' : '방을 저장했어요'); }
+  else { const b = JSON.parse(backup); R().wall = b.wall; R().floor = b.floor; R().bld = b.bld || undefined; if (b.tex) { setTexAll(b.tex); sc.invalidate(); } }
+  room.bmode = false;
   store.emit('space'); // 질감이 바뀌었을 수 있어 병 그림도 새로
   sc.editing = false; sc.sel = null; sc.bgCache = null;
   sc.setItems(R().items);
@@ -280,10 +286,23 @@ function preview(type, preset = 0, size = 52) {
   return c;
 }
 
+// 건물 꾸미기 (3단계, 건물 단계에서 편집을 누르면): 벽면, 지붕, 창문, 꼭대기 장식
+const BLD_PARTS = [['wall', '벽면', BLD_WALLS], ['roof', '지붕', BLD_ROOFS], ['win', '창문', BLD_WINS], ['top', '장식', BLD_TOPS]];
+function renderBldDock() {
+  const sc = room.scene, b = bldOf(R());
+  dock.append(h('div', { class: 'dock-inner bld-dock' },
+    ...BLD_PARTS.map(([part, lbl, list]) => h('div', { class: 'dock-row' }, h('span', { class: 'dock-lbl' }, lbl),
+      h('div', { class: 'preset-row' }, ...list.map(o => h('button', { class: 'preset' + (b[part] === o.id ? ' on' : ''), onclick: () => {
+        R().bld = { ...bldOf(R()), [part]: o.id }; sc.bgCache = null; renderDock(null);
+      } }, bldPreview(part, o.id, R(), 26), h('span', {}, o.name)))))),
+    h('p', { class: 'muted small' }, '건물은 방을 가장 작게 줄였을 때 보여요. 저장을 눌러야 그대로 남아요.')));
+}
+
 function renderDock(sel) {
   if (!dock) return;
   dock.innerHTML = '';
   const sc = room.scene;
+  if (room.bmode) return renderBldDock();
   if (sel) {
     const d = FURNITURE[sel.type];
     const name = sel.type === 'jar' ? `${sel.ref.year}년 ${jarNo(sel.ref)}번째 병` : sel.type === 'board' ? `${sel.ref.year}년 보드판` : d.name;

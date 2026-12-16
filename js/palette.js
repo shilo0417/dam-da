@@ -76,9 +76,9 @@ export const FONTS = {
 
 export const PRIVACY = {
   all: { name: '전체 공개', desc: '마음과 내용까지 모두 보여요' },
-  shape: { name: '마음만 공개', desc: '마음은 보이고 내용은 잠겨 있어요' },
+  shape: { name: '마음까지만 공개', desc: '마음은 보이고 내용은 잠겨 있어요' },
   // 이름은 쓰는 방식(유리병·보드판)에 따라 바뀜: privacyName()
-  jar: { name: '병만 공개', desc: '병(보드판)만 보이고 마음은 안 보여요' },
+  jar: { name: '유리병/보드판만 공개', desc: '유리병(보드판)만 보이고 마음은 안 보여요' },
   private: { name: '비공개', desc: '다른 사람은 들어올 수 없어요' },
 };
 
@@ -106,5 +106,5 @@ export const BG_COLORS = ['#F7F3EF', '#FFF4DC', '#F2E9DF', '#F8DCD2', '#F6DDE3',
 export function privacyText(key, mode) {
   const p = PRIVACY[key] || PRIVACY.all;
   if (key !== 'jar') return p;
-  return mode === 'board' ? { name: '보드판만 공개', desc: '보드판만 보이고 마음은 안 보여요' } : { name: '병만 공개', desc: '병만 보이고 마음은 안 보여요' };
+  return PRIVACY.jar; // 0.9.17: 방식과 상관없이 '유리병/보드판만 공개'
 }
