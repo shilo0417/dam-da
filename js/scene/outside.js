@@ -20,7 +20,15 @@ export const Outside = {
     const v = this.outView(), b = roomBox(this.RW);
     return v.y0 < b.y - 2 || v.x0 < b.x - 2 || v.x1 > b.x + b.w + 2;
   },
-  outG() { const b = bldOf(this.room); return { g: bldGeom(this.RW, this.bldFit().half, b.top), top: b.top }; },
+  outG() {
+    const b = bldOf(this.room), g = bldGeom(this.RW, this.bldFit().half, b.top), S = this.ox;
+    // 화면 크기가 바뀌면(편집 창 열고 닫기 등) 건물 폭과 지붕 꼭대기 높이가 달라짐 → 지붕에 쌓인 것도 같이 옮김 (0.9.20)
+    if (S && S.apexY !== g.apexY) {
+      if (S.apexY != null) { const d = g.apexY - S.apexY; for (const p of S.roof) p.y += d; for (const p of S.parts) if (p.rest > 0) p.y += d; }
+      S.apexY = g.apexY;
+    }
+    return { g, top: b.top };
+  },
   outState() {
     const b = bldOf(this.room), key = [JSON.stringify(b), this.RW, this.season].join('|');
     if (!this.ox || this.ox.key !== key) {

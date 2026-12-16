@@ -1,6 +1,6 @@
-// 전체 목록에서 '내 집'을 고른 사람: 건물 겉모습만 작게 (0.9.17). 방 안은 눌러 들어가야 보임
+// 전체 목록에서 '내 집'을 고른 사람: 미니미 집 (0.9.20, 그전엔 건물 겉모습을 줄여 씀). 방 안은 눌러 들어가야 보임
 import { ROOM_H, FLOOR_Y, FURNITURE, drawFurniture, drawRoomBg, roomBoxUnder, roomBoxClip, itemBox } from './furniture.js';
-import { drawBuilding, bldGeom, drawFacade } from './building.js';
+import { drawMiniHome, miniHomeBox } from './building.js';
 import { paintContainer, containerView } from './thumb.js';
 import { boardRect } from './containers.js';
 import { containerSpace } from '../store.js';
@@ -15,14 +15,11 @@ export function drawHomeThumb(canvas, room, space, els, { privacy = 'all', dark 
   const w = canvas.clientWidth || 100, hgt = canvas.clientHeight || 140;
   canvas.width = w * dpr; canvas.height = hgt * dpr;
   const ctx = canvas.getContext('2d');
-  const RW = rw(room.tier || 2), half = RW / 2 + 34, g = bldGeom(RW, half, (room.bld || {}).top);
-  const vx = RW / 2 - half + 10, vw = half * 2 - 20, vy = g.topY + 4, vh = ROOM_H + 18 - vy;
+  // 미니미 집 (0.9.20): 진짜 건물을 줄이지 않고 SD 그림체로 따로 (몸집 작고 지붕/창/장식 크게)
+  const B = miniHomeBox(room), vx = B.x, vw = B.w, vy = B.y, vh = B.bottom - B.y;
   const sc = Math.min(w / vw, hgt / vh);
   ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ((w - vw * sc) / 2 - vx * sc), dpr * ((hgt - vh * sc) - vy * sc));
-  ctx.save(); ctx.beginPath(); ctx.rect(vx, vy - 200, vw, vh + 400); ctx.clip(); // 건물 옆 끝은 잘라서 (끝없이 이어지는 느낌 그대로)
-  drawBuilding(ctx, RW, half, room, { dark });
-  ctx.restore();
-  drawFacade(ctx, RW, room, { dark });
+  drawMiniHome(ctx, room, { dark });
 }
 
 function container(ctx, it, space, els, privacy, year, px) {

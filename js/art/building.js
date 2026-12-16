@@ -13,7 +13,7 @@ export const SLAB = 20;         // 지붕 판 두께 (판에 수직)
 export const EAVE_Y = CEIL_Y - 16; // 건물 끝에서 지붕 아래 선 높이
 // 꼭대기 장식: 2.6배로 그리고 지붕 뒤에서 솟게 (12-16 작업자: 2배 크게, 지붕 뒤로)
 export const TOP_S = 2.6;
-const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 60, belfry: 78, spire: 84, star: 50, tree: 56, telescope: 58 };
+const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 63, belfry: 80, spire: 102, star: 52, tree: 60, telescope: 62 }; // 장식 맨 윗끝까지 (0.9.20: 뾰족탑 위 십자가가 잘리던 것)
 const topH = kind => (TOP_UNITS[kind] || 56) * TOP_S + 8;
 
 export const BLD_WALLS = [
@@ -296,5 +296,49 @@ export function drawFacade(ctx, RW, room, o = {}) {
     ctx.fillStyle = trim; arch(x, 120, 76, 190); ctx.fill();
     ctx.fillStyle = gl; arch(x, 132, 56, 166); ctx.fill();
     ctx.fillStyle = trim; ctx.fillRect(x - 2.5, 140, 5, 158); ctx.fillRect(x - 28, 220, 56, 5);
+  }
+}
+
+// 전체 목록 '내 집' 미니미 (0.9.20, 12-17 작업자: SD 캐릭터처럼 몸집은 작고 지붕/창/꼭대기 장식은 크게)
+// 좌표: 가로 200 기준, 바닥 y 250. 돌려주는 값 = 그림이 차지하는 범위 (맞춰 줄이기용)
+export const MINI_TOP_S = 1.8;
+export function miniHomeBox(room) { const b = bldOf(room); return { x: -12, y: 84 - (TOP_UNITS[b.top] || 56) * MINI_TOP_S - 2, w: 224, h: 0, bottom: 246 }; }
+export function drawMiniHome(ctx, room, o = {}) {
+  const b = bldOf(room), W = find(BLD_WALLS, b.wall), Rf = find(BLD_ROOFS, b.roof);
+  const wc = col(W.c, o), rc = col(Rf.c, o), cx = 100, bot = 236;
+  const apex = 84, eaveY = 178, eaveX = 92; // 지붕 선: 꼭대기 (100, 84) → 처마 (8 / 192, 178)
+  const bx0 = 36, bx1 = 164;
+  // 바닥 그림자
+  ctx.fillStyle = o.dark ? 'rgba(0,0,0,0.18)' : 'rgba(90,80,70,0.08)';
+  ctx.beginPath(); ctx.ellipse(cx, bot + 4, 82, 7, 0, 0, 7); ctx.fill();
+  // 꼭대기 장식 (지붕 뒤)
+  ctx.save(); ctx.translate(cx, apex + 6); ctx.scale(MINI_TOP_S, MINI_TOP_S); topper(ctx, b.top, 0, 0, rc, wc, o); ctx.restore();
+  // 몸통 + 박공 (한 덩어리, 통통하게 둥근 모서리)
+  const body = () => { ctx.beginPath(); ctx.moveTo(bx0, bot - 12); ctx.lineTo(bx0, 150); ctx.lineTo(cx, 96); ctx.lineTo(bx1, 150); ctx.lineTo(bx1, bot - 12); ctx.quadraticCurveTo(bx1, bot, bx1 - 12, bot); ctx.lineTo(bx0 + 12, bot); ctx.quadraticCurveTo(bx0, bot, bx0, bot - 12); ctx.closePath(); };
+  ctx.fillStyle = shade(wc, -0.13); ctx.save(); ctx.translate(0, 4); body(); ctx.fill(); ctx.restore();
+  ctx.fillStyle = wc; body(); ctx.fill();
+  ctx.save(); body(); ctx.clip(); wallTex(ctx, W, wc, bx0, 90, bx1 - bx0, bot - 90); ctx.restore();
+  // 지붕: 두꺼운 판, 처마 크게
+  const roof = (dy, c) => { ctx.strokeStyle = c; ctx.lineWidth = 26; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - eaveX, eaveY + dy); ctx.lineTo(cx, apex + dy); ctx.lineTo(cx + eaveX, eaveY + dy); ctx.stroke(); };
+  roof(5, shade(rc, -0.14)); roof(0, rc);
+  ctx.strokeStyle = shade(rc, 0.08); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx - eaveX + 6, eaveY - 13); ctx.lineTo(cx, apex - 10); ctx.lineTo(cx + eaveX - 6, eaveY - 13); ctx.stroke(); // 윗면 밝은 줄
+  // 박공 창 (크게)
+  if (b.win !== 'none') gableWindow(ctx, b.win, cx, 148, 1.0, wc, o);
+  // 문 (크게, 아치)
+  const trim = shade(wc, -0.06), door = col('#B48A64', o);
+  const arch = (ax, top, ww, hh) => { ctx.beginPath(); ctx.moveTo(ax - ww / 2, top + hh); ctx.lineTo(ax - ww / 2, top + ww / 2); ctx.arc(ax, top + ww / 2, ww / 2, Math.PI, 0); ctx.lineTo(ax + ww / 2, top + hh); ctx.closePath(); };
+  const dw = 34, dh = 42, dt = bot - dh;
+  ctx.fillStyle = trim; arch(cx, dt - 6, dw + 12, dh + 6); ctx.fill();
+  ctx.fillStyle = shade(door, -0.14); arch(cx, dt + 3, dw, dh - 3); ctx.fill();
+  ctx.fillStyle = door; arch(cx, dt, dw, dh - 3); ctx.fill();
+  ctx.fillStyle = shade(door, -0.12); ctx.fillRect(cx - 1, dt + dw / 2, 2, dh - dw / 2 - 3);
+  ctx.fillStyle = shade(door, -0.35); ctx.beginPath(); ctx.arc(cx - 6, dt + dh * 0.58, 2.2, 0, 7); ctx.arc(cx + 6, dt + dh * 0.58, 2.2, 0, 7); ctx.fill();
+  // 양옆 창 (크게, 아치)
+  const gl = glass(o);
+  for (const x of [cx - 43, cx + 43]) {
+    ctx.fillStyle = shade(trim, -0.1); arch(x, 188 + 3, 30, 36); ctx.fill();
+    ctx.fillStyle = trim; arch(x, 188, 30, 36); ctx.fill();
+    ctx.fillStyle = gl; arch(x, 193, 21, 27); ctx.fill();
+    ctx.fillStyle = trim; ctx.fillRect(x - 1.2, 196, 2.4, 24); ctx.fillRect(x - 10.5, 206, 21, 2.4);
   }
 }

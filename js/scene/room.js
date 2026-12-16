@@ -12,6 +12,7 @@ import { drawBuilding, bldGeom, PITCH } from '../art/building.js';
 import { skyPhase } from '../theme.js';
 import { rng } from '../util.js';
 import { Outside } from './outside.js';
+const FIT_TOP = 'spire'; // 건물 맞춤 기준 장식 (가장 높은 것)
 const ZOOM_MAX = 2.6; // 방 확대 최대 배율
 
 const JAR_H = 150; // 병 기본 높이 (방 좌표)
@@ -197,9 +198,10 @@ export class RoomScene {
   // 지붕과 꼭대기 장식까지 세로로 다 들어오게 조금 더 줄일 수 있음 (가로가 넓은 패드는 더 많이).
   // half: 건물 반 폭. 이 배율에서 보이는 넓이보다 넉넉히 넓게 → 건물 양 끝은 화면에 안 나옴
   bldFit() {
-    const key = [this.w, this.h, this.base, this.RW, PITCH, this.wide, (this.room.bld || {}).top].join('|');
+    // 꼭대기 장식은 늘 가장 높은 것(뾰족탑) 기준으로 맞춤: 장식을 바꿔도 건물 크기/높이가 그대로 (0.9.20, 12-17 작업자)
+    const key = [this.w, this.h, this.base, this.RW, PITCH, this.wide].join('|');
     if (this._bf && this._bf.key === key) return this._bf;
-    const top = (this.room.bld || {}).top;
+    const top = FIT_TOP;
     // 넓은 화면(패드, 펼친 폴드, PC): 가장 넓은 3단계 방이 가로에 꽉 차는 배율에서 시작, 건물 전체가 세로로 들어오게 (12-16 작업자)
     let z = Math.min(1, (this.w / (ROOM_W1 * (this.wide ? 2 : 1.5) + 10)) / this.base), half = 0;
     for (let i = 0; i < 8; i++) {
@@ -233,7 +235,7 @@ export class RoomScene {
     return Math.min(1, all / this.base);
   }
   // 보이는 맨 위: 건물이면 꼭대기 장식, 아니면 천장
-  topLimit() { return this.hasBld ? bldGeom(this.RW, this.bldFit().half, (this.room.bld || {}).top).topY - 6 : CEIL_Y; }
+  topLimit() { return this.hasBld ? bldGeom(this.RW, this.bldFit().half, FIT_TOP).topY - 6 : CEIL_Y; }
   // 지금 건물 단계(가장 작게 줄인 상태)인지
   get atBld() { return this.hasBld && this.zoom <= this.zoomMin() * 1.03; }
   // 세로 위치: 보통은 바닥을 아래에 붙임. 화면이 방(건물)보다 높으면 가운데쯤에 (0.9.15, 0.9.17)
@@ -572,9 +574,6 @@ export class RoomScene {
     ctx.drawImage(this.bg(), 0, 0);
     ctx.setTransform(S, 0, 0, S, -this.panX * S, -this.oy() * S);
     if (this.hasBld) { this.phase = skyPhase(); this.drawOutside(ctx, t); }
-    // 건물이 보일 때는 화면 테두리 둥근 모서리를 없애 아래 끝까지 벽이 채워지게 (12-16 작업자)
-    const full = this.hasBld && this.outsideVisible();
-    if (full !== this._full) { this._full = full; this.host.classList.toggle('bld-full', full); } // 꼭대기 장식, 바깥에 내리는 계절 효과 (0.9.19)
     ctx.save(); roomBoxClip(ctx, this.RW); // 방 상자 안에만 (밤 어둡게 하기, 빛 번짐이 상자 밖으로 나가지 않게)
     this._drawIn(t, ctx);
     ctx.restore();

@@ -777,7 +777,6 @@ html.tut-on .sheet-x { display: none; }
 .edit-dock { border-radius: 33px 33px 0 0; }
 .visit-stage { border-radius: 36px; }
 .room-host { border-radius: 36px; }
-.room-host.bld-full { border-radius: 0 !important; clip-path: none !important; } /* 건물이 보일 때는 아래 끝까지 벽 (0.9.19) */
 .locked-row { border-radius: 21px; }
 .cat-item { border-radius: 24px; }
 .cat-lock { border-radius: 21px; }
