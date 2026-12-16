@@ -13,7 +13,7 @@ export const SLAB = 20;         // 지붕 판 두께 (판에 수직)
 export const EAVE_Y = CEIL_Y - 16; // 건물 끝에서 지붕 아래 선 높이
 // 꼭대기 장식: 2.6배로 그리고 지붕 뒤에서 솟게 (12-16 작업자: 2배 크게, 지붕 뒤로)
 export const TOP_S = 2.6;
-const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 63, belfry: 80, spire: 102, star: 52, tree: 60, telescope: 62 }; // 장식 맨 윗끝까지 (0.9.20: 뾰족탑 위 십자가가 잘리던 것)
+const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 63, belfry: 80, spire: 102, star: 52, tree: 60, telescope: 70 }; // 장식 맨 윗끝까지 (0.9.20: 뾰족탑 위 십자가가 잘리던 것)
 const topH = kind => (TOP_UNITS[kind] || 56) * TOP_S + 8;
 
 export const BLD_WALLS = [
@@ -76,7 +76,7 @@ export function drawBuilding(ctx, RW, half, room, o = {}) {
   const wc = col(W.c, o), rc = col(Rf.c, o);
   // 방 아래(둥근 모서리 밑)까지 벽이 끝없이 이어지게 (12-16 작업자: 아래가 끊겨 보임)
   const L = cx - half - 200, R = cx + half + 200, yb = ROOM_H + 4000;
-  if (b.top === 'telescope') auroraSky(ctx, g, L, R, o);
+  if (b.top === 'telescope') auroraSky(ctx, g, L, R, o); // o.liveAurora: 띠는 방 화면이 따로 (움직임)
   // 벽 (박공 포함): 지붕 아래 선 밑 전부
   ctx.save();
   ctx.beginPath(); ctx.moveTo(L, roofY(g, L) + g.k); ctx.lineTo(cx, g.innerApex); ctx.lineTo(R, roofY(g, R) + g.k); ctx.lineTo(R, yb); ctx.lineTo(L, yb); ctx.closePath();
@@ -141,31 +141,77 @@ function auroraSky(ctx, g, L, R, o) {
   const Rs = rng('aurora-stars'); ctx.fillStyle = 'rgba(255,250,225,0.85)';
   for (let i = 0; i < (R - L) / 6; i++) { ctx.globalAlpha = 0.3 + Rs() * 0.6; ctx.beginPath(); ctx.arc(L + Rs() * (R - L), g.apexY - 700 + Rs() * 800, 0.6 + Rs() * 1.3, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
-  // 커튼처럼 드리운 빛 띠 세 겹
-  for (const [base, amp, len, ph, c1] of [[-210, 40, 190, 0, '120,235,170'], [-150, 32, 150, 2.2, '100,215,230'], [-270, 46, 170, 4.1, '190,140,240']]) {
-    for (let x = L; x < R; x += 6) {
-      const y0 = g.apexY + base + Math.sin(x / 140 + ph) * amp + Math.sin(x / 47 + ph * 2) * 10;
-      const gr = ctx.createLinearGradient(0, y0, 0, y0 + len);
-      gr.addColorStop(0, `rgba(${c1},0)`); gr.addColorStop(0.35, `rgba(${c1},${0.36 + 0.14 * Math.sin(x / 33 + ph)})`); gr.addColorStop(1, `rgba(${c1},0)`);
-      ctx.fillStyle = gr; ctx.fillRect(x, y0, 6.5, len);
-    }
+  // 오로라 빛 띠는 방 화면이 매 프레임 따로 그림(drawAurora: 천천히 흐르고 색이 번갈아 밝아짐, 0.9.20)
+  if (o.aurora !== false && !o.liveAurora) drawAurora(ctx, g, L, R, 0);
+}
+// 오로라: 띠마다 한 번 그려 둔 그림(이음새 없이 반복)을 옆으로 흘리며 붙임. 12-17 작업자: 너무 세다 → 연하게, 색이 번갈아, 움직이게
+const AUR_W = 1260, AUR_H = 300, _aur = new Map();
+const AURORA = [ // [기준 높이, 출렁임, 길이, 위상, 색, 흐름 속도, 밝기 주기]
+  [-230, 36, 180, 0.0, '120,235,170', 16, 0.00021],
+  [-170, 28, 150, 2.2, '100,215,230', -12, 0.00017],
+  [-290, 42, 170, 4.1, '190,150,240', 10, 0.00025],
+  [-200, 30, 140, 1.3, '240,160,210', -14, 0.00019],
+];
+function auroraBand(k) {
+  if (_aur.has(k)) return _aur.get(k);
+  const [, amp, len, ph, c1] = AURORA[k], c = document.createElement('canvas'); c.width = AUR_W; c.height = AUR_H;
+  const x = c.getContext('2d'), w = 2 * Math.PI / AUR_W;
+  for (let xx = 0; xx < AUR_W; xx += 6) {
+    const y0 = 60 + Math.sin(xx * w * 5 + ph) * amp + Math.sin(xx * w * 17 + ph * 2) * 10;
+    const gr = x.createLinearGradient(0, y0, 0, y0 + len);
+    gr.addColorStop(0, `rgba(${c1},0)`); gr.addColorStop(0.35, `rgba(${c1},${0.3 + 0.12 * Math.sin(xx * w * 23 + ph)})`); gr.addColorStop(1, `rgba(${c1},0)`);
+    x.fillStyle = gr; x.fillRect(xx, y0, 6.5, len);
   }
+  _aur.set(k, c);
+  return c;
+}
+export function drawAurora(ctx, g, L, R, t) {
+  AURORA.forEach(([base, , , ph, , sp, per], k) => {
+    const img = auroraBand(k), a = 0.22 + 0.5 * (0.5 + 0.5 * Math.sin(t * per * 6.283 + ph * 1.7)); // 띠마다 다른 주기로 밝아졌다 흐려짐
+    const y = g.apexY + base - 60 + Math.sin(t * 0.0003 + ph) * 8;
+    let x0 = ((t * sp / 1000) % AUR_W + AUR_W) % AUR_W - AUR_W + Math.floor(L / AUR_W) * AUR_W;
+    ctx.globalAlpha = a;
+    for (let x = x0; x < R; x += AUR_W) if (x + AUR_W > L) ctx.drawImage(img, x, y);
+  });
+  ctx.globalAlpha = 1;
 }
 
+const STONE_RES = 3, STONE_W = 440, _stone = new Map();
+function stoneTile(c) {
+  if (_stone.has(c)) return _stone.get(c);
+  const cv = document.createElement('canvas'); cv.width = STONE_W * STONE_RES; cv.height = 48 * STONE_RES;
+  const x = cv.getContext('2d'); x.scale(STONE_RES, STONE_RES);
+  const R = rng('bld-stone');
+  for (let r = 0; r < 2; r++) {
+    const yy = r ? 24 : 48; // 무늬는 바닥(ROOM_H)에서 위로 24씩
+    // 한 줄의 돌 칸 너비 합이 무늬 폭과 딱 맞게 (이음새 없이 반복)
+    const cells = []; let sum = 0; for (let i = 0; i < 10; i++) { const cw = 40 + R() * 10; cells.push(cw); sum += cw; }
+    let xx = r ? -22 : 0;
+    for (const cw0 of cells) {
+      const cw = cw0 * STONE_W / sum, sw = cw - 4 - R() * 4;
+      x.fillStyle = shade(c, (R() - 0.5) * 0.07);
+      for (const ox of [-STONE_W, 0, STONE_W]) { x.beginPath(); x.roundRect(xx + 2 + ox, yy - 22, sw, 20, 7); x.fill(); }
+      xx += cw;
+    }
+  }
+  _stone.set(c, cv);
+  return cv;
+}
 function wallTex(ctx, W, c, x, y, w, h) {
   if (W.tex === 'vboard') { ctx.fillStyle = shade(c, -0.035); for (let xx = Math.floor(x / 18) * 18; xx < x + w; xx += 18) ctx.fillRect(xx, y, 2, h); }
   if (W.tex === 'hboard') { ctx.fillStyle = shade(c, -0.05); for (let yy = ROOM_H; yy > y; yy -= 16) ctx.fillRect(x, yy, w, 2); }
   if (W.tex === 'stone') {
-    const R = rng('bld-stone');
-    for (let r = 0, yy = ROOM_H; yy > y - 30; yy -= 24, r++) for (let xx = x - (r % 2) * 22; xx < x + w; xx += 40 + R() * 10) {
-      ctx.fillStyle = shade(c, (R() - 0.5) * 0.07); ctx.beginPath(); ctx.roundRect(xx + 2, yy - 22, 36 + R() * 8, 20, 7); ctx.fill();
-    }
+    // 돌벽: 한 번 그린 무늬 조각을 깔기 (0.9.20). 예전엔 매번 돌 수천 개를 그리고 시작점이 건물 폭에 따라 달라져서
+    // 편집 창을 올리고 내릴 때마다 돌이 다시 배치되고 느렸음. 무늬는 방 좌표에 고정
+    const pat = ctx.createPattern(stoneTile(c), 'repeat');
+    pat.setTransform(new DOMMatrix().translate(0, ROOM_H).scale(1 / STONE_RES));
+    ctx.save(); ctx.fillStyle = pat; ctx.fillRect(x, y, w, h); ctx.restore();
   }
 }
 
 function glass(o) { return o.night ? '#F2DC9C' : o.dark ? '#5B6273' : '#CFDBE3'; }
 function gableWindow(ctx, kind, x, y, s, wc, o) {
-  const trim = shade(wc, wc === '#F6F4F0' ? -0.05 : 0.05), under = shade(trim, -0.12), gl = glass(o);
+  const trim = shade(wc, -0.13), under = shade(trim, -0.14), gl = glass(o); // 창틀이 벽보다 확실히 어둡게 (0.9.20 작업자: 창틀이 잘 안 보임)
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   const arch = (ax, ay, w, h) => { ctx.beginPath(); ctx.moveTo(ax - w / 2, ay + h / 2); ctx.lineTo(ax - w / 2, ay - h / 2 + w / 2); ctx.arc(ax, ay - h / 2 + w / 2, w / 2, Math.PI, 0); ctx.lineTo(ax + w / 2, ay + h / 2); ctx.closePath(); };
   const framed = (shape, bars) => {
@@ -234,15 +280,34 @@ function topper(ctx, kind, x, y, rc, wc, o) {
     if (fl > 0) { const gg = ctx.createRadialGradient(x, cy, 0, x, cy, 40); gg.addColorStop(0, `rgba(255,236,150,${0.7 * fl})`); gg.addColorStop(1, 'rgba(255,236,150,0)'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, cy, 40, 0, 7); ctx.fill(); }
     ctx.fillStyle = shade(c, -0.14); path(2.5); ctx.fill(); ctx.fillStyle = fl > 0 ? mix(c, '#FFF8D8', fl * 0.7) : c; path(0); ctx.fill();
   } else if (kind === 'telescope') {
-    // 천체 망원경: 세 다리 + 하늘을 향한 통 (fx.tele: 고개 돌림)
-    const leg = col('#8C6E55', o), tube = col('#6F7FB0', o), brass = col('#D9B56A', o), a = -0.62 + ((o.fx && o.fx.tele) || 0);
-    ctx.strokeStyle = leg; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
-    for (const ex of [-13, 0, 13]) { ctx.beginPath(); ctx.moveTo(x, y - 24); ctx.lineTo(x + ex, y); ctx.stroke(); }
-    ctx.save(); ctx.translate(x, y - 28); ctx.rotate(a);
-    rr(tube, [-16, -6, 44, 12, 6]); rr(shade(tube, 0.12), [26, -8, 10, 16, 4]);
-    rr(brass, [-2, -7, 4, 14, 2]); rr(brass, [-20, -3.5, 6, 7, 2]);
+    // 천체 망원경 (0.9.20 작업자: 과학 장비 느낌, 흰색+검정, 더 자세하게): 검은 삼각대 + 흰 적도의 받침 + 균형추 + 흰 경통/검은 후드/파인더
+    const W = col('#F4F3EF', o), Wd = col('#D9D8D3', o), K = col('#2C2D33', o), Kl = col('#4A4B53', o), M = col('#B9BCC2', o), tilt = (o.fx && o.fx.tele) || 0, a = -0.6 + tilt;
+    ctx.lineCap = 'round';
+    // 삼각대 (검정) + 다리 사이 받침
+    ctx.strokeStyle = K; ctx.lineWidth = 2.8;
+    for (const ex of [-15, -3, 15]) { ctx.beginPath(); ctx.moveTo(x, y - 22); ctx.lineTo(x + ex, y); ctx.stroke(); }
+    ctx.strokeStyle = Kl; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x - 8, y - 10); ctx.lineTo(x + 8, y - 10); ctx.stroke();
+    rr(W, [x - 4.5, y - 13, 9, 3, 1.5]); // 받침 접시
+    // 적도의 머리 (흰색) + 균형추 축 (경통과 반대쪽 아래로)
+    ctx.save(); ctx.translate(x, y - 30); ctx.rotate(a);
+    ctx.strokeStyle = M; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(-3, 20); ctx.stroke();
+    rr(K, [-7.5, 11, 9, 4.5, 1.5], [-7.2, 16.5, 8.4, 4, 1.5]); // 균형추 두 개
     ctx.restore();
-    rr(dark, [x - 4, y - 30, 8, 8, 3]);
+    rr(W, [x - 5, y - 27, 10, 6, 2]); rr(Wd, [x - 3.5, y - 33, 7, 7, 2.5]);
+    // 경통
+    ctx.save(); ctx.translate(x, y - 31); ctx.rotate(a);
+    rr(K, [-27, -2.6, 6, 5.2, 1.5]); rr(Kl, [-30, -6.5, 4, 7, 1.2]); // 초점 장치 + 대각 접안렌즈
+    ctx.fillStyle = Kl; ctx.fillRect(-21.5, 2.6, 2, 3.4); // 초점 손잡이
+    rr(W, [-21, -5.5, 46, 11, 5.5]);
+    ctx.fillStyle = Wd; ctx.beginPath(); ctx.roundRect(-21, 1.5, 46, 4, [0, 0, 5.5, 5.5]); ctx.fill(); // 경통 아래 그늘
+    ctx.fillStyle = K; ctx.fillRect(-9, -6.6, 2.6, 13.2); ctx.fillRect(9, -6.6, 2.6, 13.2); // 경통 고리
+    ctx.fillStyle = Kl; ctx.fillRect(-1, -5.5, 6, 0.9); // 이름 띠
+    rr(K, [24, -7, 14, 14, 3]); // 이슬 후드 (검정)
+    ctx.fillStyle = col('#8FA6C9', o); ctx.beginPath(); ctx.ellipse(38, 0, 1.6, 5, 0, 0, 7); ctx.fill(); // 대물렌즈 반짝
+    // 파인더 (작은 흰 통, 검은 앞)
+    ctx.fillStyle = K; ctx.fillRect(-4, -8.2, 1.6, 3); ctx.fillRect(6, -8.2, 1.6, 3);
+    rr(W, [-7, -12.8, 17, 4.8, 2.4]); rr(K, [9, -13.3, 4, 5.8, 1.5]);
+    ctx.restore();
   } else if (kind === 'tree') {
     const cy = y - 6;
     ctx.fillStyle = col('#9C7B5E', o); ctx.fillRect(x - 3, cy - 6, 6, 8);
@@ -281,7 +346,7 @@ export function drawFacade(ctx, RW, room, o = {}) {
   ctx.save(); ctx.beginPath(); ctx.rect(x0 - 2, CEIL_Y - 30, w + 4, ROOM_H - CEIL_Y + 30); ctx.clip(); wallTex(ctx, W, wc, x0 - 2, CEIL_Y - 30, w + 4, ROOM_H - CEIL_Y + 30); ctx.restore();
   ctx.fillStyle = shade(wc, -0.07); ctx.fillRect(x0 - 2, ROOM_H + 2, w + 4, 14);
   // 문 (아치, 나무)
-  const dw = 120, dh = 210, dy = ROOM_H + 2, door = col('#B48A64', o), trim = shade(wc, -0.06);
+  const dw = 120, dh = 210, dy = ROOM_H + 2, door = col('#B48A64', o), trim = shade(wc, -0.12);
   const arch = (ax, top, ww, hh) => { ctx.beginPath(); ctx.moveTo(ax - ww / 2, top + hh); ctx.lineTo(ax - ww / 2, top + ww / 2); ctx.arc(ax, top + ww / 2, ww / 2, Math.PI, 0); ctx.lineTo(ax + ww / 2, top + hh); ctx.closePath(); };
   ctx.fillStyle = trim; arch(cx, dy - dh - 14, dw + 28, dh + 14); ctx.fill();
   ctx.fillStyle = shade(door, -0.14); arch(cx, dy - dh + 4, dw, dh - 4); ctx.fill();
@@ -302,11 +367,11 @@ export function drawFacade(ctx, RW, room, o = {}) {
 // 전체 목록 '내 집' 미니미 (0.9.20, 12-17 작업자: SD 캐릭터처럼 몸집은 작고 지붕/창/꼭대기 장식은 크게)
 // 좌표: 가로 200 기준, 바닥 y 250. 돌려주는 값 = 그림이 차지하는 범위 (맞춰 줄이기용)
 export const MINI_TOP_S = 1.8;
-export function miniHomeBox(room) { const b = bldOf(room); return { x: -12, y: 84 - (TOP_UNITS[b.top] || 56) * MINI_TOP_S - 2, w: 224, h: 0, bottom: 246 }; }
+export function miniHomeBox(room) { const b = bldOf(room); return { x: 2, y: 84 - (TOP_UNITS[b.top] || 56) * MINI_TOP_S - 2, w: 196, h: 0, bottom: 246 }; }
 export function drawMiniHome(ctx, room, o = {}) {
   const b = bldOf(room), W = find(BLD_WALLS, b.wall), Rf = find(BLD_ROOFS, b.roof);
   const wc = col(W.c, o), rc = col(Rf.c, o), cx = 100, bot = 236;
-  const apex = 84, eaveY = 178, eaveX = 92; // 지붕 선: 꼭대기 (100, 84) → 처마 (8 / 192, 178)
+  const apex = 84, eaveY = 178, eaveX = 78; // 지붕 선: 꼭대기 (100, 84) → 처마 (22 / 178, 178). 12-17 작업자: 양옆 처마 짧게
   const bx0 = 36, bx1 = 164;
   // 바닥 그림자
   ctx.fillStyle = o.dark ? 'rgba(0,0,0,0.18)' : 'rgba(90,80,70,0.08)';
@@ -323,9 +388,15 @@ export function drawMiniHome(ctx, room, o = {}) {
   roof(5, shade(rc, -0.14)); roof(0, rc);
   ctx.strokeStyle = shade(rc, 0.08); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx - eaveX + 6, eaveY - 13); ctx.lineTo(cx, apex - 10); ctx.lineTo(cx + eaveX - 6, eaveY - 13); ctx.stroke(); // 윗면 밝은 줄
   // 박공 창 (크게)
-  if (b.win !== 'none') gableWindow(ctx, b.win, cx, 148, 1.0, wc, o);
+  // 박공 창: 지붕 판 아래 선에 닿지 않는 가장 큰 크기 (12-17 작업자: 창이 지붕을 뚫음)
+  if (b.win !== 'none') {
+    const WB = { round: [23, -31, 34], arch: [20, -29, 40], arch2: [35, -25, 40], square: [27, -29, 32], bell: [24, -30, 41] }; // 반 폭, 위, 아래 (틀/그늘 포함, 1배)
+    const [a, t0, b0] = WB[b.win] || WB.round, slope = (eaveY - apex) / eaveX, edge = apex + 13 * Math.hypot(1, slope) + 3, floorY = 182;
+    const k = Math.min(1.1, (floorY - edge) / (b0 - t0 + slope * a));
+    gableWindow(ctx, b.win, cx, floorY - b0 * k, k, wc, o);
+  }
   // 문 (크게, 아치)
-  const trim = shade(wc, -0.06), door = col('#B48A64', o);
+  const trim = shade(wc, -0.12), door = col('#B48A64', o);
   const arch = (ax, top, ww, hh) => { ctx.beginPath(); ctx.moveTo(ax - ww / 2, top + hh); ctx.lineTo(ax - ww / 2, top + ww / 2); ctx.arc(ax, top + ww / 2, ww / 2, Math.PI, 0); ctx.lineTo(ax + ww / 2, top + hh); ctx.closePath(); };
   const dw = 34, dh = 42, dt = bot - dh;
   ctx.fillStyle = trim; arch(cx, dt - 6, dw + 12, dh + 6); ctx.fill();

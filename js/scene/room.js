@@ -86,6 +86,16 @@ export class RoomScene {
   setItems(items) { this.items = items; this.fixRefs(); this.settleAll(true); this.ensureContainers(); this.settleAll(true); this.bgCache = null; }
   invalidate(key) { if (key) { for (const k of this.cache.keys()) if (k.startsWith(key)) this.cache.delete(k); } else this.cache.clear(); }
 
+  // 새로 만든 빈 병/보드판이 편집을 열기 전에도 방에 바로 보이게 (0.9.20 작업자 버그). 병 목록이 바뀌었을 때만
+  syncContainers() {
+    if (!this.items) return;
+    let sig = ''; for (const y of this.src.years()) { const j = this.src.space(y).jars; sig += y + ':' + j.length + ':' + (j.length ? j[j.length - 1].id : '') + '|'; }
+    if (sig === this._csig) return;
+    const first = this._csig == null; this._csig = sig;
+    if (first) return;
+    const n = this.items.length; this.ensureContainers();
+    if (this.items.length !== n) { this.settleAll(true); this.bgCache = null; if (this.src === MY_ROOM_SRC && !this.editing) store.save(); }
+  }
   // 방에 아직 없는 병은 빈 자리에 놓음
   ensureContainers() {
     const have = new Set(this.items.filter(i => i.ref).map(i => refKey(i.ref)));
@@ -536,7 +546,7 @@ export class RoomScene {
     // 캔버스 전체를 먼저 비움 (방 상자 밖은 앱 바탕이 보이게, 0.9.15)
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
     x.setTransform(this.scale * this.dpr, 0, 0, this.scale * this.dpr, -this.panX * this.scale * this.dpr, -this.oy() * this.scale * this.dpr);
-    if (this.hasBld) drawBuilding(x, RW, this.bldFit().half, this.room, { dark: store.state.settings.theme === 'dark', night: skyPhase() === 'night', season: this.season, noTop: true });
+    if (this.hasBld) drawBuilding(x, RW, this.bldFit().half, this.room, { dark: store.state.settings.theme === 'dark', night: skyPhase() === 'night', season: this.season, noTop: true, liveAurora: true });
     roomBoxUnder(x, this.room, RW);
     x.save(); roomBoxClip(x, RW); drawRoomBg(x, this.room, RW); x.restore();
     this.bgCache = { key, c };
@@ -567,6 +577,7 @@ export class RoomScene {
 
   draw(t) {
     if (!this.w || !this.h || !this.scale) return;
+    this.syncContainers();
     const ctx = this.ctx, S = this.scale * this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.reveal < 1) return this.drawReveal(t);

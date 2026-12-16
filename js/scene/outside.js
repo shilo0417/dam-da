@@ -1,7 +1,7 @@
 // 건물 바깥 (0.9.19): 방을 건물까지 줄였을 때 바깥에 계절 효과가 내리고 지붕/꼭대기 장식 위에 쌓임.
 // 꼭대기 장식을 누르면 통통 흔들리며 쌓인 것을 털고, 장식마다 조금씩 다른 반응 (종, 별, 트리, 망원경)
 // RoomScene에 섞어 씀 (Object.assign(RoomScene.prototype, Outside))
-import { bldGeom, bldOf, roofY, topBase, topperMask, TOP_S, drawTopLayer } from '../art/building.js';
+import { bldGeom, bldOf, roofY, topBase, topperMask, TOP_S, drawTopLayer, drawAurora } from '../art/building.js';
 import { roomBox, CEIL_Y } from '../art/furniture.js';
 import { drawFirefly, fireflyGlow } from './season.js';
 import { store } from '../store.js';
@@ -10,7 +10,7 @@ import { haptic } from '../haptic.js';
 
 const BIN = 7;                    // 지붕 쌓임 칸 너비 (월드)
 const LEAF = ['#E8A05A', '#D9763E', '#E6C25B', '#C7643A'], PETAL = ['#FFC7D3', '#FFDCE4'];
-const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 60, belfry: 78, spire: 84, star: 50, tree: 56, telescope: 58 };
+const TOP_UNITS = { cross: 56, crossBall: 66, woodCross: 63, belfry: 80, spire: 102, star: 52, tree: 60, telescope: 70 }; // building.js와 같게
 
 export const Outside = {
   outView() { const x0 = this.panX, y0 = this.oy(); return { x0, y0, x1: x0 + this.w / this.scale, y1: y0 + this.h / this.scale }; },
@@ -123,6 +123,11 @@ export const Outside = {
     const S = this.outState(), { g, top } = this.outG(), base = topBase(g), f = S.fx;
     const o = { dark: store.state.settings.theme === 'dark', night: this.phase === 'night' };
     // 꼭대기 장식 + 그 앞 지붕 판 (bg에는 장식을 빼고 그림)
+    if (top === 'telescope') { // 오로라: 지붕 위 하늘에만, 천천히 흐르며 색이 번갈아 (움직임 줄이기면 멈춤)
+      const v = this.outView(), L = v.x0 - 40, R = v.x1 + 40;
+      ctx.save(); ctx.beginPath(); ctx.moveTo(L, v.y0 - 40); ctx.lineTo(R, v.y0 - 40); ctx.lineTo(R, roofY(g, R)); ctx.lineTo(g.cx, g.apexY); ctx.lineTo(L, roofY(g, L)); ctx.closePath(); ctx.clip();
+      drawAurora(ctx, g, L, R, store.state.settings.reduceMotion ? 0 : t); ctx.restore();
+    }
     drawTopLayer(ctx, this.RW, this.bldFit().half, this.room, o, { ...f, t });
     const kind = this.season;
     const draw = p => {
