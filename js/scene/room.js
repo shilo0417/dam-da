@@ -12,6 +12,7 @@ import { drawBuilding, bldGeom, PITCH } from '../art/building.js';
 import { skyPhase } from '../theme.js';
 import { rng } from '../util.js';
 import { Outside } from './outside.js';
+const PAN_OVER = 46; // 방 끝 너머로 밀 수 있는 거리 (건물 벽)
 const FIT_TOP = 'spire'; // 건물 맞춤 기준 장식 (가장 높은 것)
 const ZOOM_MAX = 2.6; // 방 확대 최대 배율
 
@@ -96,6 +97,8 @@ export class RoomScene {
     const n = this.items.length; this.ensureContainers();
     if (this.items.length !== n) { this.settleAll(true); this.bgCache = null; if (this.src === MY_ROOM_SRC && !this.editing) store.save(); }
   }
+  // 벽 물건을 놓을 수 있는 가장 높은 곳: 물건 윗끝이 천장 바로 아래(14)까지 (0.9.20 작업자: 천장을 올렸는데 예전 한계 y 40 그대로였음)
+  wallTop(it) { const b = this.boxOf(it); return Math.min(40, CEIL_Y + 14 - b.y); }
   // 방에 아직 없는 병은 빈 자리에 놓음
   ensureContainers() {
     const have = new Set(this.items.filter(i => i.ref).map(i => refKey(i.ref)));
@@ -171,7 +174,7 @@ export class RoomScene {
         if (par && it.dx != null) it.x = par.x + it.dx;
         const s = this.landing(it, (it.y ?? FLOOR_Y) - 2);
         if (instant) { it.y = s.y; it.parent = s.owner; it.dx = s.owner ? it.x - this.items.find(p => p.id === s.owner).x : null; }
-      } else { it.y = clamp(it.y ?? 200, 40, FLOOR_Y - 60); }
+      } else { it.y = clamp(it.y ?? 200, this.wallTop(it), FLOOR_Y - 60); }
     }
   }
 
@@ -259,7 +262,8 @@ export class RoomScene {
     // 넓은 화면에서 건물이 있으면 1배 이하에서도 위아래로 밀어 지붕을 봄
     this.panY = (this.zoom || 1) <= 1.001 && !(this.hasBld && this.wide) ? 0 : clamp(this.panY || 0, Math.min(0, (this.hasBld ? this.topLimit() : CEIL_Y - 8) - b), 0);
     const vw = this.w / this.scale, RW = this.RW;
-    if (RW <= vw) this.panX = -(vw - RW) / 2; else this.panX = clamp(this.panX, -10, RW - vw + 10);
+    const ov = this.hasBld ? PAN_OVER : 10; // 건물이 있으면 방 끝보다 조금 더 밀려서 건물 외벽이 보이게 (0.9.20 작업자: 끝 가구 고치기 편하게)
+    if (RW + ov * 2 <= vw) this.panX = -(vw - RW) / 2; else this.panX = clamp(this.panX, -ov, RW - vw + ov);
   }
   toWorld(cx, cy) { const r = this.cv.getBoundingClientRect(); return { x: (cx - r.left) / this.scale + this.panX, y: (cy - r.top) / this.scale + this.oy() }; }
   oy() { return this.baseOy() + (this.panY || 0); }
@@ -707,7 +711,7 @@ export class RoomScene {
       const it = d.it, m = this.mountOf(it), b = this.boxOf(it);
       const nx = clamp(p.x + d.ox, -b.x + 4, this.RW + b.x - 4);
       const vx = nx - it.x; it.x = nx;
-      if (m === 'wall' || m === 'hang') it.y = clamp(p.y + d.oy, 40, FLOOR_Y - (m === 'hang' ? b.h + 10 : b.h / 2 + 6));
+      if (m === 'wall' || m === 'hang') it.y = clamp(p.y + d.oy, this.wallTop(it), FLOOR_Y - (m === 'hang' ? b.h + 10 : b.h / 2 + 6));
       else if (m === 'object') { it.y = Math.min(FLOOR_Y, p.y + d.oy); it.parent = null; this.rtOf(it).falling = false; }
       if (m === 'hang') this.rtOf(it).av += vx * 0.9;
       // 가장자리에서 자동으로 옆으로 밀림
