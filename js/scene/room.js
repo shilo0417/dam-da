@@ -15,6 +15,7 @@ import { Outside } from './outside.js';
 const PAN_OVER = 46; // 방 끝 너머로 밀 수 있는 거리 (건물 벽)
 const FIT_TOP = 'spire'; // 건물 맞춤 기준 장식 (가장 높은 것)
 const ZOOM_MAX = 2.6; // 방 확대 최대 배율
+const SPR_BUDGET = 8; // 한 프레임에 병/보드판 새로 그리기에 쓸 시간(ms). 넘으면 다음 프레임으로
 
 const JAR_H = 150; // 병 기본 높이 (방 좌표)
 const BOARD_W = 118;
@@ -46,7 +47,7 @@ export class RoomScene {
     this.ctx = this.cv.getContext('2d');
     this.items = []; this.rt = new Map(); // 실행 중 상태(흔들림·떨어짐)
     this.editing = false; this.sel = null; this.panX = 0; this.drag = null; this.reveal = 1;
-    this.cache = new Map(); this.bgCache = null;
+    this.cache = new Map(); this.lastSpr = new Map(); this.bgCache = null;
     this.running = false;
     this._onDown = e => this.down(e); this._onMove = e => this.move(e); this._onUp = e => this.up(e);
     this.cv.addEventListener('pointerdown', this._onDown);
@@ -87,6 +88,13 @@ export class RoomScene {
   setItems(items) { this.items = items; this.fixRefs(); this.settleAll(true); this.ensureContainers(); this.settleAll(true); this.bgCache = null; }
   invalidate(key) { if (key) { for (const k of this.cache.keys()) if (k.startsWith(key)) this.cache.delete(k); } else this.cache.clear(); }
 
+  // 칸(병/보드판)의 마음: 프레임마다 한 번만 해마다 칸별로 나눠 둠 (병이 많아도 칸마다 마음 전체를 다시 훑지 않게, 0.9.23)
+  jarEls(ref) {
+    if (!this._els) this._els = new Map();
+    let m = this._els.get(ref.year);
+    if (!m) { m = new Map(); for (const e of this.src.elementsOf(ref.year)) { let a = m.get(e.jarId); if (!a) m.set(e.jarId, a = []); a.push(e); } this._els.set(ref.year, m); }
+    return m.get(ref.jarId) || [];
+  }
   // 새로 만든 빈 병/보드판이 편집을 열기 전에도 방에 바로 보이게 (0.9.20 작업자 버그). 병 목록이 바뀌었을 때만
   syncContainers() {
     if (!this.items) return;
@@ -199,7 +207,7 @@ export class RoomScene {
     this.scale = this.base * this.zoom;
     this.clampPan();
     // 편집 창을 끄는 동안엔 크기가 매 프레임 바뀜: 그림 캐시는 끝난 뒤 한 번만 새로 (매번 비우면 다시 그리느라 깜빡임)
-    const reset = () => { this.bgCache = null; this.cache.clear(); this.dirty = true; };
+    const reset = () => { this.bgCache = null; this.dirty = true; }; // 병/보드판 그림은 이름에 크기가 들어 있어 비우지 않음 (0.9.24: 창 크기가 바뀔 때마다 전부 다시 그렸음)
     if (!prev || Math.abs(this.scale - prev) / prev > 0.25) reset();
     clearTimeout(this._rt); this._rt = setTimeout(reset, 180);
     // 캔버스를 새로 만들었으면 지워졌으므로 바로 다시 그림 (아니면 다음 프레임에 그림: 한 프레임에 두 번 그리지 않게)
@@ -523,21 +531,27 @@ export class RoomScene {
   containerSprite(it) {
     const sp = this.cspace(it.ref);
     const b = this.boxOf(it), px = Math.pow(2, Math.ceil(Math.log2(this.scale * this.dpr) * 4) / 4); // 확대 중 매 프레임 새로 그리지 않게 단계로 (올림: 뿌예지지 않게)
-    const els = this.src.elementsOf(it.ref.year);
+    // 그 칸의 마음만 (0.9.23: 예전엔 그해 마음 전부로 이름을 만들어서, 마음 하나를 담으면 방의 병/보드판을 모두 한꺼번에 다시 그려 렉. 병이 많을수록 심함)
+    const els = this.jarEls(it.ref);
     const lay = sp.mode === 'board' ? sp.board.layout : {};
-    const sig = els.length + ':' + els.reduce((a, e) => a + (e.createdAt || 0) % 9973, 0) + ':' + sp.mode + ':' + Object.values(lay).reduce((a, L) => a + Math.round(L.x * 3 + L.y * 7 + (L.a || 0) * 100), 0) + ':' + (sp.board.h || 1) + (sp.board.w || 1) + els.map(e => e.kind[0] + e.color[0]).join('');
+    const sig = els.length + ':' + els.reduce((a, e) => a + (e.createdAt || 0) % 9973, 0) + ':' + sp.mode + ':' + Object.values(lay).reduce((a, L) => a + Math.round(L.x * 3 + L.y * 7 + (L.a || 0) * 100), 0) + ':' + (sp.board.h || 1) + (sp.board.w || 1) + els.map(e => e.kind[0] + e.color[0] + (e.skin || '')).join('');
     const key = refKey(it.ref) + '|' + Math.round(b.w * px) + '|' + sp.texture + sp.jarSkin + sp.boardSkin + sp.face + '|' + sig;
     let c = this.cache.get(key);
     if (c) return c;
-    for (const k of this.cache.keys()) if (k.startsWith(refKey(it.ref) + '|')) this.cache.delete(k);
+    // 새로 그릴 병/보드판이 많으면 한 프레임에 몰지 않고 나눠 그림 (0.9.24: 앱 시작/확대 단계 바뀜/창 크기 바뀜 때 병 수십 개를 한꺼번에 그려 멈칫)
+    // 그동안은 직전 그림을 늘려 쓰고, 직전 그림도 없으면 이번 프레임엔 건너뜀
+    const rk = refKey(it.ref), old = this.lastSpr.get(rk), now = performance.now();
+    if (this._sprN > 0 && now - this._sprT0 > SPR_BUDGET) return old || null;
+    this._sprN = (this._sprN || 0) + 1;
+    for (const k of this.cache.keys()) if (k.startsWith(rk + '|')) this.cache.delete(k);
     const view = it.type === 'board' ? this.boardView(it) : containerView({ mode: 'jar', jarSkin: sp.jarSkin });
     c = document.createElement('canvas');
     c.width = Math.max(4, Math.ceil(b.w * px)); c.height = Math.max(4, Math.ceil(b.h * px));
     const x = c.getContext('2d'), sc = c.width / view.w;
     x.setTransform(sc, 0, 0, sc, -view.x * sc, -view.y * sc);
     const space = it.type === 'board' ? { ...sp, mode: 'board' } : { ...sp, mode: 'jar' };
-    paintContainer(x, space, els.filter(e => e.jarId === it.ref.jarId), sc, { jarId: it.ref.jarId, dark: false });
-    this.cache.set(key, c);
+    paintContainer(x, space, els, sc, { jarId: it.ref.jarId, dark: false });
+    this.cache.set(key, c); this.lastSpr.set(rk, c);
     return c;
   }
 
@@ -566,7 +580,7 @@ export class RoomScene {
       const b = this.boxOf(it), spr = this.containerSprite(it);
       if (it.type === 'board') { ctx.strokeStyle = '#8b8478'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-b.w * 0.3, b.y + 4); ctx.lineTo(0, 0); ctx.lineTo(b.w * 0.3, b.y + 4); ctx.stroke(); ctx.fillStyle = '#8b8478'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, 7); ctx.fill(); }
       if (it.type === 'jar') { ctx.fillStyle = 'rgba(60,50,40,0.10)'; ctx.beginPath(); ctx.ellipse(0, -1, b.w * 0.42, 4.5, 0, 0, 7); ctx.fill(); }
-      ctx.drawImage(spr, b.x, b.y, b.w, b.h);
+      if (spr) ctx.drawImage(spr, b.x, b.y, b.w, b.h);
     } else if (FURNITURE[it.type] && FURNITURE[it.type].pane) {
       const wx = this.season ? this.wxOf(it) : null;
       drawFurniture(ctx, it, {
@@ -581,6 +595,8 @@ export class RoomScene {
 
   draw(t) {
     if (!this.w || !this.h || !this.scale) return;
+    this._sprN = 0; this._sprT0 = performance.now();
+    this._els = null; // 칸별 마음 묶음은 한 프레임에 한 번만 (jarEls)
     this.syncContainers();
     const ctx = this.ctx, S = this.scale * this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -602,7 +618,10 @@ export class RoomScene {
     this.phase = skyPhase();
     drawWallTwinkle(ctx, this.room, this.RW, t);
     const night = this.phase === 'night', isC = it => it.type === 'jar' || it.type === 'board';
-    for (const it of list) if (!night || !isC(it)) this.drawItem(ctx, it, t, opt);
+    // 화면 밖 물건은 건너뜀 (0.9.24: 넓은 방에 물건이 많으면 안 보이는 것까지 매 프레임 그리느라 느렸음)
+    const vx0 = this.panX - 40, vx1 = this.panX + this.w / this.scale + 40, vy0 = this.oy() - 40, vy1 = this.oy() + this.h / this.scale + 40;
+    const seen = it => { if (it === this.sel || (this.drag && this.drag.it === it)) return true; const b = this.boxOf(it), m = 30 + Math.max(b.w, b.h) * 0.3; return it.x + b.x + b.w + m > vx0 && it.x + b.x - m < vx1 && it.y + b.y + b.h + m > vy0 && it.y + b.y - m < vy1; };
+    for (const it of list) if ((!night || !isC(it)) && seen(it)) this.drawItem(ctx, it, t, opt);
     if (night) this.drawNight(ctx, list, t, opt);
     for (const p of this.indoor || []) { ctx.save(); ctx.globalAlpha = p.rest ? Math.min(1, p.life) : 1; this.drawFlake(ctx, p); ctx.restore(); }
     if (this.editing && this.sel && !this.sel.hidden) {

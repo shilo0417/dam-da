@@ -363,12 +363,18 @@ export const FURNITURE = {
   },
   frame: {
     name: '액자', cat: 'wall', mount: 'hang', w: 64, h: 80, photo: true, album: true, need: { full: 1 },
+    // 비율/크기 (0.9.22 작업자: 앨범처럼 액자도). 기본 비율은 예전 모양(세로 3:4)
+    sizes: [52, 64, 84], ratio: true, ratioDef: '3:4',
+    dims(item) { const g = frameGeo(item); return { w: g.W * g.S, h: g.H * g.S }; },
     presets: [{ name: '언덕', art: 'hill', c: WOOD, bg: '#E3EEF5', a: LEAF, b: MINT }, { name: '하늘 하트', art: 'heart', c: WHITE, bg: '#F1F5F8', a: SKY }, { name: '하트', art: 'heart', c: PINK, bg: '#FBF3F4', a: CORAL }, { name: '담이', art: 'star', c: WOOD, bg: '#FBF5E8', a: BUTTER }, { name: '글씨', art: 'word', c: NIGHT, bg: '#FBF6EE', a: NIGHT }],
-    draw(ctx, p) {
+    draw(ctx, p, t, seed, W0, item = {}) {
+      const g = frameGeo(item);
+      ctx.save(); ctx.scale(g.S, g.S);
       ctx.strokeStyle = '#A8A194'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-18, 16); ctx.lineTo(0, 0); ctx.lineTo(18, 16); ctx.stroke();
       circle(ctx, 0, 0, 3, '#A8A194', false);
-      box(ctx, -32, 14, 64, 80, 7, p.c);
-      ctx.save(); ctx.translate(0, 54); art(ctx, p.art, 46, 62, p); ctx.restore();
+      box(ctx, -g.W / 2, 14, g.W, g.H, 7, p.c);
+      ctx.save(); ctx.translate(0, 14 + g.H / 2); art(ctx, p.art, g.aw, g.ah, p); ctx.restore();
+      ctx.restore();
     },
   },
   // ── 앨범 (0.9.13): 사진 여러 장 + 대표 사진. 방에서는 대표 사진(사진 줄은 앞의 몇 장)이 보이고, 누르면 펼쳐서 넘겨 봄
@@ -425,11 +431,14 @@ export const FURNITURE = {
   },
   frameRound: {
     name: '동그란 액자', cat: 'wall', mount: 'hang', w: 52, h: 52, photo: true, album: true, need: { full: 2 },
+    sizes: [42, 52, 68], dims(item) { const S = [0.8, 1, 1.3][item.size ?? 1]; return { w: 52 * S, h: 52 * S }; }, // 크기 (0.9.22, 동그라미라 비율은 없음)
     presets: [{ name: '담이', art: 'star', c: BUTTER, bg: '#FBF5E8', a: BUTTER }, { name: '하트', art: 'heart', c: WHITE, bg: '#FBF3F4', a: PINK }, { name: '민트 하트', art: 'heart', c: WOOD, bg: '#F1F6F3', a: MINT }],
-    draw(ctx, p) {
+    draw(ctx, p, t, seed, W0, item = {}) {
+      ctx.save(); const S = [0.8, 1, 1.3][item.size ?? 1]; ctx.scale(S, S);
       ctx.strokeStyle = '#A8A194'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 12); ctx.stroke(); circle(ctx, 0, 0, 3, '#A8A194', false);
       circle(ctx, 0, 38, 26, p.c);
       ctx.save(); ctx.translate(0, 38); ctx.beginPath(); ctx.arc(0, 0, 19, 0, 7); ctx.clip(); art(ctx, p.art, 40, 40, p); ctx.restore();
+      ctx.restore();
     },
   },
   mirror: {
@@ -674,7 +683,9 @@ export function albumPhotos(item) {
 export const ALBUM_MAX = 20;
 // 앨범/사진 줄 가로세로 비율 (0.9.15)
 export const RATIOS = [['1:1', '1:1'], ['4:3', '4:3'], ['3:4', '3:4'], ['16:9', '16:9'], ['9:16', '9:16']];
-export function ratioOf(item) { const [a, b] = String(item.ratio || '1:1').split(':').map(Number); return a > 0 && b > 0 ? a / b : 1; }
+// 네모 액자 모양: 사진 칸 넓이는 예전(46x62)과 같게, 비율만 바꿈. 테두리 9
+function frameGeo(item) { const r = ratioOf(item), A = 46 * 62, aw = Math.sqrt(A * r), ah = Math.sqrt(A / r); return { S: [0.8, 1, 1.3][item.size ?? 1], aw, ah, W: aw + 18, H: ah + 18 }; }
+export function ratioOf(item) { const [a, b] = String(item.ratio || (FURNITURE[item.type] || {}).ratioDef || '1:1').split(':').map(Number); return a > 0 && b > 0 ? a / b : 1; }
 
 // 아이템이 차지하는 상자 (아이템 원점 기준)
 export function itemBox(item) {

@@ -149,14 +149,27 @@ function renderShelf() {
   shelf.innerHTML = '';
   if (sp.jars.length < 2) { shelf.hidden = true; return; }
   shelf.hidden = false;
-  const els = store.elementsOf(home.year);
+  const els = store.elementsOf(home.year), dark = store.state.settings.theme === 'dark';
+  // 작은 병 그림은 내용이 바뀐 칸만 새로 그림 (0.9.23: 예전엔 화면을 고칠 때마다 선반의 병을 전부 다시 그려서, 병이 많으면 마음 하나 담을 때도 렉)
+  const byJar = new Map(); for (const e of els) { let a = byJar.get(e.jarId); if (!a) byJar.set(e.jarId, a = []); a.push(e); }
+  const keep = new Map(), todo = [];
   sp.jars.forEach((j, i) => {
-    const c = h('canvas', { class: 'shelf-jar' });
+    const je = byJar.get(j.id) || [];
+    const sig = [home.year, JSON.stringify(j), sp.jarSkin, sp.boardSkin, sp.texture, sp.face, sp.mode, dark, je.length, je.map(e => e.id + e.kind + e.color + (e.skin || '') + (e.empty ? 0 : 1) + (e.title || '').length).join('')].join('|');
+    const old = shelfCache.get(j.id);
+    const c = old && old.sig === sig ? old.c : h('canvas', { class: 'shelf-jar' });
+    keep.set(j.id, { sig, c });
+    if (!(old && old.sig === sig && old.drawn)) todo.push(() => { drawThumb(c, sp, je, { jarId: j.id, dark }); keep.get(j.id).drawn = true; });
+    else keep.get(j.id).drawn = true;
     const b = h('button', { class: 'shelf-btn' + (j.id === sp.activeJar ? ' on' : ''), 'aria-label': `${i + 1}번째 ${j.kind === 'board' ? '보드판' : '병'}`, onclick: () => { if (isEditing()) beforeChange(); selectContainer(sp, j.id); store.save(); refreshHome('space'); if (isEditing()) onSelect(null); } }, c, h('span', {}, i + 1));
     shelf.append(b);
-    requestAnimationFrame(() => drawThumb(c, sp, els.filter(e => e.jarId === j.id), { jarId: j.id, dark: store.state.settings.theme === 'dark' }));
   });
+  shelfCache = keep;
+  // 새로 그릴 것은 한 프레임에 몇 개씩 나눠서
+  const step = () => { const t0 = performance.now(); while (todo.length && performance.now() - t0 < 8) todo.shift()(); if (todo.length) requestAnimationFrame(step); };
+  if (todo.length) requestAnimationFrame(step);
 }
+let shelfCache = new Map();
 
 export function updateChatDot() {
   const n = Object.values(store.state.unread || {}).reduce((a, b) => a + b, 0);

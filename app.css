@@ -888,3 +888,7 @@ body.update-on .home .notice { opacity: 0; pointer-events: none; transition: opa
 .show-jar.on { border-color: var(--ink); color: var(--ink); }
 .show-jar-c { width: 64px; height: 90px; }
 .priv-opt.locked { opacity: .55; }
+/* 방 편집 아래 창: 고른 물건 화면과 목록 화면의 높이를 같게 (0.9.22 작업자). 내용 높이 대신 늘 max-height(기본/끌어 올린 높이/접힘)만큼 →
+   물건을 골랐다 놓을 때마다 방 칸이 줄었다 늘며 바탕을 다시 그리던 버벅임이 없어짐 */
+.edit-dock.room-dock { height: 100dvh; }
+@media (min-width: 900px) { body.editing .edit-dock.room-dock { height: auto; } }

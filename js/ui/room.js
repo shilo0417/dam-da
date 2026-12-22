@@ -317,7 +317,7 @@ function renderDock(sel) {
         h('button', { class: 'btn small', onclick: () => pickImage({ title: '액자에 넣을 사진' }).then(ids => { if (ids && ids[0]) { sel.img = ids[0]; sc.rtOf(sel).av += 2; renderDock(sel); } }) }, sel.img ? '사진 바꾸기' : '사진 넣기'),
         sel.img ? h('button', { class: 'btn small ghost', onclick: () => { sel.img = null; renderDock(sel); } }, '사진 빼기') : null)));
     if (d && d.ratio) rows.push(h('div', { class: 'dock-row' }, h('span', { class: 'dock-lbl' }, '비율'),
-      segmented(RATIOS, sel.ratio || '1:1', v => { sel.ratio = v; sc.resizeItem(sel, sel.size ?? 1); renderDock(sel); })));
+      segmented(RATIOS, sel.ratio || d.ratioDef || '1:1', v => { sel.ratio = v; sc.resizeItem(sel, sel.size ?? 1); renderDock(sel); })));
     if (d && d.sizes) rows.push(h('div', { class: 'dock-row' }, h('span', { class: 'dock-lbl' }, '크기'),
       segmented([['0', '작게'], ['1', '보통'], ['2', '크게']], String(sel.size ?? 1), v => { sc.resizeItem(sel, +v); })));
     if (sel.ref) {

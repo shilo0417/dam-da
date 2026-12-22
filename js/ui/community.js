@@ -55,13 +55,17 @@ export function openCommunity(year = YEAR()) {
       pew.append(seats, h('div', { class: 'pew-back' }), h('div', { class: 'pew-bench' }), h('div', { class: 'pew-leg l' }), h('div', { class: 'pew-leg r' }));
       body.append(pew);
     }
-    requestAnimationFrame(() => body.querySelectorAll('canvas[data-mid]').forEach(c => {
+    // 사람이 많으면 그림을 한 프레임에 몰지 않고 나눠 그림 (0.9.24: 목록 열 때 멈칫)
+    const todo = [...body.querySelectorAll('canvas[data-mid]')];
+    const pump = () => { const t0 = performance.now(); while (todo.length && (performance.now() - t0 < 8)) one(todo.shift()); if (todo.length && !layer.el.classList.contains('leaving')) requestAnimationFrame(pump); };
+    requestAnimationFrame(pump);
+    const one = c => {
       const m = list.find(x => x.id === c.dataset.mid); if (!m) return;
       // 무엇을 보여 줄지는 그 사람이 정함 (설정 '전체 목록에 보일 모습', 방 정보에 같이 저장, 0.9.17)
       const rm = m.room, show = rm && rm.show, priv = m.me ? 'all' : m.privacy, dark = st.settings.theme === 'dark';
       if (show === 'home' && rm.unlocked && (rm.tier || 1) >= 2 && priv !== 'private') { c.classList.add('home-thumb'); drawHomeThumb(c, rm, m.space, m.elements, { privacy: priv, dark, year }); }
       else drawThumb(c, m.space, m.elements, { privacy: priv, dark, jarId: show === 'pick' && rm.showJar && m.space.jars && m.space.jars.some(j => j.id === rm.showJar) ? rm.showJar : null });
-    }));
+    };
   };
   render();
   const layer = page(year === YEAR() ? '전체 목록' : `${year}년 전체 목록`, body, { actions, cls: 'community-page' });
