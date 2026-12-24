@@ -93,13 +93,31 @@ export function openSettings() {
       section('도움말',
         item('info', '사용 안내 다시 보기', null, () => { closeSelf(); restartTutorial(); }),
         item('info', '홈 화면에 추가하는 방법', null, () => openA2HS())),
+      section('내 기록 지키기',
+        item('share', '내 기록 파일로 저장', null, async () => {
+          toast('파일을 만드는 중…');
+          try {
+            const { saveBackupFile } = await import('../backupfile.js');
+            const r = await saveBackupFile();
+            if (r.ok) { toast(r.missing ? `저장했어요. 이미지 ${r.missing}장은 받지 못해 빠졌어요` : '저장했어요', 3200); }
+          } catch (e) { console.warn(e); toast('저장하지 못했어요'); }
+        }, '병, 마음, 방, 이미지를 파일 하나로. 드라이브나 PC에 두면 서버에 문제가 생겨도 되살릴 수 있어요'),
+        item('undo', '파일에서 되살리기', null, async () => {
+          const { pickBackupFile, restoreFromBackup } = await import('../backupfile.js');
+          const r = await pickBackupFile(); if (!r) return;
+          if (r.error) return toast(r.error);
+          const when = r.data.savedAt ? new Date(r.data.savedAt).toLocaleDateString('ko-KR') : '';
+          if (!(await confirmBox(`${when} 저장한 기록(마음 ${r.count}개)으로 되돌릴까요? 지금 ${real ? '이 모임의 ' : ''}병, 마음, 방은 그 기록으로 바뀌어요.`, { ok: '되살리기', danger: true }))) return;
+          try { await restoreFromBackup(r.data); toast('되살렸어요'); setTimeout(() => location.reload(), 800); }
+          catch (e) { console.warn(e); toast('되살리지 못했어요'); }
+        }, '지금 기록은 혹시 몰라 이 기기에 30일 보관해요')),
       real ? section('계정',
         item('back', '모임 나가기', null, () => leaveCurrent(), '다른 모임으로 가거나 새 모임을 만들 수 있어요'),
-        backup ? item('undo', '이전 체험 기록 되살리기', null, async () => {
-          if (!(await confirmBox(`'새로 시작'을 고르기 전 기록(마음 ${backup.count}개)으로 되돌릴까요? 지금 이 모임의 병, 마음, 방은 그 기록으로 바뀌어요.`, { ok: '되살리기', danger: true }))) return;
+        backup ? item('undo', '이전 기록 되살리기', null, async () => {
+          if (!(await confirmBox(`'새로 시작'이나 '파일에서 되살리기'를 하기 전 기록(마음 ${backup.count}개)으로 되돌릴까요? 지금 이 모임의 병, 마음, 방은 그 기록으로 바뀌어요.`, { ok: '되살리기', danger: true }))) return;
           const { restoreBackup } = await import('../sync.js');
           if (await restoreBackup()) { toast('되살렸어요'); setTimeout(() => location.reload(), 600); }
-        }, '실수로 새로 시작했을 때. 30일 동안 보관해요') : null,
+        }, '실수로 새로 시작했거나 잘못 되살렸을 때. 30일 동안 보관해요') : null,
         item('back', '로그아웃', null, async () => {
           if (!(await confirmBox('로그아웃할까요? 다시 카카오로 로그인하면 돼요.', { ok: '로그아웃' }))) return;
           try { await server.signOut(); } catch (e) {}

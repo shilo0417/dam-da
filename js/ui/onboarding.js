@@ -212,7 +212,12 @@ export async function syncServer() {
   const st = store.state;
   try {
     const user = await server.currentUser();
-    if (!user) { if (navigator.onLine) leaveToStart('로그인이 풀렸어요. 다시 로그인해 주세요.'); return; }
+    if (!user) {
+      if (!navigator.onLine) return;
+      // 서버가 잠들었거나 고장이면 로그인이 풀린 게 아님: 이 기기 기록으로 계속 쓰고, 서버가 돌아오면 올림
+      if (!(await server.serverAwake())) { toast('서버와 연결이 잠시 안 돼요. 기록은 이 기기에 안전하게 저장돼요.', 4000); return; }
+      leaveToStart('로그인이 풀렸어요. 다시 로그인해 주세요.'); return;
+    }
     const gs = await server.myGroups(user.id);
     const g = gs.find(x => x.id === st.server.id);
     if (!g) { leaveToStart('지금 모임에서 빠졌어요. 다른 모임을 골라 주세요.'); return; }

@@ -52,6 +52,16 @@ export async function currentUser() {
   return { id: u.id, kakaoNick: m.nickname || m.name || m.full_name || m.preferred_username || m.user_name || '' };
 }
 
+// 서버가 깨어 있는지 (무료 요금제는 오래 안 쓰면 서버가 잠듦. 잠든 동안 '로그인이 풀렸다'고 착각해 첫 화면으로 보내지 않게, 0.9.25)
+export async function serverAwake() {
+  if (fake()) return true;
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(SB_URL + '/auth/v1/health', { headers: { apikey: SB_KEY }, signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t); return r.ok;
+  } catch (e) { return false; }
+}
+
 export const IN_LAB_APP = typeof navigator !== 'undefined' && /DamdaLab\//.test(navigator.userAgent);
 export async function signInKakao(joinCode) {
   // 초대 코드는 로그인하러 다녀오는 동안 잠깐 보관 (실험판은 앱이 다시 열릴 수 있어 localStorage에도)

@@ -237,7 +237,10 @@ export async function pullAll({ late = false } = {}) {
       y.priv = pv.data.privacy;
     }
     if (sp.error) throw sp.error;
-    if (sp.data && sp.data.updated_at !== y.at) {
+    // 서버 기록이 이 기기가 마지막으로 본 것보다 '예전'이면 (서버를 예전 백업으로 되살린 경우) 폰의 최신 기록을 덮지 않고 다시 올림 (0.9.25)
+    const older = (a, b) => a && b && Date.parse(a) < Date.parse(b);
+    if (sp.data && older(sp.data.updated_at, y.at)) { y.dirty = true; console.warn('sync: server space is older than this device, keep local'); }
+    else if (sp.data && sp.data.updated_at !== y.at) {
       if (y.dirty) { /* 이 기기에도 아직 안 올린 게 있음 → 나중에 저장한 쪽(지금 올리는 이 기기)이 남음 */ }
       else { applySpace(sp.data.data); y.at = sp.data.updated_at; y.hash = hash(spaceBody(s)); y.dirty = false; changed = true; }
     }
