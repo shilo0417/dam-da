@@ -62,15 +62,18 @@ export async function serverAwake() {
   } catch (e) { return false; }
 }
 
-export const IN_LAB_APP = typeof navigator !== 'undefined' && /DamdaLab\//.test(navigator.userAgent);
+// 안드로이드 앱(웹뷰): 정식 앱 1.0.0부터 UA 끝에 'DamdaApp/1', 예전 실험판 0.4는 'DamdaLab/1'
+const UA = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+export const IN_APP = /DamdaApp\//.test(UA);
+export const IN_LAB_APP = IN_APP || /DamdaLab\//.test(UA); // 둘 다 같은 앱 방식 (이름은 예전 그대로)
 export async function signInKakao(joinCode) {
-  // 초대 코드는 로그인하러 다녀오는 동안 잠깐 보관 (실험판은 앱이 다시 열릴 수 있어 localStorage에도)
+  // 초대 코드는 로그인하러 다녀오는 동안 잠깐 보관 (안드로이드 앱은 앱이 다시 열릴 수 있어 localStorage에도)
   if (joinCode) { try { sessionStorage.setItem(JOIN_KEY, joinCode); if (IN_LAB_APP) localStorage.setItem(JOIN_KEY, joinCode); } catch (e) {} }
   const c = await loadClient();
   // Supabase는 카카오에 닉네임, 프로필 사진, 이메일을 함께 요청함 (사진, 이메일은 '선택 동의'로 설정해 두고 앱에서는 안 씀)
-  // 실험판 안드로이드 앱(DamdaLab): 로그인은 크롬(카카오톡 연동)에서 하고, 끝나면 damdalab://auth 로 앱에 돌아옴
-  // (Supabase Redirect URLs에 damdalab://auth 가 있어야 함. 앱이 받은 ?code= 를 이 화면에 다시 넘겨 로그인 마무리)
-  const redirectTo = IN_LAB_APP ? 'damdalab://auth' : location.origin + location.pathname;
+  // 안드로이드 앱: 로그인은 크롬(카카오톡 연동)에서 하고, 끝나면 damda://auth (예전 실험판은 damdalab://auth)로 앱에 돌아옴
+  // (Supabase Redirect URLs에 두 주소가 있어야 함. 앱이 받은 ?code= 를 이 화면에 다시 넘겨 로그인 마무리)
+  const redirectTo = IN_APP ? 'damda://auth' : IN_LAB_APP ? 'damdalab://auth' : location.origin + location.pathname;
   const { error } = await c.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo } });
   if (error) throw error;
 }
@@ -105,6 +108,7 @@ const MESSAGES = {
   not_member: '이 모임의 회원이 아니에요.',
   not_logged_in: '로그인이 풀렸어요. 다시 로그인해 주세요.',
   not_found: '모임을 찾을 수 없어요.',
+  owner_has_other: '이 모임의 관리자가 지금 다른 모임의 관리자예요. 그 모임을 넘기거나 지운 뒤에 되살릴 수 있어요.',
 };
 export function friendly(e) {
   const raw = String((e && (e.message || e.details)) || e || '');
@@ -115,15 +119,19 @@ export function friendly(e) {
 }
 
 // 내가 들어가 있는 모임들: [{ id, name, code, ownerId, role, name(내 이름), nick, privacy, chatBanned }]
-export async function myGroups(uid) {
+// held: true면 삭제 대기(30일 보관) 중인 모임도 같이 (deletedAt). 기본은 빼고 줌 (0.9.26)
+export async function myGroups(uid, { held = false } = {}) {
   const c = await loadClient();
-  const { data, error } = await c.from('group_members')
-    .select('role, name, nick, privacy, chat_banned, joined_at, groups(id, name, invite_code, owner_id)')
-    .eq('user_id', uid).order('joined_at');
+  const cols = 'role, name, nick, privacy, chat_banned, joined_at, groups(id, name, invite_code, owner_id, deleted_at)';
+  let { data, error } = await c.from('group_members').select(cols).eq('user_id', uid).order('joined_at');
+  if (error && /deleted_at/.test(error.message || '')) { // 서버에 06_모임삭제보관.sql을 아직 안 돌렸으면 예전처럼
+    ({ data, error } = await c.from('group_members').select(cols.replace(', deleted_at', '')).eq('user_id', uid).order('joined_at'));
+  }
   if (error) throw friendly(error);
-  return (data || []).filter(r => r.groups).map(r => ({
+  return (data || []).filter(r => r.groups && (held || !r.groups.deleted_at)).map(r => ({
     id: r.groups.id, groupName: r.groups.name, code: r.groups.invite_code, ownerId: r.groups.owner_id,
     role: r.role, myName: r.name, myNick: r.nick, privacy: r.privacy, chatBanned: r.chat_banned,
+    deletedAt: r.groups.deleted_at || null,
   }));
 }
 export async function members(groupId) {
@@ -155,7 +163,16 @@ export const unbanMember = (g, u) => rpc('unban_member', { p_group: g, p_user: u
 export const setChatBan = (g, u, on) => rpc('set_chat_ban', { p_group: g, p_user: u, p_on: on });
 export const renameGroup = (g, name) => rpc('rename_group', { p_group: g, p_name: name });
 export const renewCode = g => rpc('renew_code', { p_group: g });
-export const deleteGroup = (g, confirmName) => rpc('delete_group', { p_group: g, p_confirm_name: confirmName });
+// 모임 삭제 (0.9.26): 돌려주는 값 'deleted'(완전히 지움) / 'held'(30일 보관). now: 보관 중인 모임을 바로 완전히 지움
+export const deleteGroup = (g, confirmName, now = false) => rpc('delete_group', now ? { p_group: g, p_confirm_name: confirmName, p_now: true } : { p_group: g, p_confirm_name: confirmName });
+// 지우기 전에: { mode: 'now'|'hold'|'held', hearts, members, days, purge_at }. 서버가 예전 판이면 null
+export async function deleteGroupPlan(g) {
+  const c = await loadClient();
+  const { data, error } = await c.rpc('group_delete_plan', { p_group: g });
+  if (error) { if (/group_delete_plan|function|PGRST202/i.test(String(error.message || error.code || ''))) return null; throw friendly(error); }
+  return data;
+}
+export const restoreGroup = g => rpc('restore_group', { p_group: g });
 
 // ---------- 3단계: 함께 보기 (supabase/03_함께보기.sql) ----------
 export const groupSpaces = (g, y) => rpc('group_spaces', { g, y });

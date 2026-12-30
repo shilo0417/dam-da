@@ -140,11 +140,15 @@ export function showOnboarding(root) {
           go('back-in'); step1();
         } }, '다른 카카오 계정으로 로그인'));
       try {
-        const gs = await server.myGroups(user.id);
+        const gs = (await server.myGroups(user.id, { held: true })).filter(g => !g.deletedAt || g.role === 'owner');
         list.innerHTML = '';
         if (!gs.length) list.append(h('p', { class: 'muted small' }, '아직 들어간 모임이 없어요. 초대 코드를 받았다면 아래에 써 주세요.'));
-        for (const g of gs) list.append(h('button', { class: 'server-card', onclick: () => finish(user, g) },
-          h('b', {}, g.groupName), h('small', {}, `${ROLE_WORD[g.role]}, ${g.myNick}`)));
+        const { daysLeft, confirmAndRestoreGroup } = await import('./groupdelete.js');
+        for (const g of gs) list.append(g.deletedAt
+          ? h('button', { class: 'server-card', onclick: async () => { if (await confirmAndRestoreGroup(g)) finish(user, { ...g, deletedAt: null }); } },
+            h('b', {}, g.groupName), h('small', {}, `삭제 대기, ${daysLeft(g.deletedAt)}일 남음. 눌러서 되살리기`))
+          : h('button', { class: 'server-card', onclick: () => finish(user, g) },
+            h('b', {}, g.groupName), h('small', {}, `${ROLE_WORD[g.role]}, ${g.myNick}`)));
       } catch (e) { list.innerHTML = ''; list.append(h('p', { class: 'form-err' }, server.friendly(e).message)); }
     };
     const stepNewGroup = user => {
@@ -218,9 +222,10 @@ export async function syncServer() {
       if (!(await server.serverAwake())) { toast('서버와 연결이 잠시 안 돼요. 기록은 이 기기에 안전하게 저장돼요.', 4000); return; }
       leaveToStart('로그인이 풀렸어요. 다시 로그인해 주세요.'); return;
     }
-    const gs = await server.myGroups(user.id);
+    const gs = await server.myGroups(user.id, { held: true });
     const g = gs.find(x => x.id === st.server.id);
     if (!g) { leaveToStart('지금 모임에서 빠졌어요. 다른 모임을 골라 주세요.'); return; }
+    if (g.deletedAt) { leaveToStart(g.role === 'owner' ? '이 모임은 삭제 대기 중이에요. 30일 안에는 모임 고르기에서 되살릴 수 있어요.' : '이 모임은 삭제 대기 중이에요. 관리자가 30일 안에 되살릴 수 있어요.'); return; }
     const admin = await server.isAppAdmin(user.id).catch(() => st.me.role === 'admin');
     Object.assign(st.server, { name: g.groupName, code: g.code, ownerId: g.ownerId, role: g.role, chatBanned: !!g.chatBanned });
     Object.assign(st.me, { uid: user.id, name: g.myName, nick: g.myNick, role: admin ? 'admin' : 'member' });

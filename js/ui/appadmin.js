@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import * as server from '../server.js';
 import { h } from '../util.js';
 import { page, sheet, toast, confirmBox } from './kit.js';
+import { daysLeft, confirmAndRestoreGroup } from './groupdelete.js';
 
 const ROLE = { owner: '관리자', sub: '부관리자', member: '회원' };
 const day = t => new Date(t).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -24,7 +25,7 @@ export function openAppAdmin() {
         h('p', { class: 'muted small' }, '내가 들어가 있지 않은 모임도 보여요. 모임을 누르면 회원을 보고, 관리자를 바꾸거나 모임을 지울 수 있어요. 평소에는 각 모임 관리자가 운영하고, 여기는 비상시에만 써요.'),
         ...gs.map(g => h('button', { class: 'member-row', onclick: () => groupSheet(g) },
           h('div', {}, h('b', {}, g.name), h('div', { class: 'muted small' }, `관리자 ${g.owner_name || '(없음)'}${g.owner_nick ? ` ${g.owner_nick}` : ''}, ${g.members}명, ${day(g.created_at)}`)),
-          st.server.id === g.id ? h('span', { class: 'badge' }, '지금 모임') : null))),
+          g.deleted_at ? h('span', { class: 'badge' }, `삭제 대기 ${daysLeft(g.deleted_at)}일`) : st.server.id === g.id ? h('span', { class: 'badge' }, '지금 모임') : null))),
       h('div', { class: 'set-sec' }, h('h2', {}, `앱 관리자 (${admins.length}명)`),
         h('p', { class: 'muted small' }, '앱 관리자는 모든 모임을 보고 비상시 관리자를 바꾸거나 모임을 지울 수 있어요. 다른 사람에게 넘기려면 먼저 그 사람을 앱 관리자로 정한 뒤 나를 빼요. 정할 사람은 위 모임 목록에서 골라요.'),
         ...admins.map(a => h('div', { class: 'member-row plain' },
@@ -46,7 +47,9 @@ export function openAppAdmin() {
         ...ms.map(m => h('button', { class: 'member-row', onclick: () => personSheet(g, m, () => { sh.close(); render(); }) },
           h('div', {}, h('b', {}, m.name), h('small', {}, ` ${m.nick}`), m.user_id === st.me.uid ? h('small', {}, ' (나)') : null),
           m.role !== 'member' ? h('span', { class: 'badge' }, ROLE[m.role]) : null))),
-      h('button', { class: 'btn wide danger-line', style: 'margin-top:18px', onclick: () => deleteSheet(g, () => { sh.close(); render(); }) }, '이 모임 삭제하기')), { title: g.name });
+      g.deleted_at ? h('p', { class: 'muted small', style: 'margin-top:18px' }, `삭제 대기 중이에요. ${daysLeft(g.deleted_at)}일 뒤 완전히 지워져요.`) : null,
+      g.deleted_at ? h('button', { class: 'btn wide', onclick: async () => { if (await confirmAndRestoreGroup({ ...g, deletedAt: g.deleted_at })) { sh.close(); render(); } } }, '이 모임 되살리기') : null,
+      h('button', { class: 'btn wide danger-line', style: 'margin-top:18px', onclick: () => deleteSheet(g, () => { sh.close(); render(); }) }, g.deleted_at ? '기다리지 않고 바로 완전히 지우기' : '이 모임 삭제하기')), { title: g.name });
   };
   const personSheet = (g, m, done) => {
     const acts = [];
@@ -63,10 +66,11 @@ export function openAppAdmin() {
   const deleteSheet = (g, done) => {
     const inp = h('input', { class: 'field', placeholder: g.name, 'aria-label': '모임 이름 확인' });
     const btn = h('button', { class: 'btn wide danger-line', disabled: true, onclick: async () => {
-      if (!(await confirmBox(`'${g.name}'을(를) 정말 지울까요? 회원, 공간, 메시지가 모두 지워지고 되돌릴 수 없어요.`, { ok: '지우기', danger: true }))) return;
-      if (await run(() => server.deleteGroup(g.id, inp.value), '모임을 지웠어요')) {
-        sh.close();
-        if (g.id === st.server.id) { const { leaveToStart } = await import('./onboarding.js'); leaveToStart('모임을 지웠어요'); } else done();
+      const { confirmAndDeleteGroup, deletedMsg } = await import('./groupdelete.js');
+      const r = await confirmAndDeleteGroup(g, inp.value);
+      if (r) {
+        sh.close(); toast(deletedMsg(r));
+        if (g.id === st.server.id) { const { leaveToStart } = await import('./onboarding.js'); leaveToStart(deletedMsg(r)); } else done();
       }
     } }, '모임 삭제하기');
     inp.addEventListener('input', () => { btn.disabled = inp.value.trim() !== g.name; });

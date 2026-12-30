@@ -278,7 +278,7 @@ function openInvite() {
     h('p', { class: 'muted small' }, '초대 코드는 누구에게나 공유할 수 있어요. 엉뚱한 사람이 들어오면 모임 관리자가 내보내고 코드를 새로 바꿀 수 있어요.'),
     h('div', { class: 'row-gap' },
       h('button', { class: 'btn primary', onclick: async () => {
-        // 실험판 안드로이드 앱은 웹뷰라 navigator.share가 없음 → 앱의 공유 창으로
+        // 안드로이드 앱은 웹뷰라 navigator.share가 없음 → 앱의 공유 창으로
         if (window.DamdaLab && window.DamdaLab.share) { try { window.DamdaLab.share(text); } catch (e) {} }
         else if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} }
         else { await navigator.clipboard?.writeText(text); toast('초대 문구를 복사했어요'); }
@@ -334,9 +334,15 @@ async function openSwitchGroup() {
     { title: '모임 바꾸기' });
   try {
     const user = await server.currentUser();
-    const gs = await server.myGroups(user.id);
+    const gs = (await server.myGroups(user.id, { held: true })).filter(g => !g.deletedAt || g.role === 'owner');
     list.innerHTML = '';
+    const { daysLeft, confirmAndRestoreGroup } = await import('./groupdelete.js');
     for (const g of gs) {
+      if (g.deletedAt) { // 내가 관리자인 삭제 대기 모임: 눌러서 되살리기
+        list.append(h('button', { class: 'server-card', onclick: async () => { if (await confirmAndRestoreGroup(g)) { layer.close(); openSwitchGroup(); } } },
+          h('b', {}, g.groupName), h('small', {}, `삭제 대기, ${daysLeft(g.deletedAt)}일 남음. 눌러서 되살리기`)));
+        continue;
+      }
       const cur = g.id === st.server.id;
       list.append(h('button', { class: 'server-card' + (cur ? ' on' : ''), disabled: cur, onclick: async () => {
         layer.close();
@@ -470,8 +476,9 @@ function openAdminReal() {
   const deleteSheet = () => {
     const inp = h('input', { class: 'field', placeholder: st.server.name, 'aria-label': '모임 이름 확인' });
     const btn = h('button', { class: 'btn wide danger-line', disabled: true, onclick: async () => {
-      if (!(await confirmBox('정말 지울까요? 되돌릴 수 없어요.', { ok: '지우기', danger: true }))) return;
-      if (await run(() => server.deleteGroup(gid, inp.value), '모임을 지웠어요')) leaveToStart('모임을 지웠어요');
+      const { confirmAndDeleteGroup, deletedMsg } = await import('./groupdelete.js');
+      const r = await confirmAndDeleteGroup({ id: gid, name: st.server.name }, inp.value);
+      if (r) leaveToStart(deletedMsg(r));
     } }, '모임 삭제하기');
     inp.addEventListener('input', () => { btn.disabled = inp.value.trim() !== st.server.name; });
     sheet(h('div', { class: 'form' }, h('p', {}, `확인을 위해 모임 이름 '${st.server.name}'을(를) 똑같이 써 주세요.`), inp, btn), { title: '모임 삭제' });
